@@ -31,8 +31,6 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_TOOLCHAIN: 1.97.0
-  FUZZ_TOOLCHAIN: nightly-2026-08-01
-  CARGO_FUZZ_VERSION: 0.13.2
   NEXTEST_VERSION: 0.9.140
 
 jobs:
@@ -185,48 +183,9 @@ jobs:
     name: libFuzzer targets
     needs: changes
     if: needs.changes.outputs.fuzz == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    uses: ryancinsight/atlas/.github/workflows/fuzz-smoke.yml@f16efc0b24838e5be4c1c581e7fe76248c783947
     permissions:
       contents: read
-    steps:
-      - name: Check out the revision under test
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install the pinned fuzz toolchain
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
-        with:
-          toolchain: ${{ env.FUZZ_TOOLCHAIN }}
-
-      - name: Install the pinned fuzz runner
-        uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
-        with:
-          tool: cargo-fuzz@${{ env.CARGO_FUZZ_VERSION }}
-
-      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
-        with:
-          key: fuzz
-
-      - name: Verify and smoke every fuzz target
-        working-directory: fuzz
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo metadata --locked --format-version 1 --no-deps >/dev/null
-          targets="$(cargo fuzz list)"
-          if [[ -z "${targets//[[:space:]]/}" ]]; then
-            echo "No fuzz targets are declared" >&2
-            exit 1
-          fi
-          cargo fuzz build
-          while IFS= read -r target; do
-            [[ -z "$target" ]] || cargo fuzz run "$target" -- -runs=100
-          done <<< "$targets"
-          git diff --exit-code -- Cargo.lock
-        env:
-          RUSTUP_TOOLCHAIN: ${{ env.FUZZ_TOOLCHAIN }}
 
   # GAIA-007: Verify that the two `unsafe impl Send/Sync` blocks in
   # `permission/cell.rs` are sound under Miri's alias-tracking model.
