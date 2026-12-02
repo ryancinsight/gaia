@@ -1,5 +1,8 @@
 # Backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 <a id="gaia-stable-qualification"></a>
 ## GAIA-STABLE-QUALIFICATION — gaia stable-release qualification [patch] — todo
 - priority: verification; milestone: M-robustness; basis: `ce7513c375ff`.

@@ -1,5 +1,8 @@
 # Checklist
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 ## Stable release checklist
 
 Basis `ce7513c375ff`, representative manifest `gaia-mesh 0.8.0`. Target 1.0.0. [Backlog item](backlog.md#gaia-stable-qualification).
