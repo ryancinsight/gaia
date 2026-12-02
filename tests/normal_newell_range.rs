@@ -39,11 +39,15 @@ fn assert_legacy<T: Scalar>(vertices: &[Point3<T>]) {
 }
 
 /// Finite legacy sums keep their bits, and so does every poisoned coordinate.
-/// A seventh is not representable, so the scaled copies round in every
-/// product and sum, and those roundings are part of the pinned bits. The
-/// doubled area of the last two triangles is the tolerance, which the
-/// `len < tolerance` test admits (leto's scaled norm of `(0, 0, a)` is exactly
-/// `a`), and half of it, which that test rejects.
+/// A seventh is not representable, so some products and sums of the copies
+/// scaled by `s`, its nearest value, round, and those roundings are part of
+/// the pinned bits: at shift 0 the x term of the edge from `(0, 3 s, 2 s)`
+/// to the origin is the product of the stored `3 s` and `2 s`, whose odd
+/// parts multiply to more bits than `T` holds, while the first edge's x
+/// term, `(0 - 0) (0 + s)`, is exact in every operation. The doubled areas
+/// of the two slivers are the tolerance, which the `len < tolerance` test
+/// admits (leto's scaled norm of `(0, 0, a)` is exactly `a`), and half of it,
+/// which that test rejects.
 fn verify_legacy_bits<T: Scalar>(large: T) {
     let (z, one) = (T::from_int(0), T::from_int(1));
     let seventh = one / T::from_int(7);
