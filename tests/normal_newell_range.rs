@@ -166,9 +166,11 @@ fn verify_legacy_bits<T: Scalar>(large: T) {
 /// Polygons the cold path must scale, with `lobe = 3 root / 4` and
 /// `big = lobe^2`. The lobes' fan terms `lobe^2` are finite and overflow when
 /// two are added. `1 / big` vanishes under the scale that tames `big`, so
-/// that scale must go to `big` alone. `fine = grain (1 + EPSILON)` loses its
-/// last bit under the whole scale, so it must be shared with `grain`, or the
-/// loops of area `fine grain` and its negative stop cancelling. A difference
+/// that scale must go to `big` alone. For `f32`, `fine = grain (1 + EPSILON)`
+/// loses its last bit under the whole scale, so it must be shared with
+/// `grain`, or the loops of area `fine grain` and its negative stop
+/// cancelling; for `f64` that bit survives the whole scale, so the `f64` call
+/// checks that the four loop areas cancel and not the sharing. A difference
 /// `2 MAX` overflows before any scaling (once against only zero factors);
 /// beside it `faint` gives a doubled area `faint MAX` at least the tolerance,
 /// and for `f64` under four times it, so the halved vertices must count
@@ -217,6 +219,28 @@ fn verify_scaled_products<T: Scalar>(root: T, grain: T, height: T, faint: T, sla
     }
 }
 
+/// The fan anchored at `o = (t, t, t)` through `o + a`, `o + b`, `o - a`,
+/// `o - b`, ..., with `a = 2 r (1, 1, 1)` and `b = 2 r (1, 1, -1)`: every
+/// triangle adds the same `(-8 r^2, 8 r^2, 0)`, so the sums grow with the
+/// vertex count, which the scale budget divides by. Every vertex and every
+/// scaled product and sum is exact. A budget eight times larger leaves the
+/// fan unscaled, with two sums near `0.71 MAX`, whose length overflows.
+fn verify_budget_fan<T: Scalar>(t: T, r: T) {
+    let (one, step) = (T::from_int(1), T::from_int(2) * r);
+    let mut fan = vec![Point3::new(t, t, t)];
+    for i in 0..33 {
+        let (s, c) = [(one, one), (one, -one), (-one, -one), (-one, one)][i % 4];
+        fan.push(Point3::new(t + s * step, t + s * step, t + c * step));
+    }
+    assert!(!is_finite(&legacy_sum(&fan)));
+    // The unit normal is `(-h, h, 0)`. The root, its product with the scale
+    // and the quotient round here, the root and the quotient in `h`: five
+    // unit roundoffs, under `3 EPSILON`.
+    let (h, bound) = (one / (one + one).sqrt(), T::from_int(3) * T::EPSILON);
+    let off = newell_normal(&fan).map_or([one; 3], |n| [n.x + h, n.y - h, n.z]);
+    assert!(off.iter().all(|e| e.abs() <= bound * h), "{off:?}");
+}
+
 #[test]
 fn translated_triangles_keep_exact_normals() {
     verify_exact_triangles(2.0_f32.powi(24), 2.0_f32.powi(127), 2.0_f32.powi(70));
@@ -247,4 +271,10 @@ fn overflowing_products_and_differences_are_scaled() {
     let slants = [0, 23].map(|k| tiny / 2.0_f64.powi(k));
     let (root, faint) = (2.0_f64.powi(512), tiny / 2.0_f64.powi(31));
     verify_scaled_products(root, 2.0_f64.powi(60), far, faint, &slants);
+}
+
+#[test]
+fn growing_fan_sums_keep_a_finite_length() {
+    verify_budget_fan(2.0_f32.powi(67), 1.6875 * 2.0_f32.powi(59));
+    verify_budget_fan(2.0_f64.powi(520), 1.6875 * 2.0_f64.powi(507));
 }
