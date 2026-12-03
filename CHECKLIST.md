@@ -1,5 +1,8 @@
 # Checklist
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 ## Stable release checklist
 
 Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gaia-mesh` 0.8.0. [Sprint plan](backlog.md#gaia-stable-qualification) · [Release scope](docs/adr/0010-release-scope-1-0.md).

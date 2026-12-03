@@ -1,5 +1,8 @@
 # Backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
 <a id="gaia-cartesian-grid"></a>
 ## GAIA-CARTESIAN-GRID — Share implicit Cartesian voxel geometry [minor]
 - status: todo
