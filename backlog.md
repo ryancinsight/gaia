@@ -1,5 +1,17 @@
 # Backlog
 
+<a id="gaia-cartesian-grid"></a>
+## GAIA-CARTESIAN-GRID — Share implicit Cartesian voxel geometry [minor]
+- status: todo
+- priority: architecture
+- milestone: M-seam
+- needs: none
+- outcome: Hyperion uses one Gaia implementation for grid validation, cell location and crossed faces. The geometry uses constant storage and carries no material data or physics.
+- scope: `gaia-cartesian` 0.1.0, including rounded faces, half-open cells, finite bounds, shallow rays and deterministic corner ties.
+- acceptance: pass the leaf tests on Rust 1.95 and compare the migrated packet path with v0.4.0. Preserve tally values, public typed APIs and zero tracing-thread allocations.
+- next step: verify the normalized archive, approve the independent registry release, and point the Hyperion package at the published leaf.
+- basis: `e3d60220e7d6069c874b0c14388de21ba211e078`.
+
 <a id="gaia-stable-qualification"></a>
 ## GAIA-STABLE-QUALIFICATION — Qualify Gaia 1.0 [arch]
 - status: todo
@@ -14,7 +26,7 @@
 
 ### Release baseline and sequencing
 
-[Published 0.8.0](https://docs.rs/crate/gaia-mesh/0.8.0) is the baseline. Earlier minor and patch lines are release history. The root workspace publishes one library, `gaia-mesh` (import `gaia`, Rust 1.97, no Cargo feature flags). The separate `fuzz/` workspace has one private `gaia-fuzz` package at `0.0.0`. Its three parser targets advance with library contracts and keep their own lockfile.
+[Published 0.8.0](https://docs.rs/crate/gaia-mesh/0.8.0) is the baseline. Earlier minor and patch lines are release history. The root workspace publishes `gaia-mesh` (import `gaia`, Rust 1.97, no Cargo feature flags) and stages the independently versioned `gaia-cartesian` leaf. The separate `fuzz/` workspace has one private `gaia-fuzz` package at `0.0.0`. Its three parser targets advance with library contracts and keep their own lockfile.
 
 At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.8 and `main` directly uses Rand 0.10.3. The root and fuzz locks also differ in their provider revisions for Leto, Consus, Mnemosyne and Moirai. The plane/segment midpoint repair is already merged, GAIA-037 still needs independent review, and the centroid fix from [#245](https://github.com/ryancinsight/gaia/pull/245) is on `main`. Newell remains in the stacked review sequence [#254](https://github.com/ryancinsight/gaia/pull/254) → [#255](https://github.com/ryancinsight/gaia/pull/255) → the scale-budget decision and [#250](https://github.com/ryancinsight/gaia/pull/250) accuracy bound. The sprint targets below are proposed. Publish an increment only if its release contents qualify against the latest published patch in that line. Extend either line with `.10`, `.11` and later patches when evidence or fixes require it.
 

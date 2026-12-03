@@ -152,7 +152,7 @@ jobs:
       # debt is held by a curated, counted allow-list in that table (the
       # ratchet) — a class absent from that list is a hard error here.
       - name: Clippy (lint floor, denied)
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
 
       - name: Supply-chain audit (cargo deny)
         run: cargo deny check
@@ -167,15 +167,15 @@ jobs:
       # 60 s terminate). Bare `cargo test` bypasses that instrument, so a hang
       # would run to the job timeout instead of failing the test.
       - name: Tests (nextest, committed timeout budget)
-        run: cargo nextest run --locked --all-features --profile ci
+        run: cargo nextest run --workspace --locked --all-features --profile ci
 
       # nextest does not execute doctests; the public API examples are gated
       # separately.
       - name: Doctests
-        run: cargo test --locked --doc --all-features
+        run: cargo test --workspace --locked --doc --all-features
 
       - name: Docs (warning-clean)
-        run: cargo doc --locked --no-deps --all-features
+        run: cargo doc --workspace --locked --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
 
