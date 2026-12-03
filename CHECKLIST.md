@@ -2,19 +2,51 @@
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
-
 ## Stable release checklist
 
-Basis `ce7513c375ff`, representative manifest `gaia-mesh 0.8.0`. Target 1.0.0. [Backlog item](backlog.md#gaia-stable-qualification).
+Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gaia-mesh` 0.8.0. [Sprint plan](backlog.md#gaia-stable-qualification) · [Release scope](docs/adr/0010-release-scope-1-0.md).
 
-- [ ] [patch] Re-run GAIA-037 on the 0.8.0 baseline, including symmetric finite endpoints whose exact parameter is one half. Check parallel rejection and adjacent representable inputs before carrying a fix forward.
-- [ ] [arch] Complete the scalar seam, typed NURBS errors and migration review in M-seam. Prove the predicate and construction results on a consuming mesh, including degenerate inputs.
-- [ ] [major] Close coherence, gates, docs and debt milestones. Verify the public mesh API and its standalone provider graph, keeping consumer-owned migrations on their own boards.
-- [ ] [patch] **0.8.1.** Compare the plane intersection of symmetric finite endpoints to the exact midpoint. Swap endpoints, include a parallel segment and verify the documented result in each case. [Source and baseline](gap_audit.md#incremental-release-baseline).
-- [ ] [major] **0.9.0 proposed for the scalar seam.** Review the typed geometry errors and migrate the mesh consumer before freezing the seam. Verify a degenerate construction and a nondegenerate mesh through that public boundary.
-- [ ] [major] **1.0.0-beta.1 → 1.0.0-rc.1 → 1.0.0.** Freeze the supported surface at beta. The mesh consumer passes predicate, construction and serialization checks against the packaged crate on the reviewed scalar graph. Repeat the applicable exits on the exact RC before stable promotion. Run the [release scope](docs/adr/0010-release-scope-1-0.md) exits and attach reviewed, exact-revision evidence for this member’s [Atlas qualification criteria](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json).
+### Per-sprint evidence
 
-Active independent correctness target: **0.6.9**, GAIA-037.
+- [ ] At sprint entry, recheck `main`, the latest registry release, open PRs and the applicable board items. Record the selected source and archive bases, change class, and dependency and review prerequisites.
+- [ ] At sprint exit, link the exact tested SHA, affected acceptance oracles, locked provider graph, runtime and resource results where applicable, and required independent review and CI. Record a rerun after changes that invalidate evidence.
+- [ ] Before a publishing bump merges, compare the normalized package to the latest published baseline with `cargo semver-checks`, run the fresh consumer and `cargo publish --dry-run --locked`, and check the release workflow. Pushes to `main` and its daily job can publish pending versions. Attach registry checksum, release tag and fresh-consumer results after each publication.
+
+### 0.8 compatibility sprints
+
+- [ ] **0.8.1** — Replay the landed GAIA-037, AABB and projection fixtures on `main` and document independent reviews of #182/#183/#185. Compare the full tagged-to-candidate delta, including the Rand stream, before deciding the patch payload.
+- [ ] **0.8.2** — Record the centroid oracle and paired performance receipts for #245 across f32/f64 and direct/indirect/streaming callers. Close the cost hold only on reviewed evidence.
+- [ ] **0.8.3** — Qualify the stacked Newell work in dependency order with legacy-bit, translated and cancellation fixtures and a reviewed error bound. Record the GAIA-038 zero-epsilon policy and its change class.
+- [ ] **0.8.4** — Compare root, fuzz and packaged locks with a fresh registry resolution. Record the 0.7 receipt, the typed plane construction and verified 3MF archive on the selected graph.
+- [ ] **0.8.5** — Verify parallel OpenFOAM tests and failure cleanup. Capture and attribute any nextest pipe leak and record the full accepted suite outcome under unchanged budgets.
+- [ ] **0.8.6** — Pin the approved SDF fixture and figure and verify that regenerating the gallery is clean. Record sanitizer runs for all three private fuzz targets and confirm their locked provider graph.
+- [ ] **0.8.7** — Capture branch and workflow evidence that an absent exact-head judge verdict and a format failure block merge. Confirm supply-chain and SemVer gates in the intended scopes.
+- [ ] **0.8.8** — Run float diagnostic parsing, suppression and growth tests. Record accepted bench/example bounds and representative timing and allocation measurements.
+- [ ] **0.8.9** — Stage compatible scalar migrations and pin the intentional f64 paths. Review proposed checked predicate, ray/slab and NURBS changes against real callers before authorizing the minor release.
+
+### 0.9 API transition and qualification sprints
+
+- [ ] **0.9.0** — Compare the new API with the final published 0.8 patch. Approve the breaking surface and verify typed invalid inputs, finite degeneracy and genuine misses, public `Real` defaults, and consumer migration through the shared scalar and geometry providers.
+- [ ] **0.9.1** — Run f32/f64 exact sign and query suites, including exponent extremes, contact/ties, and invalid input distinct from a geometric miss.
+- [ ] **0.9.2** — Verify rational curve/surface endpoint, weight, derivative and tessellation contracts with computed values and the released Eunomia graph.
+- [ ] **0.9.3** — Verify incidence, manifold and welding invariants, stale-key and index-limit outcomes, and Miri on the branded `GhostCell` cross-thread paths.
+- [ ] **0.9.4** — Record channel, CSG and tetrahedral mesh invariants with named patches and signed volumes. Record the constrained-refinement/remeshing scope decision under ADR 0010.
+- [ ] **0.9.5** — Attach the format direction matrix and independent interoperability results, including semantic metadata and error outcomes for applicable malformed inputs.
+- [ ] **0.9.6** — Record lint and file-size deltas, cohesion exceptions, discovered test coverage, and matched performance and allocation comparisons.
+- [ ] **0.9.7** — Verify doctests, Rustdoc, book examples and links. Reconcile legacy receipts and current `Cargo.toml` with the ADRs and published docs.
+- [ ] **0.9.8** — Run the normalized archive, MSRV, registry-only consumer, SemVer and dry-run checks and record how the pending-publish workflow handles the version bump.
+- [ ] **0.9.9** — Attach candidate consumer receipts from CFDrs, Kwavers, RITK and Metis. Record linked ownership for any separate consumer rollout and close Gaia-owned integration failures before proposing freeze.
+- [ ] **0.8.10+ / 0.9.10+ when needed** — For each extra increment, name the blocked exit, give it an executable acceptance oracle, and link a new receipt before promoting to the next minor or prerelease.
+
+### 1.0 public API and publication
+
+- [ ] **1.0.0-beta.1** — Obtain authority approval of the public API, numeric behavior, I/O directions, supported precision and platform claims, and the 0.9 migration guide. Confirm the documented contracts from the packaged beta with downstream smoke cases.
+- [ ] **1.0.0-rc.1** — Attach exact-revision [Atlas qualification evidence](https://github.com/ryancinsight/atlas/blob/17b0124a7548ad81e817284afc5cb115c1d1bc78/docs/parity/repositories.json) and pass ADR 0010 exits. Include formatting, locked Clippy and nextest, doctests, Rustdoc, applicable Miri and fuzz, analytical and property checks, performance, provider and consumer evidence, archive/dry-run, SemVer and independent CI/review. Any skipped or unavailable applicable gate stays open. Use a fresh RC for substantive changes.
+- [ ] **1.0.0** — Verify the exact stable archive against the accepted RC, obtain authority approval before automatic publication can run, and confirm the release tag, registry checksum, Docs.rs and fresh registry consumer. Link Atlas evidence and downstream adoption follow-ups.
+
+### Historical correctness evidence
+
+Historical independent correctness target: **0.6.9**, GAIA-037.
 Base: published 0.6.8 main; held #184 source is not included. This is the next
 verified available patch, independent of #184's provisional version declaration.
 Scoped caller cost is accepted; no whole-mesh/universal guarantee. Version-only
