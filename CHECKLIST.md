@@ -2,6 +2,7 @@
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
+
 ## Stable release checklist
 
 Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gaia-mesh` 0.8.0. [Sprint plan](backlog.md#gaia-stable-qualification) · [Release scope](docs/adr/0010-release-scope-1-0.md).
@@ -11,6 +12,12 @@ Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gai
 - [ ] At sprint entry, recheck `main`, the latest registry release, open PRs and the applicable board items. Record the selected source and archive bases, change class, and dependency and review prerequisites.
 - [ ] At sprint exit, link the exact tested SHA, affected acceptance oracles, locked provider graph, runtime and resource results where applicable, and required independent review and CI. Record a rerun after changes that invalidate evidence.
 - [ ] Before a publishing bump merges, compare the normalized package to the latest published baseline with `cargo semver-checks`, run the fresh consumer and `cargo publish --dry-run --locked`, and check the release workflow. Pushes to `main` and its daily job can publish pending versions. Attach registry checksum, release tag and fresh-consumer results after each publication.
+
+### Cartesian voxel package
+
+- [x] [minor] Implement `gaia-cartesian` 0.1.0 with no runtime dependencies, heap storage or mesh topology. Verify rounded face membership, ties, shallow rays and invalid axes on Rust 1.95.
+- [ ] [minor] Pass hosted workspace checks and approve independent publication of the normalized archive.
+- [ ] [minor] Verify that the Hyperion packet crate packages against the released provider. Preserve zero tracing-thread allocations and seeded tally results.
 
 ### 0.8 compatibility sprints
 
