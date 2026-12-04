@@ -7,6 +7,9 @@ license = "MIT"
 repository = "https://github.com/ryancinsight/gaia"
 description = "Allocation-free Cartesian voxel geometry and face traversal"
 
+[dependencies]
+eunomia = { workspace = true }
+
 [lints.rust]
 missing_docs = "deny"
 unsafe_code = "forbid"

@@ -1,4 +1,5 @@
 #![no_std]
+#![deny(missing_docs)]
 //! Allocation-free geometry for uniform Cartesian voxels.
 //!
 //! The grid stores only the three axis counts, spacings and upper bounds.
