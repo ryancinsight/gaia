@@ -540,6 +540,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "gaia-cartesian"
+version = "0.1.0"
+
+[[package]]
 name = "gaia-mesh"
 version = "0.8.0"
 dependencies = [
@@ -765,8 +769,8 @@ dependencies = [
 
 [[package]]
 name = "melinoe"
-version = "0.10.1"
-source = "git+https://github.com/ryancinsight/melinoe.git#3d0311446b7bcfb6cde5076448e368e28a8181c7"
+version = "0.10.2"
+source = "git+https://github.com/ryancinsight/melinoe.git#002c7b841440120e21c447cc3435b200aa21a0ac"
 
 [[package]]
 name = "memchr"
@@ -1094,9 +1098,9 @@ checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "plotters"

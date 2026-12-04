@@ -34,6 +34,46 @@ env:
   NEXTEST_VERSION: 0.9.140
 
 jobs:
+  changes:
+    name: Determine fuzz scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      fuzz: ${{ steps.scope.outputs.fuzz }}
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Classify changed paths
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            echo "fuzz=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base="$BASE_SHA"
+          else
+            base="$BEFORE_SHA"
+          fi
+          git fetch --no-tags --depth=1 origin "$base"
+          if git diff --quiet "$base" HEAD -- \
+            .github/workflows/ci.yml Cargo.lock Cargo.toml rust-toolchain.toml \
+            fuzz src; then
+            echo "fuzz=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "fuzz=true" >> "$GITHUB_OUTPUT"
+          fi
+
   # Public-surface compatibility, informational on pull requests: the
   # detected change class is visible while the change is still in
   # review. The blocking comparison runs on release.
@@ -112,7 +152,7 @@ jobs:
       # debt is held by a curated, counted allow-list in that table (the
       # ratchet) — a class absent from that list is a hard error here.
       - name: Clippy (lint floor, denied)
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
 
       - name: Supply-chain audit (cargo deny)
         run: cargo deny check
@@ -127,17 +167,25 @@ jobs:
       # 60 s terminate). Bare `cargo test` bypasses that instrument, so a hang
       # would run to the job timeout instead of failing the test.
       - name: Tests (nextest, committed timeout budget)
-        run: cargo nextest run --locked --all-features --profile ci
+        run: cargo nextest run --workspace --locked --all-features --profile ci
 
       # nextest does not execute doctests; the public API examples are gated
       # separately.
       - name: Doctests
-        run: cargo test --locked --doc --all-features
+        run: cargo test --workspace --locked --doc --all-features
 
       - name: Docs (warning-clean)
-        run: cargo doc --locked --no-deps --all-features
+        run: cargo doc --workspace --locked --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
+
+  fuzz:
+    name: libFuzzer targets
+    needs: changes
+    if: needs.changes.outputs.fuzz == 'true'
+    uses: ryancinsight/atlas/.github/workflows/fuzz-smoke.yml@f16efc0b24838e5be4c1c581e7fe76248c783947
+    permissions:
+      contents: read
 
   # GAIA-007: Verify that the two `unsafe impl Send/Sync` blocks in
   # `permission/cell.rs` are sound under Miri's alias-tracking model.

@@ -1,10 +1,70 @@
 # Backlog
 
+[Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
+
+
+<a id="gaia-cartesian-grid"></a>
+## GAIA-CARTESIAN-GRID — Share implicit Cartesian voxel geometry [minor]
+- status: todo
+- priority: architecture
+- milestone: M-seam
+- needs: none
+- outcome: Hyperion uses one Gaia implementation for grid validation, cell location and crossed faces. The geometry uses constant storage and carries no material data or physics.
+- scope: `gaia-cartesian` 0.1.0, including rounded faces, half-open cells, finite bounds, shallow rays and deterministic corner ties.
+- acceptance: pass the leaf tests on Rust 1.95 and compare the migrated packet path with v0.4.0. Preserve tally values, public typed APIs and zero tracing-thread allocations.
+- next step: verify the normalized archive, approve the independent registry release, and point the Hyperion package at the published leaf.
+- basis: `e3d60220e7d6069c874b0c14388de21ba211e078`.
+
 <a id="gaia-stable-qualification"></a>
-## GAIA-STABLE-QUALIFICATION — gaia stable-release qualification [patch] — todo
-- priority: verification; milestone: M-robustness; basis: `ce7513c375ff`.
-- Outcome: Reproduce the plane–segment midpoint error on the current geometry release. Follow the [release scope](docs/adr/0010-release-scope-1-0.md) and `M-robustness`. Planning targets for `gaia-mesh` are 0.8.1, then 0.9.0 proposed for the scalar seam, then 1.0.0. Verification alone can advance the current version.
-- Acceptance and sequence: [stable-release checklist](CHECKLIST.md#stable-release-checklist).
+## GAIA-STABLE-QUALIFICATION — Qualify Gaia 1.0 [arch]
+- status: todo
+- priority: verification
+- milestone: M-1.0
+- needs: M-robustness, M-seam, M-coherence, M-gates, M-docs, M-debt
+- outcome: release `gaia-mesh` 1.0.0 with an approved public geometry, meshing, topology and I/O contract.
+- scope: the published `gaia-mesh` crate, its private `gaia-fuzz` harness and Gaia-owned release evidence.
+- acceptance: pass the [stable release checklist](CHECKLIST.md#stable-release-checklist) on the exact packaged candidate, obtain release-authority approval, then verify the published archive and fresh consumers.
+- next step: qualify GAIA-037 on current `main`, review the entire delta from the 0.8.0 release tag, and resolve the seeded-output classification before a version bump can trigger publication.
+- basis: `fd521dd4f3d40ea01516dd796caf769705c5a33e` and `crate-gaia-mesh-v0.8.0` (`bdac6214249f`).
+
+### Release baseline and sequencing
+
+[Published 0.8.0](https://docs.rs/crate/gaia-mesh/0.8.0) is the baseline. Earlier minor and patch lines are release history. The root workspace publishes `gaia-mesh` (import `gaia`, Rust 1.97, no Cargo feature flags) and stages the independently versioned `gaia-cartesian` leaf. The separate `fuzz/` workspace has one private `gaia-fuzz` package at `0.0.0`. Its three parser targets advance with library contracts and keep their own lockfile.
+
+At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.8 and `main` directly uses Rand 0.10.3. The root and fuzz locks also differ in their provider revisions for Leto, Consus, Mnemosyne and Moirai. The plane/segment midpoint repair is already merged, GAIA-037 still needs independent review, and the centroid fix from [#245](https://github.com/ryancinsight/gaia/pull/245) is on `main`. Newell remains in the stacked review sequence [#254](https://github.com/ryancinsight/gaia/pull/254) → [#255](https://github.com/ryancinsight/gaia/pull/255) → the scale-budget decision and [#250](https://github.com/ryancinsight/gaia/pull/250) accuracy bound. The sprint targets below are proposed. Publish an increment only if its release contents qualify against the latest published patch in that line. Extend either line with `.10`, `.11` and later patches when evidence or fixes require it.
+
+| Target | Delivery and board work | Blocks the next stage until |
+| --- | --- | --- |
+| 0.8.1 | Reconcile the release source and archive, rerun GAIA-037 and review #182/#183/#185. Inventory every unreleased change since the tag, including Rand and the centroid. | AABB MAX centers, extreme projection and symmetric/asymmetric plane ratios pass f32/f64 oracles. Record exact-head reviews and the package-level SemVer and seeded-output verdict. If the combined delta breaks compatibility, move that change to 0.9.0 or qualify an isolated compatible patch. |
+| 0.8.2 | Close the GAIA-035/036 centroid slice. | Exact finite means, ordinary/nonfinite controls and paired direct, indirect and streaming benchmarks clear the outstanding centroid cost review. |
+| 0.8.3 | Deliver the reviewed Newell slices in order and settle GAIA-038's zero-epsilon plane policy. | Legacy bits, degenerate and translated polygons, overflow/cancellation and the recovered-normal error budget pass independent f32/f64 tests. Record the parallel-policy decision and carry any breaking change to 0.9.0. |
+| 0.8.4 | Reconcile provider identities, GAIA-MOIRAI-09-COHERENCE and the historical 0.7 receipt under GAIA-RELEASE-CLASS-0610. | Source, normalized package and fresh registry resolver each have an identified graph. Explain root/fuzz divergence and verify the shared Leto point type, typed plane offset and Consus-backed 3MF archive. |
+| 0.8.5 | Isolate OpenFOAM test outputs and investigate nextest output handles (GAIA-040, GAIA-NEXTEST-PIPE). | Concurrent suites use distinct directories and clean up on assertion failure. Attribute and correct retained pipes, then rerun the full suite under the committed timeout with raw reports. |
+| 0.8.6 | Qualify the seeded SDF mesher stream and parser harness (GAIA-SDF-STREAM-PIN, GAIA-FUZZ-TARGETS). | Compare the packaged Rand 0.8 stream with `main`, pin the approved fixture and verify figure regeneration. Confirm locked STL, OBJ and PLY fuzz targets run under the shared sanitizer workflow. |
+| 0.8.7 | Enforce review, format and supply-chain gates (GAIA-JUDGE-GATE, GAIA-039, GAIA-008). | The exact-head judge and format failures block merge in a verified exercise. Hosted SemVer, `cargo deny` and dependency checks run in their intended scopes. |
+| 0.8.8 | Implement the float-comparison guard and measure benchmark and example budgets (GAIA-016–020, GAIA-012). | Test the guard on real Clippy output, including suppression and budget-growth failures. Run checked benchmark and example smoke workloads, and record timing and allocation baselines for CSG, welding and topology. |
+| 0.8.9 | Stage GAIA-003 module by module and design GAIA-027, GAIA-029 and GAIA-021 with consumers. | Start with render and channel code. Record the intentional f64 CDT/CSG boundary, enumerate residual `Real` uses, and test proposed checked signatures and error handling in downstream callers. |
+| 0.9.0 | Cut the proposed API transition after the 0.8 exits. Complete GAIA-003 and land the approved checked predicate, ray/slab and NURBS contracts. | NaN/infinity are distinguishable from exact degeneracy, invalid/unrepresentable ray bounds from a genuine miss, and invalid weights from positive finite weights. Preserve public `Real` defaults, review exhaustive-match migrations and test shared provider types. Include breaking behavior or provider changes here only if reviewed and documented. |
+| 0.9.1 | Qualify predicate and query behavior on the new surface. | Exact/reference corpora cover orientation and insphere, plus finite ray/slab and projection extremes. Prove finite signs and checked failures separately across f32/f64. |
+| 0.9.2 | Qualify NURBS constructors, derivatives and tessellation. | Check analytical curves/surfaces, endpoint and repeated-knot behavior, typed rejection of nonfinite weights, and extreme-exponent derivatives against an independent oracle on the released Eunomia capabilities Gaia uses. |
+| 0.9.3 | Qualify mesh topology, welding and arena/storage edges (GAIA-INDEX-EXPECT-INVARIANT). | Indexed and branded half-edge fixtures cover manifold incidence, stale keys, winding, watertightness, index limits and defined failures. Confirm cross-thread `GhostCell` safety with the applicable Miri tests (GAIA-007). |
+| 0.9.4 | Qualify channel and volume meshing, CSG and supported refinement scope (GAIA-015). | Check volume/orientation and named patches for Venturi and branching meshes, positive tetrahedra, and CSG disjoint, touching and coplanar cases. Deliver constrained 3-D refinement/remeshing only with an accepted consumer contract or document the scope exclusion required by ADR 0010. |
+| 0.9.5 | Qualify serialization and format interoperability. | Inventory each reader/writer direction. Check STL/OBJ/PLY round trips, external-reader 3MF and glTF/GLB, and semantic VTK/DXF/OpenFOAM output for the supported directions. Record precision loss and typed malformed-input outcomes by format. |
+| 0.9.6 | Close performance and maintainability exits (GAIA-013, GAIA-RESCUE-QUEUE). | File-size and lint counts fall or justified cohesion exceptions are recorded. Recheck measured time, allocations and peak memory for representative CSG, welding, topology and volume workloads. Preserve discovered test coverage across module moves. |
+| 0.9.7 | Close public examples, book and design records (GAIA-005/010/011/022, GAIA-ADR0008-PROVIDER-BOUND, GAIA-BOARD-ITEM-FORM). | Run doctests, warning-clean Rustdoc and book checks. Reconcile current provider bounds, public examples and legacy checklist entries with exact evidence. Record Edition 2024 (GAIA-014) from the manifest. |
+| 0.9.8 | Rehearse standalone packaging and publish control. | Compare source, normalized package and new registry-only app. Record exact provider receipts, dependency identity, archive manifest, registry SemVer verdict, MSRV and `cargo publish --dry-run --locked`. Exercise the version-change workflow before authorizing a bump. |
+| 0.9.9 | Rehearse real downstream workflows and pin the freeze proposal. | Collect exact-revision receipts for CFDrs mesh and named patches, Kwavers tetrahedral input, RITK surface/VTK or tractography and Metis mesh rendering. Resolve failures owned by Gaia and link independent rollout work from the consumer boards. |
+| 1.0.0-beta.1 | Approve the freeze scope and run the supported public API and format matrix from the package. | Authority records stable paths, behavior and compatibility promises. Record the 0.9-to-1.0 migration, including public provider types and exhaustive matches. |
+| 1.0.0-rc.1 | Run all applicable ADR 0010 and Atlas qualification exits on the exact RC. | Required CI, independent review, artifact and downstream receipts agree on the exact revision and package graph. Repeat with the next RC number when changes invalidate evidence. |
+| 1.0.0 | Qualify stable metadata and package, approve the bump, then verify publication. | Stable-only version changes are reviewed against the RC. Verify tag, source and archive identity, registry checksum, Docs.rs and a fresh published-crate downstream run. |
+
+### Atlas dependency and consumer order
+
+| Boundary | Evidence Gaia needs |
+| --- | --- |
+| Public geometry and scalar providers | Leto `^0.52.0` supplies point/vector types, Eunomia `^0.12.1` supplies the scalar traits, and Aequitas `^0.5.0` supplies typed quantities for channel construction. Cross-check public types and trait identities in the normalized package with a consumer that also imports the providers. Review exposed types and bounds before adopting a new provider line. |
+| Internal scheduling, allocation and archive | Record the released versions for Moirai Runtime `^0.12.0`, Mnemosyne Memory `^0.10.0` and its Arena dependency, Melinoe `^0.10.0`, and Consus ZIP `^0.5.0`. Test parallel/serial mesh invariants, storage lifetimes and 3MF ZIP/XML on the selected published graph. Document necessary target-specific or test-only graph differences. |
+| Downstream and Atlas | Published provider graph → packaged Gaia candidate → representative consumer workflows → Gaia registry publication → consumer-owned pins and Atlas gitlink/evidence updates. [ADR 0010](docs/adr/0010-release-scope-1-0.md) assigns Ares contact geometry and full CFDrs/Kwavers migration to M-ecosystem. Candidate smoke evidence qualifies Gaia's contracts while the downstream releases proceed on their own boards. |
 
 <a id="M-robustness"></a>
 ## M-robustness: exact-predicate and range correctness defects are repaired — needs: none
@@ -46,7 +106,7 @@
 - cases GAIA-037: `tests/plane_segment_range_audit.rs` symmetric finite endpoints at native MAX give t=1/2, plus asymmetric, cancellation, subnormal, parallel and nonfinite controls; parallel test, finite-denominator division and clamp unchanged; cost in `docs/verification/plane-segment-range.md`.
 - evidence (`9daa782`): #182 `a9f3dd3`, #183 `5eca6a6` and #185 `ea7411d` are merged ancestors of main; the three test files are in the tree; `CI` on main succeeds at `9daa782`; `gh pr view` shows zero reviews and `gh api .../statuses` zero statuses on each head.
 - scope: `src/domain/geometry/aabb.rs`, `src/domain/geometry/plane.rs`, `src/application/render/transform.rs`, `tests/aabb_center_range.rs`, `tests/projection_range_audit.rs`, `tests/plane_segment_range_audit.rs`.
-- next step: dispatch the judge at current main with the cases above. `CHECKLIST.md:7` owns the GAIA-037 re-run on the 0.8.0 baseline; GAIA-038 owns the custom-zero-epsilon policy; GAIA-NEXTEST-PIPE stays open.
+- next step: record verdicts for the named heads and replay the cases on current `main` under the [0.8.1 release checklist](CHECKLIST.md#stable-release-checklist). GAIA-038 owns the custom-zero-epsilon policy.
 - basis: `9daa782f4ac78aa9e900e6cb6a5912d85713885d`
 
 <a id="GAIA-JUDGE-GATE"></a>
@@ -79,7 +139,7 @@
 - acceptance: `tests/normal_range_audit.rs` (20 tests), `tests/normal_determinant_regression.rs` (10) and `tests/normal_translation_regression.rs` (6) from `refs/pull/184/head` pass on a rebase onto current main, the ten determinant tests fail on the head before the repair (PR #184 body), and an independent exact-head review records no finding; the O3 f64 centroid regression 3.018 to 20.161 ns (`docs/verification/normal-range.md` in that ref) is removed or accepted by that review with its measurements recorded.
 - evidence (`9daa782`): PR #184 is CLOSED, released by the stale-claim sweep on 2026-11-10; `git ls-remote origin refs/pull/184/head` resolves its head, and its tests, `src/domain/geometry/normal/expansion.rs` and the verification record are absent from main. Review of that head found no new correctness issue in verified scope; merge stayed held for centroid performance and resource acceptance. Holds: `gap_audit.md:32-35`, `CHECKLIST.md:15-19,35`.
 - scope: `src/domain/geometry/normal.rs`, `gap_audit.md`, `CHECKLIST.md`.
-- next step: centroid slice gaia#245; the Newell recovery slice (`tests/normal_newell_range.rs`, re-filed from gaia#247) covers only sums that overflow: a distant polygon whose sums stay finite keeps its legacy rounding error, which the last slice corrects or this outcome is reworded to accept; a recovered sum with terms below the documented loss limit `eta / c^2` gives `None` or a misdirected normal for a nondegenerate polygon (`f32` `(MAX, 0, 0), (-MAX, 2^-141, 2^-140), (0, 0, 0)` gives `None`), and a finite sum whose length overflows gives the zero vector (`f32` `(a, 0, 0), (0, a, 0), (0, 0, a)` with `a = 1.75 * 2^63`), both left to the last slice likewise; the accuracy bound for recovered normals and its test are a later slice that needs this one. Remaining from `refs/pull/246/head`: the determinant grid's loop-order permutations and totals -2 and -3, the shared-edge and double-wound cancellation polygons, the minimum-subnormal triangle, and the zero-height, ordinary, all-vertex-nonfinite and `triangle_normal` controls of its `tests/normal_determinant_regression.rs`, `tests/normal_translation_regression.rs` and `tests/normal_range_audit.rs`; verification record rewrite, `gap_audit.md`/`CHECKLIST.md` hold text and this block's deletion, with the centroid and Newell performance clause measured.
+- next step: qualify the centroid slice gaia#245 with paired performance evidence. For Newell, the recovery slice (`tests/normal_newell_range.rs`, re-filed from gaia#247) covers only sums that overflow: a distant polygon whose sums stay finite keeps its legacy rounding error, which the last slice corrects or this outcome is reworded to accept; a recovered sum with terms below the documented loss limit `eta / c^2` gives `None` or a misdirected normal for a nondegenerate polygon (`f32` `(MAX, 0, 0), (-MAX, 2^-141, 2^-140), (0, 0, 0)` gives `None`), and a finite sum whose length overflows gives the zero vector (`f32` `(a, 0, 0), (0, a, 0), (0, 0, a)` with `a = 1.75 * 2^63`), both left to the last slice likewise. After the recovery slice, resolve the scale budget, then review the accuracy bound for recovered normals and its test (#250) on the accepted recovery. Remaining from `refs/pull/246/head`: the determinant grid's loop-order permutations and totals -2 and -3, the shared-edge and double-wound cancellation polygons, the minimum-subnormal triangle, and the zero-height, ordinary, all-vertex-nonfinite and `triangle_normal` controls of its `tests/normal_determinant_regression.rs`, `tests/normal_translation_regression.rs` and `tests/normal_range_audit.rs`; `gap_audit.md`/`CHECKLIST.md` hold text and this block's deletion, with the centroid and Newell performance clause measured. Update the verification record with the resulting evidence.
 - basis: `9daa782f4ac78aa9e900e6cb6a5912d85713885d`
 
 <a id="GAIA-029"></a>
@@ -114,8 +174,8 @@
   and audit caller handling with explicit NaN/infinity computed-value tests.
 
 Shared state and ownership board for `gaia-mesh` (import path `gaia`).
-This board is the ordered queue of open work. GAIA-022 folds the legacy
-`CHECKLIST.md` execution state into this queue and removes the duplicate.
+This board is the ordered queue of open work. GAIA-022 reconciles the legacy
+execution records with this queue. `CHECKLIST.md` records release evidence.
 
 Schema per item: **outcome**, **priority**, **needs**, **scope**,
 **acceptance oracle**, and **next step**; audited items also record **basis**.
@@ -491,9 +551,9 @@ never in an optimization pass. The audit's finding still holds.
 - priority: verification
 - needs: none
 - scope: `CHECKLIST.md`, `backlog.md`, and docs linking to checklist anchors.
-- acceptance: revalidate every unchecked entry against the tree and hosting;
-  map it to an existing item or file a complete item; remove stale links;
-  delete `CHECKLIST.md`; leave no references to it.
+- acceptance: revalidate each legacy entry against the tree and hosting, map it
+  to an item or historical receipt, and update its links. Keep the stable release
+  checklist for version-specific evidence and use the backlog for task ownership.
 - basis: `e43c3e6` (current main).
 - next: compare each unchecked entry with the current tree, backlog, and PRs.
 
@@ -591,17 +651,17 @@ never in an optimization pass. The audit's finding still holds.
 - basis: `bbd8f08730f16c4fca4e73039fd90b39280d87d1`
 
 <a id="GAIA-SDF-STREAM-PIN"></a>
-## GAIA-SDF-STREAM-PIN — Settle and pin the seeded SDF mesher stream after rand 0.9 [patch]
+## GAIA-SDF-STREAM-PIN — Settle and pin the seeded SDF mesher stream [patch]
 - status: todo
 - priority: verification
 - milestone: M-coherence
 - needs: none
-- outcome: The tracked SDF tetrahedral volume figure and its manifest row are known to match `SdfMesher` output under rand 0.9; CI fails when a regenerated book figure differs from the tracked copy; a test pins the seeded stream so the next rand change shows; the CHANGELOG states that seeded output changed.
-- acceptance: `cargo run --locked --quiet --bin book_mesh_gallery -- docs/book` followed by `git status --porcelain docs/book` prints nothing, or the regenerated figure and `docs/book/figure_manifest.md` row (158 vertices, 1058 faces, 451 cells at the basis) are committed (not run at the basis: unsettled); `git grep -n 'diff --exit-code' -- .github` prints a step after the gallery run (prints nothing at the basis); a test asserts exact output for `SdfMesher::new(0.8)` on the unit `SphereSdf` as a regression pin, since `lattice_tests.rs:38-48` compares two runs only; `git grep -n -w rand -- CHANGELOG.md` prints a [patch] entry (nothing at the basis).
+- outcome: The tracked SDF tetrahedral figure and manifest match the approved `SdfMesher` stream. A deterministic fixture and a gallery regeneration check detect future drift.
+- acceptance: compare the published Rand 0.8 output and current Rand 0.10.3 output for `SdfMesher::new(0.8)` on the unit `SphereSdf`. Decide the compatibility and release class, record the verdict in the changelog, pin the approved result, and require that `cargo run --locked --quiet --bin book_mesh_gallery -- docs/book` leaves the tracked gallery clean.
 - evidence (`9daa782`): `lattice.rs:277` seeds `StdRng`, then `shuffle` (:293, :297) and three `random_range` per point (:303-305); the judge of gaia#242 read rand 0.8.8 `seq/mod.rs:586-591` (downward, one draw per element) against 0.9.5 `seq/slice.rs:373-410` (upward, packed draws), so the permutation and jitter differ for a fixed seed. `book-pages.yml:75` regenerates the figures and nothing diffs them.
 - scope: `src/application/delaunay/dim3/lattice_tests.rs`, `docs/book/figures/models/topology/sdf-tetrahedral-volume.svg`, `docs/book/figure_manifest.md`, `.github/workflows/book-pages.yml`, `CHANGELOG.md`.
-- next step: run the gallery at the basis and diff; then add the diff step and the pin.
-- basis: `d4986c9c2a7d0b7dbef240ec1e23fbfa334438ba`
+- next step: review the package-level behavior before 0.8.1 and complete the fixture and figure checks in the 0.8.6 sprint.
+- basis: `fd521dd4f3d40ea01516dd796caf769705c5a33e` and published `crate-gaia-mesh-v0.8.0`.
 
 <a id="GAIA-BOARD-ITEM-FORM"></a>
 ## GAIA-BOARD-ITEM-FORM — Bring open items to the 15-line schema with anchors [patch]

@@ -1,0 +1,15 @@
+[package]
+name = "gaia-cartesian"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/ryancinsight/gaia"
+description = "Allocation-free Cartesian voxel geometry and face traversal"
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = "deny"
