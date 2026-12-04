@@ -115,8 +115,11 @@ impl CartesianGrid {
 
 /// Coordinate of face `index` along an axis of cell width `width`.
 ///
-/// The index converts exactly for a validated grid: it is at most 2^52,
-/// below the 2^53 bound of [`FloatElement::from_count`] for binary64.
+/// A validated grid passes an index of at most 2^52, which converts
+/// exactly: [`FloatElement::from_count`] is exact through 2^53 for binary64.
+/// `CartesianGrid::try_new` also passes a count it has not yet checked. It
+/// rejects any count above 2^52 and discards that bound, which is rounded
+/// to nearest only for a count above 2^53.
 #[inline]
 fn face_coordinate(index: usize, width: f64) -> f64 {
     f64::from_count(index) * width
