@@ -478,6 +478,9 @@ dependencies = [
 [[package]]
 name = "gaia-cartesian"
 version = "0.1.0"
+dependencies = [
+ "eunomia",
+]
 
 [[package]]
 name = "gaia-mesh"

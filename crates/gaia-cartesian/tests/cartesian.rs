@@ -29,6 +29,21 @@ fn invalid_axis_reports_first_failure() {
     ));
 }
 
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn largest_axis_count_locates_its_last_cell() {
+    let cells = 1_usize << 52;
+    let grid = CartesianGrid::try_new([1, 1, cells], [1.0; 3]).expect("2^52 cells are valid");
+    // With unit spacing the upper bound is 2^52. Its predecessor, 2^52 - 1/2,
+    // is the midpoint of the last cell.
+    let upper = 4_503_599_627_370_496.0_f64;
+    assert_eq!(
+        grid.locate([0.0, 0.0, upper.next_down()]),
+        Some([0, 0, cells - 1])
+    );
+    assert_eq!(grid.locate([0.0, 0.0, upper]), None);
+}
+
 #[test]
 fn first_crossing_matches_planes_and_uses_axis_tie_order() {
     let grid = CartesianGrid::try_new([2; 3], [1.0; 3]).expect("valid grid");
