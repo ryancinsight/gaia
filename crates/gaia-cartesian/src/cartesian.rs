@@ -4,6 +4,8 @@ mod crossing;
 
 use core::fmt;
 use crossing::crossing_in_cell;
+use eunomia::convert::IntegerTarget;
+use eunomia::FloatElement;
 
 pub use crossing::{adjacent, first_crossing, FaceCrossing};
 
@@ -45,7 +47,7 @@ impl CartesianGrid {
             let width = spacing[axis];
             let bound = face_coordinate(count, width);
             if count == 0
-                || count as u64 > 1_u64 << 52
+                || !u64::try_from(count).is_ok_and(|cells| cells <= 1_u64 << 52)
                 || !width.is_finite()
                 || width <= 0.0
                 || !bound.is_finite()
@@ -67,11 +69,6 @@ impl CartesianGrid {
     /// an interior face belongs to the cell on the higher-index side.
     #[inline]
     #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "A finite interior coordinate yields a nonnegative index bounded by 2^52."
-    )]
     pub fn locate(&self, pos: [f64; 3]) -> Option<[usize; 3]> {
         let mut cell = [0; 3];
         for (axis, (point, bound)) in pos.into_iter().zip(self.upper).enumerate() {
@@ -80,7 +77,9 @@ impl CartesianGrid {
             }
             let width = self.spacing[axis];
             let last = self.shape[axis] - 1;
-            let estimate = ((point / width) as usize).min(last);
+            // An interior coordinate gives a finite nonnegative quotient, so
+            // truncation is its floor, bounded by the cell count of at most 2^52.
+            let estimate = usize::from_truncated(point / width).min(last);
             // Division may round across a face. Use the grid's rounded planes.
             cell[axis] = if point < face_coordinate(estimate, width) {
                 estimate - 1
@@ -114,11 +113,11 @@ impl CartesianGrid {
     }
 }
 
+/// Coordinate of face `index` along an axis of cell width `width`.
+///
+/// The index converts exactly for a validated grid: it is at most 2^52,
+/// below the 2^53 bound of [`FloatElement::from_count`] for binary64.
 #[inline]
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "Validated binary64 grids have at most 2^52 cells per axis."
-)]
 fn face_coordinate(index: usize, width: f64) -> f64 {
-    index as f64 * width
+    f64::from_count(index) * width
 }

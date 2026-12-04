@@ -5,9 +5,10 @@
 ### Added
 
 - [minor] Add the independent `gaia-cartesian` 0.1.0 package for origin-zero
-  Cartesian voxel geometry. The dependency-free Rust 1.95 crate validates
-  counts and spacings, locates points in half-open cells and calculates
-  face crossings without storing a mesh.
+  Cartesian voxel geometry. The `no_std` Rust 1.95 crate validates counts
+  and spacings, locates points in half-open cells and calculates face
+  crossings without storing a mesh. Its one dependency, `eunomia`, supplies
+  the count and index conversions.
 
 ### Fixed
 

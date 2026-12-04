@@ -15,7 +15,7 @@ Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gai
 
 ### Cartesian voxel package
 
-- [x] [minor] Implement `gaia-cartesian` 0.1.0 with no runtime dependencies, heap storage or mesh topology. Verify rounded face membership, ties, shallow rays and invalid axes on Rust 1.95.
+- [x] [minor] Implement `gaia-cartesian` 0.1.0 with no heap storage or mesh topology and `eunomia` as its one dependency. Verify rounded face membership, ties, shallow rays and invalid axes on Rust 1.95.
 - [ ] [minor] Pass hosted workspace checks and approve independent publication of the normalized archive.
 - [ ] [minor] Verify that the Hyperion packet crate packages against the released provider. Preserve zero tracing-thread allocations and seeded tally results.
 
