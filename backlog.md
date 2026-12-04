@@ -8,12 +8,12 @@
 - status: todo
 - priority: architecture
 - milestone: M-seam
-- needs: none
+- needs: GAIA-CI-LEAF-GATES
 - outcome: Hyperion uses one Gaia implementation for grid validation, cell location and crossed faces. The geometry uses constant storage and carries no material data or physics.
 - scope: `gaia-cartesian` 0.1.0, including rounded faces, half-open cells, finite bounds, shallow rays and deterministic corner ties.
 - acceptance: pass the leaf tests on Rust 1.95 and compare the migrated packet path with v0.4.0. Preserve tally values, public typed APIs and zero tracing-thread allocations.
-- next step: verify the normalized archive, approve the independent registry release, and point the Hyperion package at the published leaf.
-- basis: `e3d60220e7d6069c874b0c14388de21ba211e078`.
+- next step: `gaia-cartesian` 0.1.0 is on crates.io (created 2026-12-03T16:03:20Z per the registry API) and Hyperion's lockfile resolves it from the registry; Hyperion's v0.4.2 sprint record holds the Rust 1.95 and packet-path evidence. Delete this block when GAIA-CI-LEAF-GATES lands.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`.
 
 <a id="gaia-stable-qualification"></a>
 ## GAIA-STABLE-QUALIFICATION — Qualify Gaia 1.0 [arch]
@@ -31,7 +31,7 @@
 
 [Published 0.8.0](https://docs.rs/crate/gaia-mesh/0.8.0) is the baseline. Earlier minor and patch lines are release history. The root workspace publishes `gaia-mesh` (import `gaia`, Rust 1.97, no Cargo feature flags) and stages the independently versioned `gaia-cartesian` leaf. The separate `fuzz/` workspace has one private `gaia-fuzz` package at `0.0.0`. Its three parser targets advance with library contracts and keep their own lockfile.
 
-At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.8 and `main` directly uses Rand 0.10.3. The root and fuzz locks also differ in their provider revisions for Leto, Consus, Mnemosyne and Moirai. The plane/segment midpoint repair is already merged, GAIA-037 still needs independent review, and the centroid fix from [#245](https://github.com/ryancinsight/gaia/pull/245) is on `main`. Newell remains in the stacked review sequence [#254](https://github.com/ryancinsight/gaia/pull/254) → [#255](https://github.com/ryancinsight/gaia/pull/255) → the scale-budget decision and [#250](https://github.com/ryancinsight/gaia/pull/250) accuracy bound. The sprint targets below are proposed. Publish an increment only if its release contents qualify against the latest published patch in that line. Extend either line with `.10`, `.11` and later patches when evidence or fixes require it.
+At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.8 and `main` directly uses Rand 0.10.3. The root and fuzz locks also differ in their provider revisions for Leto, Consus, Mnemosyne and Moirai. The plane/segment midpoint repair is already merged, GAIA-037 still needs independent review, and the centroid fix from [#245](https://github.com/ryancinsight/gaia/pull/245) is on `main`. The Newell recovery slices are on `main`; the scale-budget decision and the accuracy bound (work kept at `refs/pull/250/head`) remain under GAIA-035. The sprint targets below are proposed. Publish an increment only if its release contents qualify against the latest published patch in that line. Extend either line with `.10`, `.11` and later patches when evidence or fixes require it.
 
 | Target | Delivery and board work | Blocks the next stage until |
 | --- | --- | --- |
@@ -119,6 +119,32 @@ At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.
 - next step: implement the labeled/unlabeled status workflow, require `judge`, test the hold, then remove this block in its delivery PR.
 - basis: `8349d59e4ae48aa439293294cd1d842a57913246`
 
+<a id="GAIA-CI-LEAF-GATES"></a>
+## GAIA-CI-LEAF-GATES — Gate the `gaia-cartesian` leaf and private-item doc links in CI [patch]
+- status: todo
+- priority: verification
+- milestone: M-robustness
+- needs: none
+- outcome: hosted CI tests the independent leaf at its declared Rust 1.95 floor, includes it in the SemVer comparison, and fails a broken intra-doc link in a private item.
+- evidence (`fd0d713`): `crates/gaia-cartesian/Cargo.toml:5` declares `rust-version = "1.95"` and the crate depends on `eunomia`; `.github/workflows/ci.yml` sets `RUST_TOOLCHAIN: 1.97.0` (:33), names only `package: gaia-mesh` in the SemVer job (:86) although the reusable workflow takes a comma-separated list, and runs `cargo doc` without `--document-private-items` (:178), so a dead link in a private item's doc exits 0 (gaia#261 round-3 case 1). The judge's local 1.95.0 run passed 5 tests, which is not hosted evidence. The stack-owned pre-push rustdoc stage omits the flag too.
+- acceptance: on one hosted run of the delivering PR: (1) a job whose log shows `rustc 1.95` passes `cargo nextest run --locked -p gaia-cartesian`; (2) the SemVer job summary names `gaia-cartesian` and `gaia-mesh`; (3) a planted link to a nonexistent item in the `face_coordinate` doc fails the doc job with `unresolved link`, and the job passes without it. It rejects a job labelled 1.95 that runs the 1.97 pin from `rust-toolchain.toml` (the log names the compiler) and a doc flag that covers only `gaia-mesh`.
+- scope: `.github/workflows/ci.yml`; the stack-owned hook is outside it.
+- next step: run `cargo doc --workspace --locked --no-deps --all-features --document-private-items` with `RUSTDOCFLAGS=-D warnings` on an export of `main`, fix what it reports, then add the three CI changes.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
+
+<a id="GAIA-CHANGELOG-LEAF-RELEASE"></a>
+## GAIA-CHANGELOG-LEAF-RELEASE — Record the released `gaia-cartesian` 0.1.0 under its own heading [patch]
+- status: todo
+- priority: verification
+- milestone: M-robustness
+- needs: none
+- outcome: `CHANGELOG.md` lists the `gaia-cartesian` 0.1.0 addition under a dated release heading and keeps only unreleased changes under `[Unreleased]`.
+- evidence (`fd0d713`): `CHANGELOG.md:3-10` holds the "Add the independent `gaia-cartesian` 0.1.0 package" entry under `## [Unreleased]`, while crates.io lists 0.1.0 as created 2026-12-03T16:03:20Z (registry API). The `### Changed` entry beneath it (the `eunomia` dependency) is unreleased and stays. No gate in `.github`, `scripts`, `agents.md` or `CHECKLIST.md` reads the file (gaia#261 rounds 1-3).
+- acceptance: `awk '/^## \[Unreleased\]/{u=1;next} /^## \[/{u=0} u' CHANGELOG.md | grep -c "independent .gaia-cartesian. 0.1.0"` prints 0, and that entry sits under a heading `## [gaia-cartesian 0.1.0] - 2026-12-03`; the `eunomia` entry still sits under `[Unreleased]`. Moving the whole `### Added` block, or the date from the commit instead of the registry, fails it.
+- scope: `CHANGELOG.md`.
+- next step: move the entry; if the stack's commit-derived changelog replaces hand edits first, the generator output must pass the same awk check.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
+
 <a id="GAIA-038"></a>
 ## GAIA-038 — Zero-epsilon parallel rejection policy [patch]
 - milestone: M-robustness.
@@ -137,10 +163,62 @@ At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.
 - status: todo; priority: correctness; milestone: M-robustness; needs: none
 - outcome: `triangle_centroid` and `newell_normal` in `src/domain/geometry/normal.rs` return the representable result for finite inputs: finite equal large x coordinates give their exact mean, not infinity; translated finite coordinate-plane triangles give their exact unit normal, not NaN (f32, f64). Ordinary bits, nonfinite behavior and thresholds are unchanged.
 - acceptance: `tests/normal_range_audit.rs` (20 tests), `tests/normal_determinant_regression.rs` (10) and `tests/normal_translation_regression.rs` (6) from `refs/pull/184/head` pass on a rebase onto current main, the ten determinant tests fail on the head before the repair (PR #184 body), and an independent exact-head review records no finding; the O3 f64 centroid regression 3.018 to 20.161 ns (`docs/verification/normal-range.md` in that ref) is removed or accepted by that review with its measurements recorded.
-- evidence (`9daa782`): PR #184 is CLOSED, released by the stale-claim sweep on 2026-11-10; `git ls-remote origin refs/pull/184/head` resolves its head, and its tests, `src/domain/geometry/normal/expansion.rs` and the verification record are absent from main. Review of that head found no new correctness issue in verified scope; merge stayed held for centroid performance and resource acceptance. Holds: `gap_audit.md:32-35`, `CHECKLIST.md:15-19,35`.
+- evidence (`9daa782`): the earlier claim for this item was released by the stale-claim sweep on 2026-11-10; `git ls-remote origin refs/pull/184/head` resolves its head, and its tests, `src/domain/geometry/normal/expansion.rs` and the verification record are absent from main. Review of that head found no new correctness issue in verified scope; merge stayed held for centroid performance and resource acceptance. Holds: `gap_audit.md:32-35`, `CHECKLIST.md:15-19,35`.
 - scope: `src/domain/geometry/normal.rs`, `gap_audit.md`, `CHECKLIST.md`.
-- next step: qualify the centroid slice gaia#245 with paired performance evidence. For Newell, the recovery slice (`tests/normal_newell_range.rs`, re-filed from gaia#247) covers only sums that overflow: a distant polygon whose sums stay finite keeps its legacy rounding error, which the last slice corrects or this outcome is reworded to accept; a recovered sum with terms below the documented loss limit `eta / c^2` gives `None` or a misdirected normal for a nondegenerate polygon (`f32` `(MAX, 0, 0), (-MAX, 2^-141, 2^-140), (0, 0, 0)` gives `None`), and a finite sum whose length overflows gives the zero vector (`f32` `(a, 0, 0), (0, a, 0), (0, 0, a)` with `a = 1.75 * 2^63`), both left to the last slice likewise. After the recovery slice, resolve the scale budget, then review the accuracy bound for recovered normals and its test (#250) on the accepted recovery. Remaining from `refs/pull/246/head`: the determinant grid's loop-order permutations and totals -2 and -3, the shared-edge and double-wound cancellation polygons, the minimum-subnormal triangle, and the zero-height, ordinary, all-vertex-nonfinite and `triangle_normal` controls of its `tests/normal_determinant_regression.rs`, `tests/normal_translation_regression.rs` and `tests/normal_range_audit.rs`; `gap_audit.md`/`CHECKLIST.md` hold text and this block's deletion, with the centroid and Newell performance clause measured. Update the verification record with the resulting evidence.
+- next step: qualify the centroid slice gaia#245 with paired performance evidence. For Newell, the recovery slice (`tests/normal_newell_range.rs`, re-filed from gaia#247) covers only sums that overflow: a distant polygon whose sums stay finite keeps its legacy rounding error, which the last slice corrects or this outcome is reworded to accept; a recovered sum with terms below the documented loss limit `eta / c^2` gives `None` or a misdirected normal for a nondegenerate polygon (`f32` `(MAX, 0, 0), (-MAX, 2^-141, 2^-140), (0, 0, 0)` gives `None`), and a finite sum whose length overflows gives the zero vector (`f32` `(a, 0, 0), (0, a, 0), (0, 0, a)` with `a = 1.75 * 2^63`), both left to the last slice likewise. With the recovery slice merged, resolve the scale budget, then review the accuracy bound for recovered normals and its test (kept at `refs/pull/250/head`) on the accepted recovery. Remaining from `refs/pull/246/head`: the determinant grid's loop-order permutations and totals -2 and -3, the shared-edge and double-wound cancellation polygons, the minimum-subnormal triangle, and the zero-height, ordinary, all-vertex-nonfinite and `triangle_normal` controls of its `tests/normal_determinant_regression.rs`, `tests/normal_translation_regression.rs` and `tests/normal_range_audit.rs`; `gap_audit.md`/`CHECKLIST.md` hold text and this block's deletion, with the centroid and Newell performance clause measured. Update the verification record with the resulting evidence.
 - basis: `9daa782f4ac78aa9e900e6cb6a5912d85713885d`
+
+<a id="GAIA-CARTESIAN-CELL-RANGE"></a>
+## GAIA-CARTESIAN-CELL-RANGE — Define `CartesianGrid::crossing` outside the grid [major]
+- status: todo
+- priority: correctness
+- milestone: M-robustness
+- needs: none
+- outcome: `CartesianGrid::crossing` no longer reports a plausible face for a cell outside its grid, and the `face_coordinate` Rustdoc states the conversion rule exactly. Recommended, veto point for release authority: `crossing` returns `Option<FaceCrossing>`, `None` for such a cell, a break of `gaia-cartesian` 0.1.0 that the next 0.x minor carries.
+- evidence (`fd0d713`, judge run, tree unchanged since): `cartesian.rs:96-97` says "The cell must be inside this grid" and no code checks it; `crossing.rs:47-48` wraps the face index with `wrapping_add`. Probe of the gaia#261 round-3 verdict: cell `[usize::MAX, 0, 0]` with direction +x returns axis 0, coordinate 0.0, distance 0.0; cell 10 of a 4-cell axis returns coordinate 11.0. `cartesian.rs:119` reads "to the nearest binary64 value above that", which omits ties-to-even (2^53 + 1 and 2^53 + 3 are midpoints; eunomia `count.rs:8` states the rule).
+- acceptance: `cargo nextest run -p gaia-cartesian --test cartesian`, also with `--release`, with new `crossing_rejects_cells_outside_the_grid` on `try_new([4, 4, 4], [1.0; 3])`: `crossing([0.5; 3], [1.0, 0.0, 0.0], c)` is the rejection for `c` in `[usize::MAX, 0, 0]` and `[10, 0, 0]`, `crossing([0.5; 3], [0.0, 1.0, 0.0], [0, usize::MAX, 0])` is the rejection, and `crossing([3.5, 0.5, 0.5], [1.0, 0.0, 0.0], [3, 0, 0])` keeps axis 0, coordinate 4.0, distance 0.5. It rejects `saturating_add` (cell 10 still yields a coordinate), a `debug_assert!` or `should_panic` test (the `--release` run still wraps), and a check on the x axis alone. `grep -c "ties to even" crates/gaia-cartesian/src/cartesian.rs` prints at least 1.
+- scope: `crates/gaia-cartesian/src/cartesian.rs`, `crates/gaia-cartesian/src/cartesian/crossing.rs`, `crates/gaia-cartesian/tests/cartesian.rs`, and Hyperion's `gaia-cartesian` call sites (stack co-evolution sweep).
+- next step: add the failing test, add the check against `shape` in `crossing`, then update the Hyperion call sites in the same co-evolution unit.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
+
+<a id="GAIA-BASIS-FINITE-RANGE"></a>
+## GAIA-BASIS-FINITE-RANGE — Keep `PlaneBasis::from_points_centroid` finite for finite polygons [patch]
+- status: todo
+- priority: correctness
+- milestone: M-robustness
+- needs: none
+- outcome: for a finite polygon whose vertex sum overflows, `from_points_centroid` returns the representable mean as its origin, and it returns the recovered normal for one whose Newell sums overflow, as `triangle_centroid` and `newell_normal` now do; ordinary results keep their bits.
+- evidence (`fd0d713`, derived by reading, not run): `basis.rs:104-109` sums raw `p.coords` and scales by `1 / n`, so three finite `f64` vertices with z = 2^1023 give a sum of +inf (2^1023 + 2^1023 exceeds `f64::MAX`) and `origin.z` of +inf, which `project` turns nonfinite; the gaia#255 review-1 verdict found no test of this caller's overflow path, and `basis.rs:221` and `:242` test only a unit rectangle and a collinear loop.
+- acceptance: one generic test in `basis.rs` for `f32` (side 2^70, height 2^127) and `f64` (side 2^520, height 2^1023), `tip = side + side * EPSILON`. (1) Vertices `(0,0,0), (side,side,0), (side,tip,0)` give `Some` with `normal == (0,0,1)`, `u == (1,0,0)`, `v == (0,1,0)` exactly (passes at `fd0d713`, pins the recovery through this caller). (2) Vertices `(0,0,height), (1,0,height), (0,1,height)` give `origin.z == height` and `origin.x == 1 / 3` exactly; fails at `fd0d713` on `origin.z`. (3) For `(0.1,0.2,0.3), (0.7,0.11,0.13), (0.3,0.9,0.5)` each origin component has the bits of the legacy `(0 + a + b + c) * (1 / 3)`, which rejects dividing each coordinate by `n` before summing.
+- scope: `src/application/csg/coplanar/basis.rs`, `src/domain/geometry/normal.rs` (extend the finite-mean recovery behind `triangle_centroid` to n vertices; add no second routine).
+- next step: add the three tests and confirm (2) fails, then generalize the recovery in `normal.rs` and call it from `from_points_centroid`.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
+
+<a id="GAIA-NEWELL-F64-LEG"></a>
+## GAIA-NEWELL-F64-LEG — Make the `f64` recovery fixture kill the scaling mutant [patch]
+- status: todo
+- priority: verification
+- milestone: M-robustness
+- needs: none
+- outcome: `tests/normal_newell_range.rs` fails its `f64` calls, not only its `f32` calls, when `add_product` stops sharing the scale between its factors.
+- evidence (`fd0d713`, judge run, tree unchanged since): `expansion.rs:23-26` gives the larger factor `shrink * shrink` only when the smaller factor is below 1. Mutant E03 of the gaia#255 review-1 verdict (the larger factor always takes `shrink * shrink`) fails `overflowing_products_and_differences_are_scaled` on its `f32` call and passes every `f64` test (8 run, 7 passed): `fine / 2 = 2^59 + 2^7` scaled by `2^-1030` keeps its last bit. The `verify_scaled_products` doc now says the `f64` call checks only that the four loop areas cancel.
+- acceptance: with E03 applied and the `f32` calls removed from a scratch copy of the file, `cargo nextest run -p gaia-mesh --test normal_newell_range` fails in `overflowing_products_and_differences_are_scaled`; unmutated, the committed file passes for both types. A fixture whose `fine * shrink^2` still has its last bit set (the current one) is rejected by that mutant run.
+- scope: `tests/normal_newell_range.rs`.
+- next step: derive an `f64` `grain` for which `fine * shrink^2` has a set bit below the least subnormal 2^-1074 while the other legs stay valid, then run E03; if none exists, record why in the fixture doc and delete this item.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
+
+<a id="GAIA-TEST-HARNESS"></a>
+## GAIA-TEST-HARNESS — Consolidate the 14 integration-test binaries into one harness [patch]
+- status: todo
+- priority: tightening
+- milestone: M-robustness
+- needs: none
+- outcome: the integration tests link as one harness binary (`tests/<area>/main.rs` modules) instead of one full link per `tests/*.rs` file, and no test is lost.
+- evidence (`fd0d713`): `git ls-tree --name-only fd0d713 tests` lists 14 top-level `tests/*.rs` files plus `tests/support`, each its own binary; the gaia#255 review-1 verdict filed `tests/normal_newell_range.rs` as one more. The stack counts integration-test binaries as a ratcheted class.
+- acceptance: the sorted set of test names from `cargo nextest list -p gaia-mesh`, with the binary-id prefix removed, is identical before and after; `ls tests/*.rs` prints nothing and `cargo nextest list -p gaia-mesh --message-format json` shows at most two integration binary ids. It rejects deleting or `#[ignore]`-ing a test (the name set differs) and `[[test]]` entries that keep 14 binaries.
+- scope: `tests/`, `Cargo.toml` (no `[[test]]` table unless the harness needs it).
+- next step: group the 14 files by area (predicate, ray, normal, projection, CSG), move each under its area's `main.rs`, and diff the name sets.
+- basis: `fd0d713dfcf358b6adc4f6daf7e42503e0f2da1e`
 
 <a id="GAIA-029"></a>
 ## GAIA-029 — Specify checked ray/slab range and invalid bounds [minor]
