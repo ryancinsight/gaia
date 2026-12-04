@@ -11,6 +11,10 @@
 
 ### Changed
 
+- [patch] SDF volume meshing compacts snapped seeds in place, shares one
+  link buffer across welding cells and sizes the tetrahedralizer from the
+  welded seed count. Seeded insertion order and jitter are preserved.
+
 - [patch] `gaia-cartesian` converts axis counts and cell indices through
   `eunomia` 0.12.1 (default features off, still `no_std`), its first
   dependency. Grid validation and point location return the same values.

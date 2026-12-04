@@ -12,6 +12,10 @@ use crate::domain::mesh::indexed::IndexedMesh;
 use hashbrown::{HashMap, HashSet};
 use leto::geometry::{Point3, Vector3};
 
+mod seeds;
+
+use seeds::weld_and_order_points;
+
 /// An implicit-to-explicit tetrahedral mesh generator.
 pub struct SdfMesher<T: Scalar> {
     /// Nominal edge length for the internal BCC lattice.
@@ -49,9 +53,9 @@ impl<T: Scalar> SdfMesher<T> {
         let h = self.cell_size;
         let raw_points =
             generate_bcc_points(sdf, min, max, h, self.snap_iterations, self.snap_radius);
-        let total_capacity = raw_points.len().max(16);
-        let mut delaunay = BowyerWatson3D::with_capacity(min, max, total_capacity);
         let unique_points = weld_and_order_points(raw_points, h);
+        let total_capacity = unique_points.len().max(16);
+        let mut delaunay = BowyerWatson3D::with_capacity(min, max, total_capacity);
 
         for p in unique_points {
             delaunay.insert_point(p);
@@ -87,11 +91,6 @@ fn truncate_floor_to_int(value: f64) -> i64 {
 /// Convert a floating-point upper lattice extent into an integral loop bound.
 fn ceil_to_isize(value: f64) -> isize {
     isize::try_from(truncate_floor_to_int(value.ceil())).expect("grid dimension fits in isize")
-}
-
-/// Convert a floating-point grid coordinate into the corresponding hash-cell index.
-fn floor_to_isize(value: f64) -> isize {
-    isize::try_from(truncate_floor_to_int(value.floor())).expect("grid coordinate fits in isize")
 }
 
 /// Compress a host integer lattice coordinate into the deterministic jitter hash domain.
@@ -205,107 +204,6 @@ fn generate_bcc_points<T: Scalar, S: Sdf3D<T>>(
     }
 
     raw_points
-}
-
-/// Derive a deterministic shuffle seed from the meshing bounds and lattice spacing.
-fn deterministic_point_seed<T: Scalar>(points: &[Point3<T>], h: T) -> u64 {
-    if points.is_empty() {
-        return eunomia::NumericElement::to_f64(h).to_bits();
-    }
-
-    let seed_component = |value: T| eunomia::NumericElement::to_f64(value).to_bits();
-    let min = points.iter().fold(points[0], |acc, p| {
-        Point3::new(acc.x.min(p.x), acc.y.min(p.y), acc.z.min(p.z))
-    });
-    let max = points.iter().fold(points[0], |acc, p| {
-        Point3::new(acc.x.max(p.x), acc.y.max(p.y), acc.z.max(p.z))
-    });
-    seed_component(min.x)
-        ^ seed_component(min.y).rotate_left(7)
-        ^ seed_component(min.z).rotate_left(13)
-        ^ seed_component(max.x).rotate_left(19)
-        ^ seed_component(max.y).rotate_left(29)
-        ^ seed_component(max.z).rotate_left(37)
-        ^ seed_component(h).rotate_left(43)
-}
-
-/// Deduplicate BCC seeds, restore spatial locality, and apply deterministic perturbation.
-fn weld_and_order_points<T: Scalar>(points: Vec<Point3<T>>, h: T) -> Vec<Point3<T>> {
-    use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
-
-    if points.is_empty() {
-        return Vec::new();
-    }
-
-    let point_capacity = points.len();
-    let weld_tol = <T as Scalar>::from_f64(1e-4) * h;
-    let weld_tol_sq = weld_tol * weld_tol;
-    let cell_s = weld_tol * T::from_int(2);
-    let c_s_f64 = eunomia::NumericElement::to_f64(cell_s);
-    let mut grid: HashMap<[isize; 3], Vec<usize>> = HashMap::with_capacity(points.len());
-    let mut unique_points = Vec::with_capacity(points.len());
-
-    for p in points {
-        let cx = floor_to_isize(eunomia::NumericElement::to_f64(p.x) / c_s_f64);
-        let cy = floor_to_isize(eunomia::NumericElement::to_f64(p.y) / c_s_f64);
-        let cz = floor_to_isize(eunomia::NumericElement::to_f64(p.z) / c_s_f64);
-
-        let mut duplicate = false;
-        'outer: for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    if let Some(indices) = grid.get(&[cx + dx, cy + dy, cz + dz]) {
-                        for &idx in indices {
-                            if p.distance_squared(unique_points[idx]) < weld_tol_sq {
-                                duplicate = true;
-                                break 'outer;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if !duplicate {
-            grid.entry([cx, cy, cz])
-                .or_insert_with(|| Vec::with_capacity(4))
-                .push(unique_points.len());
-            unique_points.push(p);
-        }
-    }
-
-    let mut rng = StdRng::seed_from_u64(deterministic_point_seed(&unique_points, h));
-    let macro_h = eunomia::NumericElement::to_f64(T::from_int(5) * h);
-    let mut blocks: HashMap<[isize; 3], Vec<Point3<T>>> =
-        HashMap::with_capacity((unique_points.len() / 32).max(16));
-    for p in unique_points {
-        let cx = floor_to_isize(eunomia::NumericElement::to_f64(p.x) / macro_h);
-        let cy = floor_to_isize(eunomia::NumericElement::to_f64(p.y) / macro_h);
-        let cz = floor_to_isize(eunomia::NumericElement::to_f64(p.z) / macro_h);
-        blocks
-            .entry([cx, cy, cz])
-            .or_insert_with(|| Vec::with_capacity(32))
-            .push(p);
-    }
-
-    let mut block_list: Vec<_> = blocks.into_iter().collect();
-    block_list.sort_unstable_by_key(|(key, _)| *key);
-    block_list.shuffle(&mut rng);
-
-    let mut ordered_points = Vec::with_capacity(point_capacity.max(16));
-    for (_, mut block) in block_list {
-        block.shuffle(&mut rng);
-        ordered_points.extend(block);
-    }
-
-    let jitter_magnitude = <T as Scalar>::from_f64(1e-7) * h;
-    for p in &mut ordered_points {
-        p.x += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
-        p.y += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
-        p.z += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
-    }
-
-    ordered_points
 }
 
 /// Carve away tetrahedra whose dense interior sampling escapes the SDF domain.
