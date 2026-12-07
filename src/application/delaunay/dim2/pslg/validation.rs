@@ -6,14 +6,22 @@ use crate::domain::core::scalar::Scalar;
 
 const COINCIDENT_TOLERANCE_ULPS: f64 = 128.0;
 
-/// Check that every vertex has finite coordinates and that no two distinct
-/// vertices are closer than the ULP-scaled coincident tolerance.
+/// Check that every vertex and hole seed has finite coordinates and that no
+/// two distinct vertices are closer than the ULP-scaled coincident tolerance.
 fn check_vertex_positions<T: Scalar>(
     vertices: &[PslgVertex<T>],
+    holes: &[PslgVertex<T>],
 ) -> Result<(), PslgValidationError> {
     // Phase 1: non-finite coordinate check.
     for (i, v) in vertices.iter().enumerate() {
         if !v.x.is_finite() || !v.y.is_finite() {
+            return Err(PslgValidationError::NonFiniteVertex {
+                vertex: PslgVertexId::from_usize(i),
+            });
+        }
+    }
+    for (i, hole) in holes.iter().enumerate() {
+        if !hole.x.is_finite() || !hole.y.is_finite() {
             return Err(PslgValidationError::NonFiniteVertex {
                 vertex: PslgVertexId::from_usize(i),
             });
@@ -166,6 +174,7 @@ impl<T: Scalar> Pslg<T> {
     /// Validate PSLG topological constraints.
     ///
     /// Checks:
+    /// - All vertex and hole-seed coordinates are finite.
     /// - Segment endpoint indices are in range.
     /// - No degenerate segments.
     /// - No duplicate segments.
@@ -174,10 +183,11 @@ impl<T: Scalar> Pslg<T> {
     /// # Errors
     ///
     /// Returns [`PslgValidationError::NonFiniteVertex`] for NaN or infinite
-    /// coordinates, [`PslgValidationError::CoincidentVertices`] for distinct
-    /// vertices that collapse within tolerance, and the corresponding segment
-    /// validation variants for out-of-range endpoints, degenerate segments,
-    /// duplicate segments, or intersecting constraints.
+    /// vertex or hole-seed coordinates,
+    /// [`PslgValidationError::CoincidentVertices`] for distinct vertices that
+    /// collapse within tolerance, and the corresponding segment validation
+    /// variants for out-of-range endpoints, degenerate segments, duplicate
+    /// segments, or intersecting constraints.
     ///
     /// # Panics
     ///
@@ -185,7 +195,7 @@ impl<T: Scalar> Pslg<T> {
     /// range-check phase, violating the internal assumption behind the
     /// `expect(...)` lookups used during pairwise segment validation.
     pub fn validate(&self) -> Result<(), PslgValidationError> {
-        check_vertex_positions(&self.vertices)?;
+        check_vertex_positions(&self.vertices, &self.holes)?;
         check_segment_topology(&self.vertices, &self.segments)
     }
 }

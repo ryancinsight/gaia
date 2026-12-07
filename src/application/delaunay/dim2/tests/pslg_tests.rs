@@ -5,10 +5,9 @@
     reason = "standard vertex-label naming in PSLG tests"
 )]
 
-use crate::application::delaunay::dim2::pslg::graph::Pslg;
-use crate::application::delaunay::dim2::pslg::graph::PslgValidationError;
 use crate::application::delaunay::dim2::pslg::segment::PslgSegment;
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId, GHOST_VERTEX};
+use crate::application::delaunay::{Cdt, Pslg, PslgValidationError};
 use crate::domain::core::scalar::Scalar;
 
 // ── Vertex ────────────────────────────────────────────────────────────────
@@ -288,6 +287,59 @@ fn pslg_validate_accepts_finite_vertices() {
     pslg.add_segment(b, c);
     pslg.add_segment(c, a);
     assert!(pslg.validate().is_ok());
+}
+
+fn unit_square_with_hole(x: f64, y: f64) -> Pslg {
+    let mut pslg = Pslg::new();
+    let a = pslg.add_vertex(0.0, 0.0);
+    let b = pslg.add_vertex(1.0, 0.0);
+    let c = pslg.add_vertex(1.0, 1.0);
+    let d = pslg.add_vertex(0.0, 1.0);
+    pslg.add_segment(a, b);
+    pslg.add_segment(b, c);
+    pslg.add_segment(c, d);
+    pslg.add_segment(d, a);
+    pslg.add_hole(x, y);
+    pslg
+}
+
+#[test]
+fn public_api_rejects_non_finite_hole_coordinates() {
+    for (name, value) in [
+        ("NaN", f64::NAN),
+        ("+Inf", f64::INFINITY),
+        ("-Inf", f64::NEG_INFINITY),
+    ] {
+        for (axis, (x, y)) in [("x", (value, 0.5)), ("y", (0.5, value))] {
+            let pslg = unit_square_with_hole(x, y);
+
+            assert!(
+                matches!(
+                    pslg.validate(),
+                    Err(PslgValidationError::NonFiniteVertex { .. })
+                ),
+                "Pslg::validate accepted {name} in hole {axis}"
+            );
+            assert!(
+                matches!(
+                    Cdt::try_from_pslg(&pslg),
+                    Err(PslgValidationError::NonFiniteVertex { .. })
+                ),
+                "Cdt::try_from_pslg accepted {name} in hole {axis}"
+            );
+        }
+    }
+}
+
+#[test]
+fn public_api_preserves_finite_hole_removal() {
+    let pslg = unit_square_with_hole(0.5, 0.5);
+    let cdt = match Cdt::try_from_pslg(&pslg) {
+        Ok(cdt) => cdt,
+        Err(err) => panic!("finite hole seed should be accepted: {err}"),
+    };
+
+    assert_eq!(cdt.triangulation().triangle_count(), 0);
 }
 
 // ── Large polygon ────────────────────────────────────────────────────────
