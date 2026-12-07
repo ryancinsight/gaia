@@ -1,15 +1,17 @@
 #![no_std]
 #![deny(missing_docs)]
-//! Allocation-free geometry for uniform Cartesian voxels.
+//! Allocation-free geometry for Cartesian grids.
 //!
 //! The origin-zero voxel grid stores axis counts, spacings and upper bounds.
 //! Translated operations use [`UniformGrid`] and [`UniformAxis`]. Oriented
 //! grids use [`index_to_world`] and [`world_to_index`] with direction matrices.
 //! [`CartesianSampling`] validates shapes and accepts Aequitas lengths.
-//! Positions and spacings use one unit selected by the caller. Directions
-//! are dimensionless. Face ordering uses binary64 operations.
+//! [`ExplicitAxis`] borrows non-uniform faces in a declared length unit.
+//! Directions are dimensionless. The uniform voxel traversal uses binary64
+//! face ordering.
 
 mod cartesian;
+mod explicit_axis;
 mod oriented;
 mod sampling;
 
@@ -18,5 +20,6 @@ pub use cartesian::{
     UniformAxis, UniformGrid,
 };
 
+pub use explicit_axis::{ExplicitAxis, ExplicitAxisError, ExplicitFace};
 pub use oriented::{index_to_world, invert_direction, world_to_index};
 pub use sampling::{CartesianSampling, CartesianSamplingError};
