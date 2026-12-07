@@ -645,8 +645,8 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leto"
-version = "0.52.1"
-source = "git+https://github.com/ryancinsight/leto.git#562b7a395eaf1935ef40f4b79b66090842ba28cb"
+version = "0.52.2"
+source = "git+https://github.com/ryancinsight/leto.git#8bf7d38df7f5b9fdc974f2e5203a982a18a5538e"
 dependencies = [
  "aequitas",
  "eunomia",
