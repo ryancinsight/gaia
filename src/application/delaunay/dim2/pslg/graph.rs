@@ -30,7 +30,7 @@ use super::vertex::{PslgVertex, PslgVertexId};
 /// Validation errors for a [`Pslg`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PslgValidationError {
-    /// A vertex coordinate is NaN or infinite.
+    /// A vertex or hole-seed coordinate is NaN or infinite.
     ///
     /// # Rationale
     ///
@@ -38,7 +38,7 @@ pub enum PslgValidationError {
     /// in-circle predicates.  Rejecting them at the PSLG level prevents
     /// silent corruption downstream.
     NonFiniteVertex {
-        /// The offending vertex index.
+        /// The offending vertex or hole-seed index.
         vertex: PslgVertexId,
     },
     /// Segment endpoint index is out of range of the vertex list.

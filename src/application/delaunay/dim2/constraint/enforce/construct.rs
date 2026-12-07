@@ -16,8 +16,9 @@ impl Cdt {
     ///
     /// # Panics
     ///
-    /// Panics if the PSLG contains degenerate/duplicate segments,
-    /// out-of-range endpoints, or segment intersections. Use
+    /// Panics if the PSLG contains non-finite vertex or hole-seed coordinates,
+    /// coincident vertices, degenerate/duplicate segments, out-of-range
+    /// endpoints, or segment intersections. Use
     /// [`try_from_pslg`](Self::try_from_pslg) for fallible construction.
     #[must_use]
     #[track_caller]
@@ -28,16 +29,18 @@ impl Cdt {
 
     /// Build a CDT from a PSLG with validation.
     ///
-    /// Returns an error if the PSLG contains degenerate/duplicate segments,
-    /// out-of-range segment endpoints, or segment intersections.
+    /// Returns an error if the PSLG contains invalid coordinates, coincident
+    /// vertices, degenerate/duplicate segments, out-of-range segment
+    /// endpoints, or segment intersections.
     ///
     /// # Errors
     ///
-    /// Returns [`PslgValidationError::NonFiniteVertex`] if any vertex
-    /// coordinate is NaN or infinite, [`PslgValidationError::CoincidentVertices`]
-    /// if two vertices collapse within tolerance, and the corresponding
-    /// segment validation variants for out-of-range endpoints, degenerate
-    /// segments, duplicate segments, or intersecting constraints.
+    /// Returns [`PslgValidationError::NonFiniteVertex`] if any vertex or
+    /// hole-seed coordinate is NaN or infinite,
+    /// [`PslgValidationError::CoincidentVertices`] if two vertices collapse
+    /// within tolerance, and the corresponding segment validation variants
+    /// for out-of-range endpoints, degenerate segments, duplicate segments, or
+    /// intersecting constraints.
     pub fn try_from_pslg(pslg: &Pslg) -> Result<Self, PslgValidationError> {
         pslg.validate()?;
 
