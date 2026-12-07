@@ -10,6 +10,6 @@
 mod cartesian;
 
 pub use cartesian::{
-    CartesianGrid, FaceCrossing, GridAxisError, UniformAxis, UniformGrid, adjacent, first_crossing,
-    sample_coordinate,
+    adjacent, first_crossing, sample_coordinate, CartesianGrid, FaceCrossing, GridAxisError,
+    UniformAxis, UniformGrid,
 };

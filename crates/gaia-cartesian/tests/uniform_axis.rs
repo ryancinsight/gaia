@@ -1,6 +1,6 @@
 //! Translated-axis contract fixtures.
 
-use gaia_cartesian::{UniformAxis, sample_coordinate};
+use gaia_cartesian::{sample_coordinate, UniformAxis};
 
 #[test]
 fn translated_faces_are_half_open_with_an_explicit_closed_option() {

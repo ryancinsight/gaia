@@ -8,8 +8,8 @@ use core::fmt;
 use crossing::crossing_in_cell;
 use eunomia::FloatElement;
 
-pub use axis::{UniformAxis, sample_coordinate};
-pub use crossing::{FaceCrossing, adjacent, first_crossing};
+pub use axis::{sample_coordinate, UniformAxis};
+pub use crossing::{adjacent, first_crossing, FaceCrossing};
 pub use uniform::UniformGrid;
 
 /// Invalid specification of a grid axis.

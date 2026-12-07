@@ -1,7 +1,7 @@
 //! Uniform axis sampling and cell lookup.
 
 use super::face_coordinate;
-use eunomia::{FloatElement, NumericElement, convert::IntegerTarget};
+use eunomia::{convert::IntegerTarget, FloatElement, NumericElement};
 
 /// Evaluate the position of a possibly fractional sample index.
 ///
