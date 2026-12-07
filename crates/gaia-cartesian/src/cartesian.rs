@@ -1,13 +1,16 @@
 //! Validated grid geometry and half-open point location.
 
+mod axis;
 mod crossing;
+mod uniform;
 
 use core::fmt;
 use crossing::crossing_in_cell;
-use eunomia::convert::IntegerTarget;
 use eunomia::FloatElement;
 
-pub use crossing::{adjacent, first_crossing, FaceCrossing};
+pub use axis::{UniformAxis, sample_coordinate};
+pub use crossing::{FaceCrossing, adjacent, first_crossing};
+pub use uniform::UniformGrid;
 
 /// Invalid specification of a grid axis.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,12 +49,7 @@ impl CartesianGrid {
             let count = shape[axis];
             let width = spacing[axis];
             let bound = face_coordinate(count, width);
-            if count == 0
-                || !u64::try_from(count).is_ok_and(|cells| cells <= 1_u64 << 52)
-                || !width.is_finite()
-                || width <= 0.0
-                || !bound.is_finite()
-            {
+            if !axis::valid_count_and_spacing(count, width) || !bound.is_finite() {
                 return Err(GridAxisError { axis });
             }
             upper[axis] = bound;
@@ -71,23 +69,14 @@ impl CartesianGrid {
     #[must_use]
     pub fn locate(&self, pos: [f64; 3]) -> Option<[usize; 3]> {
         let mut cell = [0; 3];
-        for (axis, (point, bound)) in pos.into_iter().zip(self.upper).enumerate() {
-            if !(point >= 0.0 && point < bound) {
-                return None;
-            }
-            let width = self.spacing[axis];
-            let last = self.shape[axis] - 1;
-            // An interior coordinate gives a finite nonnegative quotient, so
-            // truncation is its floor, bounded by the cell count of at most 2^52.
-            let estimate = usize::from_truncated(point / width).min(last);
-            // Division may round across a face. Use the grid's rounded planes.
-            cell[axis] = if point < face_coordinate(estimate, width) {
-                estimate - 1
-            } else if estimate < last && point >= face_coordinate(estimate + 1, width) {
-                estimate + 1
-            } else {
-                estimate
+        for (axis, point) in pos.into_iter().enumerate() {
+            let grid_axis = UniformAxis {
+                count: self.shape[axis],
+                spacing: self.spacing[axis],
+                origin: 0.0,
+                upper: self.upper[axis],
             };
+            cell[axis] = grid_axis.locate_with_upper::<false, false>(point)?;
         }
         Some(cell)
     }

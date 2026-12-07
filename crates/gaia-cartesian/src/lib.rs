@@ -2,10 +2,14 @@
 #![deny(missing_docs)]
 //! Allocation-free geometry for uniform Cartesian voxels.
 //!
-//! The grid stores only the three axis counts, spacings and upper bounds.
+//! The origin-zero voxel grid stores axis counts, spacings and upper bounds.
+//! Translated operations use [`UniformGrid`] and [`UniformAxis`] without allocating a mesh.
 //! Positions and spacings use one caller-selected length unit. Directions
 //! are dimensionless. Face ordering uses binary64 operations.
 
 mod cartesian;
 
-pub use cartesian::{adjacent, first_crossing, CartesianGrid, FaceCrossing, GridAxisError};
+pub use cartesian::{
+    CartesianGrid, FaceCrossing, GridAxisError, UniformAxis, UniformGrid, adjacent, first_crossing,
+    sample_coordinate,
+};

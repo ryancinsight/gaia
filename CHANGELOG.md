@@ -4,6 +4,12 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.1 adds allocation-free translated uniform
+  axes, prepared Cartesian lookup, fused sample coordinates, and explicit
+  upper-face cell policies.
+  Origin-zero voxel traversal shares the lookup primitive and keeps its
+  existing face convention and grid footprint.
+
 - [minor] Add the independent `gaia-cartesian` 0.1.0 package for origin-zero
   Cartesian voxel geometry. The dependency-free Rust 1.95 crate validates
   counts and spacings, locates points in half-open cells and calculates
