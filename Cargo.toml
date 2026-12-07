@@ -3,6 +3,7 @@ members = ["crates/gaia-cartesian"]
 resolver = "3"
 
 [workspace.dependencies]
+aequitas = { version = "0.5.0", default-features = false }
 # One version source for the datatype provider both packages convert through.
 eunomia = { version = "0.12.1", default-features = false }
 
@@ -60,7 +61,7 @@ thiserror = "2.0"
 slotmap = "1.0"
 leto = { version = "0.52.0", git = "https://github.com/ryancinsight/leto.git", default-features = false, features = ["std", "serde"] }
 eunomia = { workspace = true, features = ["std"] }
-aequitas = { version = "0.5.0", default-features = false, features = ["std"] }
+aequitas = { workspace = true, features = ["std"] }
 melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
 
 # Mesh / geometry — state-of-the-art kernel

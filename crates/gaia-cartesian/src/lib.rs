@@ -5,11 +5,13 @@
 //! The origin-zero voxel grid stores axis counts, spacings and upper bounds.
 //! Translated operations use [`UniformGrid`] and [`UniformAxis`]. Oriented
 //! grids use [`index_to_world`] and [`world_to_index`] with direction matrices.
-//! Positions and spacings use one caller-selected length unit. Directions
+//! [`CartesianSampling`] validates shapes and accepts Aequitas lengths.
+//! Positions and spacings use one unit selected by the caller. Directions
 //! are dimensionless. Face ordering uses binary64 operations.
 
 mod cartesian;
 mod oriented;
+mod sampling;
 
 pub use cartesian::{
     adjacent, first_crossing, sample_coordinate, CartesianGrid, FaceCrossing, GridAxisError,
@@ -17,3 +19,4 @@ pub use cartesian::{
 };
 
 pub use oriented::{index_to_world, invert_direction, world_to_index};
+pub use sampling::{CartesianSampling, CartesianSamplingError};

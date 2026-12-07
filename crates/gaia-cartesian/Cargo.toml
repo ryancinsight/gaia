@@ -1,6 +1,6 @@
 [package]
 name = "gaia-cartesian"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.95"
 license = "MIT"
@@ -8,6 +8,7 @@ repository = "https://github.com/ryancinsight/gaia"
 description = "Allocation-free Cartesian voxel geometry and face traversal"
 
 [dependencies]
+aequitas = { workspace = true }
 eunomia = { workspace = true }
 
 [lints.rust]
