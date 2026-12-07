@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.2 adds allocation-free oriented index/world
+  transforms and finite direction inversion for rotated, reflected, and
+  nonorthogonal grids. Callers can reuse the inverse across points.
+
 - [minor] `gaia-cartesian` 0.1.1 adds allocation-free translated uniform
   axes, prepared Cartesian lookup, fused sample coordinates, and explicit
   upper-face cell policies.
