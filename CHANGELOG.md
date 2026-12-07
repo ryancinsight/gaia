@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.3 adds validated uniform sample shapes and
+  Aequitas length inputs. Sample lattices convert to a selected coordinate
+  unit once and share native-precision index scaling with oriented grids.
+
 - [minor] `gaia-cartesian` 0.1.2 adds allocation-free oriented index/world
   transforms and finite direction inversion for rotated, reflected, and
   nonorthogonal grids. Callers can reuse the inverse across points.

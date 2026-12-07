@@ -2,6 +2,8 @@ use core::array::from_fn;
 
 use eunomia::FloatElement;
 
+use crate::sampling::scale_index;
+
 /// Map a continuous index to world coordinates as `origin + direction * (spacing * index)`.
 ///
 /// The origin is the world point of index zero. Direction rows follow world
@@ -30,7 +32,7 @@ pub fn index_to_world<T: FloatElement, const D: usize>(
     spacing: [T; D],
     direction: &[[T; D]; D],
 ) -> [T; D] {
-    let scaled = from_fn(|axis| index[axis] * spacing[axis]);
+    let scaled = scale_index(index, spacing);
     let offset = apply_direction(direction, scaled);
     from_fn(|axis| origin[axis] + offset[axis])
 }
@@ -59,8 +61,9 @@ fn apply_direction<T: FloatElement, const D: usize>(
     direction: &[[T; D]; D],
     offset: [T; D],
 ) -> [T; D] {
-    direction.map(|row| {
-        row.iter()
+    from_fn(|row| {
+        direction[row]
+            .iter()
             .zip(&offset)
             .fold(T::ZERO, |sum, (&entry, &value)| sum + entry * value)
     })
