@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.4 adds borrowed explicit-face axes with
+  checked widths, overflow-safe cell centers, native-scalar queries, and
+  Aequitas length support for non-uniform Cartesian geometry.
+
 - [minor] `gaia-cartesian` 0.1.3 adds validated uniform sample shapes and
   Aequitas length inputs. Sample lattices convert to a selected coordinate
   unit once and share native-precision index scaling with oriented grids.
