@@ -4,7 +4,7 @@ use aequitas::{
     systems::si::{dimensions, quantities::Length, units::Meter},
     unit::Unit,
 };
-use eunomia::FloatElement;
+use eunomia::RealField;
 
 /// Why an explicit Cartesian axis could not be constructed.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,12 +41,12 @@ impl fmt::Display for ExplicitAxisError {
 impl core::error::Error for ExplicitAxisError {}
 
 mod sealed {
-    use super::{FloatElement, Length, Meter, Unit, dimensions};
+    use super::{dimensions, Length, Meter, RealField, Unit};
 
     pub trait Face<T, U> {}
 
-    impl<T: FloatElement, U: Unit<dimensions::Length>> Face<T, U> for T {}
-    impl<T: FloatElement> Face<T, Meter> for Length<T> {}
+    impl<T: RealField, U: Unit<dimensions::Length>> Face<T, U> for T {}
+    impl<T: RealField> Face<T, Meter> for Length<T> {}
 }
 
 /// Storage entry supported by an explicit Cartesian axis.
@@ -58,14 +58,14 @@ pub trait ExplicitFace<T, U>: sealed::Face<T, U> {
     fn coordinate(&self) -> T;
 }
 
-impl<T: FloatElement, U: Unit<dimensions::Length>> ExplicitFace<T, U> for T {
+impl<T: RealField, U: Unit<dimensions::Length>> ExplicitFace<T, U> for T {
     #[inline]
     fn coordinate(&self) -> T {
         *self
     }
 }
 
-impl<T: FloatElement> ExplicitFace<T, Meter> for Length<T> {
+impl<T: RealField> ExplicitFace<T, Meter> for Length<T> {
     #[inline]
     fn coordinate(&self) -> T {
         *self.as_base()
@@ -76,7 +76,19 @@ impl<T: FloatElement> ExplicitFace<T, Meter> for Length<T> {
 ///
 /// All face coordinates, widths, and the span use `U` and the native scalar
 /// `T`. The first face is the axis origin. Aequitas lengths can be borrowed
-/// directly in their canonical metre representation.
+/// directly in their canonical metre representation. Scalars use Eunomia's
+/// real-field contract so width and midpoint overflow remain detectable.
+///
+/// Saturating formats such as `F8` do not implement that contract.
+///
+/// ```compile_fail
+/// use aequitas::systems::si::units::Meter;
+/// use eunomia::{F8, FloatElement};
+/// use gaia_cartesian::ExplicitAxis;
+///
+/// let faces = [F8::from_f32(128.0), F8::from_f32(192.0)];
+/// let _ = ExplicitAxis::<_, Meter>::try_from_coordinates(&faces);
+/// ```
 ///
 /// # Invariants
 ///
@@ -104,7 +116,7 @@ pub struct ExplicitAxis<'a, T, U, F = T> {
     coordinate_unit: PhantomData<(T, U)>,
 }
 
-impl<'a, T: FloatElement, U: Unit<dimensions::Length>> ExplicitAxis<'a, T, U> {
+impl<'a, T: RealField, U: Unit<dimensions::Length>> ExplicitAxis<'a, T, U> {
     /// Borrow and validate scalar face coordinates already expressed in `U`.
     ///
     /// # Errors
@@ -116,7 +128,7 @@ impl<'a, T: FloatElement, U: Unit<dimensions::Length>> ExplicitAxis<'a, T, U> {
     }
 }
 
-impl<'a, T: FloatElement> ExplicitAxis<'a, T, Meter, Length<T>> {
+impl<'a, T: RealField> ExplicitAxis<'a, T, Meter, Length<T>> {
     /// Borrow and validate typed face coordinates in canonical metres.
     ///
     /// # Errors
@@ -128,7 +140,7 @@ impl<'a, T: FloatElement> ExplicitAxis<'a, T, Meter, Length<T>> {
     }
 }
 
-impl<'a, T: FloatElement, U: Unit<dimensions::Length>, F: ExplicitFace<T, U>>
+impl<'a, T: RealField, U: Unit<dimensions::Length>, F: ExplicitFace<T, U>>
     ExplicitAxis<'a, T, U, F>
 {
     fn validate(faces: &'a [F]) -> Result<Self, ExplicitAxisError> {
