@@ -1,10 +1,13 @@
 //! Centered grid query contracts.
 #![allow(clippy::float_cmp)]
 
-use aequitas::systems::si::{quantities::Length, units::Millimeter};
+use aequitas::systems::si::{
+    quantities::Length,
+    units::{Meter, Millimeter},
+};
 use gaia_cartesian::{
     centered_sample_index, centered_sample_position, nearest_centered_sample_within_endpoints,
-    nearest_sample_index, nearest_sample_index_clamped,
+    nearest_sample_index, nearest_sample_index_clamped, ExplicitAxis,
 };
 
 #[test]
@@ -51,5 +54,16 @@ fn outside_clamped_and_endpoint_policies_are_distinct() {
     assert_eq!(
         nearest_centered_sample_within_endpoints(1, m(0.1), m(1.0)),
         None
+    );
+}
+
+#[test]
+fn prevalidated_adjacent_widths_fall_back_to_the_rounded_span() {
+    let faces = [0.0, 3.0 * 2.0_f64.powi(970), f64::MAX];
+    assert_eq!(
+        ExplicitAxis::<f64, Meter>::center_spacing_from_widths_at(&faces, 0)
+            .unwrap()
+            .to_bits(),
+        (f64::MAX * 0.5).to_bits()
     );
 }

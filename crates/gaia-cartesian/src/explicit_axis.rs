@@ -151,12 +151,19 @@ impl<'a, T: RealField, U: Unit<dimensions::Length>> ExplicitAxis<'a, T, U> {
     ///
     /// Use this constant-time query on a prevalidated scalar face slice when
     /// maintaining the adjacent-width rounding of an existing discretization.
+    /// An overflowing sum falls back to half the finite two-cell span.
     /// A missing interior pair returns `None`.
     #[inline]
     #[must_use]
     pub fn center_spacing_from_widths_at(faces: &[T], index: usize) -> Option<T> {
         let [lower, shared, upper] = faces.get(index..)?.first_chunk::<3>()?;
-        Some(midpoint(*shared - *lower, *upper - *shared))
+        let half = T::from_f64(0.5);
+        let sum = (*shared - *lower) + (*upper - *shared);
+        if sum.is_finite() {
+            Some(sum * half)
+        } else {
+            Some((*upper - *lower) * half)
+        }
     }
 }
 
