@@ -31,7 +31,7 @@ fn two_triangles_retain_face_slots_edge_owners_and_vertex_neighbors() {
         edges
             .edges
             .iter()
-            .find(|e| e.endpoints == [1, 2])
+            .find(|e| e.endpoints() == [1, 2])
             .map(|e| e.elements.as_slice()),
         Some([0, 1].as_slice())
     );
@@ -49,7 +49,7 @@ fn quadratic_tetrahedra_share_a_face_without_losing_edge_middle_nodes() {
     let edges = build_element_edges(14, rows).expect("valid quadratic edges");
     let edge = &edges.edges[edges.node_to_edges[&4][0]];
     assert_eq!(
-        (edge.endpoints, edge.midside, edge.elements.as_slice()),
+        (edge.endpoints(), edge.midside, edge.elements.as_slice()),
         ([0, 1], Some(4), [0, 1].as_slice())
     );
 }

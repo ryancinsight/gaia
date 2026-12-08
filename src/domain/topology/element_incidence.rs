@@ -84,12 +84,22 @@ pub struct ElementConnectivity {
 /// Edge identified by its endpoint IDs and optional midside node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElementEdge {
-    /// Ascending endpoint IDs.
-    pub endpoints: [usize; 2],
+    /// Lower endpoint ID.
+    pub start: usize,
+    /// Higher endpoint ID.
+    pub end: usize,
     /// Original midpoint ID for a quadratic edge.
     pub midside: Option<usize>,
     /// Distinct element owners in input order.
     pub elements: Vec<usize>,
+}
+
+impl ElementEdge {
+    /// Return the endpoint IDs in ascending order.
+    #[must_use]
+    pub const fn endpoints(&self) -> [usize; 2] {
+        [self.start, self.end]
+    }
 }
 
 /// Edge ownership and reverse node incidence.
@@ -230,7 +240,8 @@ pub fn build_element_edges<'a>(
                     node_to_edges.entry(node).or_default().push(index);
                 }
                 edges.push(ElementEdge {
-                    endpoints,
+                    start: endpoints[0],
+                    end: endpoints[1],
                     midside,
                     elements: Vec::new(),
                 });
