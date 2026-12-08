@@ -4,6 +4,9 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.7 prepares batched Cartesian transform
+  coefficients from Aequitas-typed sample lattices or legacy coordinate spacing.
+
 - [minor] `gaia-mesh` 0.8.3 accepts owned arrays, vectors, and boxed slices
   as packed adjacency rows.
 

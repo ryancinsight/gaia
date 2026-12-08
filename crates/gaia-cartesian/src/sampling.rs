@@ -145,6 +145,26 @@ impl<T: FloatElement, U: Unit<dimensions::Length>, const D: usize> CartesianSamp
         scale_index(index, self.spacing)
     }
 
+    /// Prepare the linear index-to-world coefficients in coordinate unit `U`.
+    ///
+    /// Rows are world output axes and columns are index input axes.
+    /// Apply the world origin separately.
+    #[inline]
+    #[must_use]
+    pub fn index_to_world_linear(&self, direction: &[[T; D]; D]) -> [[T; D]; D] {
+        crate::index_to_world_linear(self.spacing, direction)
+    }
+
+    /// Prepare the linear world-to-index coefficients for coordinates in `U`.
+    ///
+    /// Rows are index output axes and columns are world input axes.
+    /// Subtract the world origin before applying the matrix.
+    #[inline]
+    #[must_use]
+    pub fn world_to_index_linear(&self, inverse_direction: &[[T; D]; D]) -> [[T; D]; D] {
+        crate::world_to_index_linear(self.spacing, inverse_direction)
+    }
+
     /// Convert a local displacement in `U` to a continuous index using a
     /// separately rounded reciprocal of each spacing.
     ///
