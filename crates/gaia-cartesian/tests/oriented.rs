@@ -71,6 +71,7 @@ fn inversion_rejects_singular_nonfinite_and_overflowing_directions() {
     assert!(invert_direction([[f64::MIN_POSITIVE / 8.0]], 0.0).is_none());
     assert!(invert_direction([[1.0, f64::MAX], [1.0, -f64::MAX]], 0.0).is_none());
 }
+
 #[test]
 fn typed_linear_coefficients_preserve_axis_order_and_units() {
     use aequitas::systems::si::{

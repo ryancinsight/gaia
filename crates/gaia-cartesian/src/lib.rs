@@ -19,8 +19,8 @@ mod oriented;
 mod sampling;
 
 pub use cartesian::{
-    CartesianGrid, FaceCrossing, GridAxisError, UniformAxis, UniformGrid, adjacent, first_crossing,
-    sample_coordinate,
+    adjacent, first_crossing, sample_coordinate, CartesianGrid, FaceCrossing, GridAxisError,
+    UniformAxis, UniformGrid,
 };
 
 pub use centered_axis::{
