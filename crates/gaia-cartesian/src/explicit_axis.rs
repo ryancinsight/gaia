@@ -126,6 +126,38 @@ impl<'a, T: RealField, U: Unit<dimensions::Length>> ExplicitAxis<'a, T, U> {
     pub fn try_from_coordinates(faces: &'a [T]) -> Result<Self, ExplicitAxisError> {
         Self::validate(faces)
     }
+    /// Read the width of one cell from a prevalidated scalar face slice.
+    ///
+    /// Use this constant-time query when a legacy data structure owns the
+    /// slice and validates it separately. An incomplete pair returns `None`.
+    #[inline]
+    #[must_use]
+    pub fn cell_width_at(faces: &[T], index: usize) -> Option<T> {
+        let [lower, upper] = faces.get(index..)?.first_chunk::<2>()?;
+        Some(*upper - *lower)
+    }
+
+    /// Read the midpoint of one cell from a prevalidated scalar face slice.
+    ///
+    /// An incomplete pair returns `None`.
+    #[inline]
+    #[must_use]
+    pub fn cell_center_at(faces: &[T], index: usize) -> Option<T> {
+        let [lower, upper] = faces.get(index..)?.first_chunk::<2>()?;
+        Some(midpoint(*lower, *upper))
+    }
+
+    /// Read center separation using the mean of separately rounded adjacent widths.
+    ///
+    /// Use this constant-time query on a prevalidated scalar face slice when
+    /// maintaining the adjacent-width rounding of an existing discretization.
+    /// A missing interior pair returns `None`.
+    #[inline]
+    #[must_use]
+    pub fn center_spacing_from_widths_at(faces: &[T], index: usize) -> Option<T> {
+        let [lower, shared, upper] = faces.get(index..)?.first_chunk::<3>()?;
+        Some(midpoint(*shared - *lower, *upper - *shared))
+    }
 }
 
 impl<'a, T: RealField> ExplicitAxis<'a, T, Meter, Length<T>> {
@@ -222,14 +254,7 @@ impl<'a, T: RealField, U: Unit<dimensions::Length>, F: ExplicitFace<T, U>>
     #[must_use]
     pub fn cell_center(&self, index: usize) -> Option<T> {
         let [lower, upper] = self.faces.get(index..)?.first_chunk::<2>()?;
-        let (lower, upper) = (lower.coordinate(), upper.coordinate());
-        let half = T::from_f64(0.5);
-        let sum = lower + upper;
-        if sum.is_finite() {
-            Some(sum * half)
-        } else {
-            Some(lower * half + upper * half)
-        }
+        Some(midpoint(lower.coordinate(), upper.coordinate()))
     }
 
     /// Distance between the exact centers of cells `index` and `index + 1`,
@@ -269,5 +294,16 @@ impl<'a, T: RealField, U: Unit<dimensions::Length>, F: ExplicitFace<T, U>>
         } else {
             self.locate(position)
         }
+    }
+}
+
+#[inline]
+fn midpoint<T: RealField>(lower: T, upper: T) -> T {
+    let half = T::from_f64(0.5);
+    let sum = lower + upper;
+    if sum.is_finite() {
+        sum * half
+    } else {
+        lower * half + upper * half
     }
 }

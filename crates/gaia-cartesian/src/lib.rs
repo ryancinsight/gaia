@@ -12,6 +12,8 @@
 
 mod cartesian;
 mod explicit_axis;
+mod frame;
+mod native_axis;
 mod oriented;
 mod sampling;
 
@@ -21,5 +23,7 @@ pub use cartesian::{
 };
 
 pub use explicit_axis::{ExplicitAxis, ExplicitAxisError, ExplicitFace};
+pub use frame::{GridFrameError, OrthonormalGridFrame};
+pub use native_axis::{uniform_displacement, uniform_interval_spacing, uniform_position};
 pub use oriented::{index_to_world, invert_direction, world_to_index};
 pub use sampling::{CartesianSampling, CartesianSamplingError};

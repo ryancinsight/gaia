@@ -6,6 +6,8 @@ use aequitas::{
 };
 use eunomia::{FloatElement, UnitScalar};
 
+use crate::native_axis::scale;
+
 /// Why a uniform Cartesian sampling geometry could not be constructed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CartesianSamplingError<T> {
@@ -95,10 +97,10 @@ impl<T: FloatElement, U: Unit<dimensions::Length>, const D: usize> CartesianSamp
         if let Some(axis) = shape.iter().position(|&count| count == 0) {
             return Err(CartesianSamplingError::EmptyAxis { axis });
         }
-        shape
-            .iter()
-            .try_fold(1_usize, |count, &axis| count.checked_mul(axis))
-            .ok_or(CartesianSamplingError::SampleCountOverflow)?;
+        checked_shape(&shape).map_err(|error| match error {
+            ShapeError::EmptyAxis(axis) => CartesianSamplingError::EmptyAxis { axis },
+            ShapeError::Overflow => CartesianSamplingError::SampleCountOverflow,
+        })?;
 
         let spacing = spacing.map(|length| length.in_unit::<U>());
         for (axis, &value) in spacing.iter().enumerate() {
@@ -162,5 +164,21 @@ pub(crate) fn scale_index<T: FloatElement, const D: usize>(
     index: [T; D],
     spacing: [T; D],
 ) -> [T; D] {
-    from_fn(|axis| index[axis] * spacing[axis])
+    from_fn(|axis| scale(index[axis], spacing[axis]))
+}
+
+pub(crate) enum ShapeError {
+    EmptyAxis(usize),
+    Overflow,
+}
+
+pub(crate) fn checked_shape(shape: &[usize]) -> Result<usize, ShapeError> {
+    let mut count = 1_usize;
+    for (axis, &extent) in shape.iter().enumerate() {
+        if extent == 0 {
+            return Err(ShapeError::EmptyAxis(axis));
+        }
+        count = count.checked_mul(extent).ok_or(ShapeError::Overflow)?;
+    }
+    Ok(count)
 }
