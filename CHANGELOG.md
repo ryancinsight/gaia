@@ -4,6 +4,9 @@
 
 ### Added
 
+- [minor] `gaia-mesh` 0.8.2 packs supplied adjacency rows with their exact
+  ordering and exposes both buffers to consumers without copying.
+
 - [minor] `gaia-mesh` 0.8.1 adds element-owned facets and edges for indexed
   linear and quadratic meshes. Connectivity preserves original node IDs,
   facet order and vertex-sharing neighbors across mixed element layouts.
