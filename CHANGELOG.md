@@ -4,6 +4,9 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.6 adds Aequitas-typed centered sample
+  transforms and explicitly bounded or clamped nearest-sample lookup.
+
 - [minor] `gaia-mesh` 0.8.2 packs supplied adjacency rows with their exact
   ordering and exposes both buffers to consumers without copying.
 

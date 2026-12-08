@@ -11,6 +11,7 @@
 //! face ordering.
 
 mod cartesian;
+mod centered_axis;
 mod explicit_axis;
 mod frame;
 mod native_axis;
@@ -22,6 +23,10 @@ pub use cartesian::{
     UniformAxis, UniformGrid,
 };
 
+pub use centered_axis::{
+    centered_sample_index, centered_sample_position, nearest_centered_sample_within_endpoints,
+    nearest_sample_index, nearest_sample_index_clamped,
+};
 pub use explicit_axis::{ExplicitAxis, ExplicitAxisError, ExplicitFace};
 pub use frame::{GridFrameError, OrthonormalGridFrame};
 pub use native_axis::{uniform_displacement, uniform_interval_spacing, uniform_position};
