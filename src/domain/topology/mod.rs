@@ -10,6 +10,8 @@ pub mod adjacency;
 /// callers, neither of which owns it. Not public API.
 pub(crate) mod boundary_loops;
 pub mod connectivity;
+pub mod element_incidence;
+pub mod element_layout;
 pub mod halfedge;
 pub mod manifold;
 pub mod orientation;

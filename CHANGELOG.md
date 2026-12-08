@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-mesh` 0.8.1 adds element-owned facets and edges for indexed
+  linear and quadratic meshes. Connectivity preserves original node IDs,
+  facet order and vertex-sharing neighbors across mixed element layouts.
+
 - [minor] `gaia-cartesian` 0.1.5 adds validated orthonormal Aequitas grid
   frames, native-scalar uniform coordinates, and bounded explicit-face
   queries for consumers that own and validate a face array separately.
