@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.5 adds validated orthonormal Aequitas grid
+  frames, native-scalar uniform coordinates, and bounded explicit-face
+  queries for consumers that own and validate a face array separately.
+
 - [minor] `gaia-cartesian` 0.1.4 adds borrowed explicit-face axes with
   checked widths, overflow-safe cell centers, native-scalar queries, and
   Aequitas length support for non-uniform Cartesian geometry.
