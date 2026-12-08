@@ -99,26 +99,28 @@ impl<T: Copy + Default> PackedRows<T> {
 impl<T> PackedRows<T> {
     /// Pack owned rows in their original order, moving their values.
     ///
-    /// Empty rows, duplicate entries, and each row's ordering are preserved.
+    /// Rows can be arrays, vectors, or boxed slices. Empty rows, duplicate
+    /// entries, and each row's ordering are preserved.
     ///
     /// # Panics
     ///
     /// Panics if the row lengths cannot be represented by one contiguous buffer.
     #[must_use]
-    pub fn from_rows(rows: Vec<Vec<T>>) -> Self {
+    pub fn from_rows<R>(rows: Vec<R>) -> Self
+    where
+        R: AsRef<[T]> + IntoIterator<Item = T>,
+    {
+        let total = rows
+            .iter()
+            .try_fold(0usize, |total, row| total.checked_add(row.as_ref().len()))
+            .expect("packed rows exceed addressable length");
         let mut offsets = Vec::with_capacity(rows.len() + 1);
-        offsets.push(0);
-        let mut total = 0usize;
-        for row in &rows {
-            total = total
-                .checked_add(row.len())
-                .expect("packed rows exceed addressable length");
-            offsets.push(total);
-        }
-
         let mut values = Vec::with_capacity(total);
+        offsets.push(0);
+
         for row in rows {
             values.extend(row);
+            offsets.push(values.len());
         }
 
         Self {
@@ -317,8 +319,10 @@ mod tests {
         assert_eq!(rows.get(2), &[2]);
         assert_eq!(rows.into_parts(), (vec![0, 3, 3, 4], vec![3, 1, 3, 2]));
         assert_eq!(
-            PackedRows::<usize>::from_rows(vec![]).into_parts(),
+            PackedRows::<usize>::from_rows(Vec::<[usize; 0]>::new()).into_parts(),
             (vec![0], vec![])
         );
+        let arrays = PackedRows::from_rows(vec![[1, 2], [3, 4]]);
+        assert_eq!(arrays.into_parts(), (vec![0, 2, 4], vec![1, 2, 3, 4]));
     }
 }

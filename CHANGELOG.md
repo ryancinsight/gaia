@@ -4,6 +4,9 @@
 
 ### Added
 
+- [minor] `gaia-mesh` 0.8.3 accepts owned arrays, vectors, and boxed slices
+  as packed adjacency rows.
+
 - [minor] `gaia-cartesian` 0.1.6 adds Aequitas-typed centered sample
   transforms and explicitly bounded or clamped nearest-sample lookup.
 
