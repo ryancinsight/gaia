@@ -56,6 +56,34 @@ pub fn world_to_index<T: FloatElement, const D: usize>(
     from_fn(|axis| rotated[axis] / spacing[axis])
 }
 
+/// Prepare the index-to-world linear coefficients for a batched transform.
+///
+/// Each row is a world output axis and each column is an index input axis.
+/// Translation is applied separately. Spacing is expressed in the caller's
+/// coordinate unit. The caller supplies validated geometry.
+#[inline]
+#[must_use]
+pub fn index_to_world_linear<T: FloatElement, const D: usize>(
+    spacing: [T; D],
+    direction: &[[T; D]; D],
+) -> [[T; D]; D] {
+    from_fn(|row| from_fn(|column| spacing[column] * direction[row][column]))
+}
+
+/// Prepare the world-to-index linear coefficients for a batched transform.
+///
+/// Each row is an index output axis and each column is a world input axis.
+/// Subtract the origin, in the same coordinate unit as spacing, before
+/// applying these coefficients. The caller supplies validated geometry.
+#[inline]
+#[must_use]
+pub fn world_to_index_linear<T: FloatElement, const D: usize>(
+    spacing: [T; D],
+    inverse_direction: &[[T; D]; D],
+) -> [[T; D]; D] {
+    from_fn(|row| from_fn(|column| inverse_direction[row][column] / spacing[row]))
+}
+
 #[inline]
 fn apply_direction<T: FloatElement, const D: usize>(
     direction: &[[T; D]; D],
