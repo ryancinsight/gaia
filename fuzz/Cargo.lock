@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.8.0"
+version = "0.8.2"
 dependencies = [
  "aequitas",
  "consus-zip",

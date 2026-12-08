@@ -97,6 +97,42 @@ impl<T: Copy + Default> PackedRows<T> {
 }
 
 impl<T> PackedRows<T> {
+    /// Pack owned rows in their original order, moving their values.
+    ///
+    /// Empty rows, duplicate entries, and each row's ordering are preserved.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the row lengths cannot be represented by one contiguous buffer.
+    #[must_use]
+    pub fn from_rows(rows: Vec<Vec<T>>) -> Self {
+        let mut offsets = Vec::with_capacity(rows.len() + 1);
+        offsets.push(0);
+        let mut total = 0usize;
+        for row in &rows {
+            total = total
+                .checked_add(row.len())
+                .expect("packed rows exceed addressable length");
+            offsets.push(total);
+        }
+
+        let mut values = Vec::with_capacity(total);
+        for row in rows {
+            values.extend(row);
+        }
+
+        Self {
+            offsets: offsets.into_boxed_slice(),
+            values: values.into_boxed_slice(),
+        }
+    }
+
+    /// Return the row offsets and the flat values without copying either buffer.
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<usize>, Vec<T>) {
+        (self.offsets.into_vec(), self.values.into_vec())
+    }
+
     /// Adopt rows already laid out by a producer that appended them in order.
     ///
     /// `offsets` starts at `0`, never decreases, and ends at `values.len()`;
@@ -267,4 +303,22 @@ fn dedup_sorted<T: Copy + Eq>(values: &mut [T]) -> usize {
         }
     }
     unique_len
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PackedRows;
+
+    #[test]
+    fn pack_owned_rows_preserves_order_empty_rows_and_duplicates() {
+        let rows = PackedRows::from_rows(vec![vec![3, 1, 3], vec![], vec![2]]);
+        assert_eq!(rows.get(0), &[3, 1, 3]);
+        assert!(rows.get(1).is_empty());
+        assert_eq!(rows.get(2), &[2]);
+        assert_eq!(rows.into_parts(), (vec![0, 3, 3, 4], vec![3, 1, 3, 2]));
+        assert_eq!(
+            PackedRows::<usize>::from_rows(vec![]).into_parts(),
+            (vec![0], vec![])
+        );
+    }
 }
