@@ -139,3 +139,21 @@ fn invalid_shape_spacing_and_extents_are_rejected_at_construction() {
         )),
     );
 }
+
+#[test]
+fn native_index_precision_is_enforced_without_allocating_samples() {
+    let spacing = [Length::<f32>::from_base(1.0)];
+    let last_exact = 1 << 24;
+    let grid = Grid::<f32, 1, Centered>::try_centered([last_exact + 1], spacing).unwrap();
+    let endpoint = grid.sample_position([last_exact]).unwrap();
+    assert_eq!(grid.nearest_within_endpoints(endpoint), Some([last_exact]));
+
+    assert!(matches!(
+        Grid::<f32, 1, Centered>::try_centered([last_exact + 2], spacing),
+        Err(GridError::InvalidExtent { axis: 0 })
+    ));
+    assert!(matches!(
+        Grid::try_new([last_exact + 3], spacing, [Length::from_base(0.0)]),
+        Err(GridError::InvalidExtent { axis: 0 })
+    ));
+}

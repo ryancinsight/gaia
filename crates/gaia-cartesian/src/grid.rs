@@ -1,14 +1,15 @@
 //! Owning, axis-aligned Cartesian sample geometry.
 
-use core::array::from_fn;
+use core::{array::from_fn, fmt};
 
 use aequitas::systems::si::{quantities::Length, units::Meter};
 use eunomia::{FloatElement, UnitScalar};
 
-use crate::{
-    centered_sample_index, centered_sample_position, nearest_centered_sample_within_endpoints,
-    uniform_displacement, CartesianSampling, CartesianSamplingError,
+use crate::centered_axis::{
+    centered_sample_index_native, centered_sample_position_native,
+    nearest_centered_sample_within_endpoints_native,
 };
+use crate::{uniform_displacement, CartesianSampling, CartesianSamplingError};
 
 /// The world position of sample index zero on each axis.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,11 +31,38 @@ pub enum GridError<T> {
         /// Index of the affected axis.
         axis: usize,
     },
-    /// This axis's sample span is nonfinite or rounds to zero for multiple samples.
+    /// This axis has an unrepresentable sample extent or index range.
     InvalidExtent {
         /// Index of the affected axis.
         axis: usize,
     },
+}
+
+impl<T: fmt::Debug> fmt::Display for GridError<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Sampling(error) => write!(formatter, "invalid Cartesian sampling: {error:?}"),
+            Self::InvalidOrigin { axis } => write!(formatter, "nonfinite origin on axis {axis}"),
+            Self::InvalidExtent { axis } => {
+                write!(
+                    formatter,
+                    "unrepresentable sample extent or index range on axis {axis}"
+                )
+            }
+        }
+    }
+}
+
+impl<T: fmt::Debug> core::error::Error for GridError<T> {}
+
+#[inline]
+fn last_index<T: FloatElement>(axis: usize, count: usize) -> Result<T, GridError<T>> {
+    let index = count - 1;
+    let last = T::from_count(index);
+    if index > 0 && last - T::from_count(index - 1) != T::ONE {
+        return Err(GridError::InvalidExtent { axis });
+    }
+    Ok(last)
 }
 
 /// Allocation-free Cartesian sample geometry in physical axis order.
@@ -108,9 +136,8 @@ impl<T: FloatElement, const D: usize> Grid<T, D> {
     ///
     /// # Errors
     ///
-    /// Rejects invalid sampling, nonfinite origins and axes whose last sample
-    /// or the represented span is nonfinite, or the endpoints coincide on a
-    /// multi-sample axis.
+    /// Rejects invalid sampling, nonfinite origins, and axes with
+    /// unrepresentable indices, nonfinite extents, or coincident endpoints.
     pub fn try_new(
         shape: [usize; D],
         spacing: [Length<T>; D],
@@ -126,7 +153,7 @@ impl<T: FloatElement, const D: usize> Grid<T, D> {
             if !first.is_finite() {
                 return Err(GridError::InvalidOrigin { axis });
             }
-            let last = T::from_count(shape[axis] - 1).scalar_fmadd(steps[axis], first);
+            let last = last_index::<T>(axis, shape[axis])?.scalar_fmadd(steps[axis], first);
             if !last.is_finite()
                 || !(last - first).is_finite()
                 || (shape[axis] > 1 && last <= first)
@@ -182,18 +209,18 @@ impl<T: FloatElement, const D: usize> Grid<T, D, Centered> {
     ///
     /// # Errors
     ///
-    /// Rejects invalid sampling, nonfinite full sample spans and multi-sample
-    /// axes whose endpoints coincide after rounding.
+    /// Rejects invalid sampling and axes with unrepresentable indices,
+    /// nonfinite full sample spans, or two central samples that round to zero.
     pub fn try_centered(shape: [usize; D], spacing: [Length<T>; D]) -> Result<Self, GridError<T>>
     where
         T: UnitScalar,
     {
         let sampling = CartesianSampling::try_new(shape, spacing).map_err(GridError::Sampling)?;
         for (axis, step) in sampling.spacing_in_unit().into_iter().enumerate() {
-            let span =
-                uniform_displacement(T::from_count(shape[axis] - 1), Length::from_base(step));
+            let last = last_index::<T>(axis, shape[axis])?;
+            let span = uniform_displacement(last, Length::from_base(step));
             if !span.as_base().is_finite()
-                || (shape[axis] > 1 && T::from_f64(0.5) * *span.as_base() <= T::ZERO)
+                || (shape[axis].is_multiple_of(2) && T::from_f64(0.5) * step == T::ZERO)
             {
                 return Err(GridError::InvalidExtent { axis });
             }
@@ -217,7 +244,7 @@ impl<T: FloatElement, const D: usize> Grid<T, D, Centered> {
     pub fn position_from_index(&self, index: [T; D]) -> [Length<T>; D] {
         let shape = self.shape();
         let spacing = self.spacing();
-        from_fn(|axis| centered_sample_position(shape[axis], index[axis], spacing[axis]))
+        from_fn(|axis| centered_sample_position_native(shape[axis], index[axis], spacing[axis]))
     }
 
     /// Map a centered position to a continuous index without clipping.
@@ -226,7 +253,7 @@ impl<T: FloatElement, const D: usize> Grid<T, D, Centered> {
     pub fn index_from_position(&self, position: [Length<T>; D]) -> [T; D] {
         let shape = self.shape();
         let spacing = self.spacing();
-        from_fn(|axis| centered_sample_index(shape[axis], position[axis], spacing[axis]))
+        from_fn(|axis| centered_sample_index_native(shape[axis], position[axis], spacing[axis]))
     }
 
     /// Map an in-bounds discrete sample index to a centered position.
@@ -244,7 +271,7 @@ impl<T: FloatElement, const D: usize> Grid<T, D, Centered> {
         let spacing = self.spacing();
         let mut cells = [0; D];
         for axis in 0..D {
-            cells[axis] = nearest_centered_sample_within_endpoints(
+            cells[axis] = nearest_centered_sample_within_endpoints_native(
                 shape[axis],
                 position[axis],
                 spacing[axis],
