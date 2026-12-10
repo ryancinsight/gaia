@@ -5,7 +5,8 @@
 //! The origin-zero voxel grid stores axis counts, spacings and upper bounds.
 //! Translated operations use [`UniformGrid`] and [`UniformAxis`]. Oriented
 //! grids use [`index_to_world`] and [`world_to_index`] with direction matrices.
-//! [`CartesianSampling`] validates shapes and accepts Aequitas lengths.
+//! [`Grid`] owns Aequitas-typed sampling geometry with a placement in its type.
+//! [`CartesianSampling`] provides origin-free displacements in a selected unit.
 //! [`ExplicitAxis`] borrows non-uniform faces in a declared length unit.
 //! Directions are dimensionless. The uniform voxel traversal uses binary64
 //! face ordering.
@@ -14,13 +15,14 @@ mod cartesian;
 mod centered_axis;
 mod explicit_axis;
 mod frame;
+mod grid;
 mod native_axis;
 mod oriented;
 mod sampling;
 
 pub use cartesian::{
-    adjacent, first_crossing, sample_coordinate, CartesianGrid, FaceCrossing, GridAxisError,
-    UniformAxis, UniformGrid,
+    CartesianGrid, FaceCrossing, GridAxisError, UniformAxis, UniformGrid, adjacent, first_crossing,
+    sample_coordinate,
 };
 
 pub use centered_axis::{
@@ -29,6 +31,7 @@ pub use centered_axis::{
 };
 pub use explicit_axis::{ExplicitAxis, ExplicitAxisError, ExplicitFace};
 pub use frame::{GridFrameError, OrthonormalGridFrame};
+pub use grid::{Centered, Grid, GridError, Node};
 pub use native_axis::{uniform_displacement, uniform_interval_spacing, uniform_position};
 pub use oriented::{
     index_to_world, index_to_world_linear, invert_direction, world_to_index, world_to_index_linear,

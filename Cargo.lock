@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "aequitas",
  "eunomia",
