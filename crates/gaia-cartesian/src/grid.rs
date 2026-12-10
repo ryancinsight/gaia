@@ -6,8 +6,8 @@ use aequitas::systems::si::{quantities::Length, units::Meter};
 use eunomia::{FloatElement, UnitScalar};
 
 use crate::{
-    CartesianSampling, CartesianSamplingError, centered_sample_index, centered_sample_position,
-    nearest_centered_sample_within_endpoints, uniform_displacement,
+    centered_sample_index, centered_sample_position, nearest_centered_sample_within_endpoints,
+    uniform_displacement, CartesianSampling, CartesianSamplingError,
 };
 
 /// The world position of sample index zero on each axis.

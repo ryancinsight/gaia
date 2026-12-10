@@ -1,7 +1,7 @@
 //! Centered sample coordinates and nearest-sample assignment.
 
 use aequitas::systems::si::quantities::Length;
-use eunomia::{FloatElement, convert::IntegerTarget};
+use eunomia::{convert::IntegerTarget, FloatElement};
 
 use crate::uniform_displacement;
 
