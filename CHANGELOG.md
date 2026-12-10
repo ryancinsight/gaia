@@ -4,6 +4,11 @@
 
 ### Added
 
+- [minor] `gaia-cartesian` 0.1.8 adds allocation-free owning node-anchored
+  and midpoint-centered Cartesian grids with Aequitas-typed lengths and
+  native `f32` and `f64` coordinates. Centered nearest-sample lookup also
+  checks physical endpoints before translating to index space.
+
 - [minor] `gaia-cartesian` 0.1.7 prepares batched Cartesian transform
   coefficients from Aequitas-typed sample lattices or legacy coordinate spacing.
 
