@@ -61,6 +61,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aequitas"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bffdbe6f1924c4b0e3c1a3ac2faf749f08e777e5ced75eceb54b80c0a63e53e4"
+dependencies = [
+ "eunomia",
+ "typenum",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -140,20 +150,6 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-dependencies = [
- "bytemuck_derive",
-]
-
-[[package]]
-name = "bytemuck_derive"
-version = "1.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.6",
-]
 
 [[package]]
 name = "byteorder"
@@ -397,24 +393,12 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.12.1"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3555339ae7116eb610fafe44da23aedf0389b58d725d75a959fed659d010f0a7"
+checksum = "d09cfdfe8586366cc329f4726cd465bec1e00c82f781e9d0d9d97f5679654b76"
 dependencies = [
  "bytemuck",
- "eunomia-derive",
  "libm",
-]
-
-[[package]]
-name = "eunomia-derive"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e01e52c26273b3cbd8f11b01c6220bb643c576943052fe48daf16ff4a69ca10"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -477,9 +461,9 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
- "aequitas",
+ "aequitas 0.8.1",
  "eunomia",
 ]
 
@@ -487,7 +471,7 @@ dependencies = [
 name = "gaia-mesh"
 version = "0.8.3"
 dependencies = [
- "aequitas",
+ "aequitas 0.5.0",
  "consus-zip",
  "criterion",
  "eunomia",
@@ -649,7 +633,7 @@ name = "leto"
 version = "0.52.2"
 source = "git+https://github.com/ryancinsight/leto.git#8bf7d38df7f5b9fdc974f2e5203a982a18a5538e"
 dependencies = [
- "aequitas",
+ "aequitas 0.5.0",
  "eunomia",
  "serde",
  "thiserror",
@@ -1407,9 +1391,9 @@ checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -1417,18 +1401,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1541,7 +1525,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
