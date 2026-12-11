@@ -63,7 +63,8 @@ impl<T> PackedRowsBuilder<T> {
     ///
     /// Panics if reservation fails. Use the fallible variants at import boundaries.
     pub fn push_row(&mut self, row: impl IntoIterator<Item = T>) {
-        self.try_push_row(row).expect("packed-row allocation failed");
+        self.try_push_row(row)
+            .expect("packed-row allocation failed");
     }
 
     /// Append a row, without trusting its iterator's size hint.
@@ -71,7 +72,10 @@ impl<T> PackedRowsBuilder<T> {
     /// # Errors
     ///
     /// Returns a reservation error and rolls back a partially appended row.
-    pub fn try_push_row(&mut self, row: impl IntoIterator<Item = T>) -> Result<(), TryReserveError> {
+    pub fn try_push_row(
+        &mut self,
+        row: impl IntoIterator<Item = T>,
+    ) -> Result<(), TryReserveError> {
         self.try_push_results(row.into_iter().map(Ok))
     }
 
@@ -204,10 +208,7 @@ mod tests {
         }));
         assert!(result.is_err());
         builder.push_row([5]);
-        assert_eq!(
-            builder.finish().into_parts(),
-            (vec![0, 1, 2], vec![1, 5])
-        );
+        assert_eq!(builder.finish().into_parts(), (vec![0, 1, 2], vec![1, 5]));
     }
 
     #[test]
@@ -217,7 +218,10 @@ mod tests {
         builder.push_row([4_u32, 5]);
         assert!(builder.try_reserve_rows(usize::MAX).is_err());
         builder.push_row([6]);
-        assert_eq!(builder.finish().into_parts(), (vec![0, 2, 3], vec![4, 5, 6]));
+        assert_eq!(
+            builder.finish().into_parts(),
+            (vec![0, 2, 3], vec![4, 5, 6])
+        );
     }
 
     #[test]
