@@ -61,6 +61,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aequitas"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d70dc07daa0d27fa6aa709f826feb72668918ed5e037ff52357b721d65249c4d"
+dependencies = [
+ "eunomia",
+ "typenum",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -140,20 +150,6 @@ name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
-dependencies = [
- "bytemuck_derive",
-]
-
-[[package]]
-name = "bytemuck_derive"
-version = "1.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.6",
-]
 
 [[package]]
 name = "byteorder"
@@ -397,24 +393,12 @@ dependencies = [
 
 [[package]]
 name = "eunomia"
-version = "0.12.1"
+version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3555339ae7116eb610fafe44da23aedf0389b58d725d75a959fed659d010f0a7"
+checksum = "d09cfdfe8586366cc329f4726cd465bec1e00c82f781e9d0d9d97f5679654b76"
 dependencies = [
  "bytemuck",
- "eunomia-derive",
  "libm",
-]
-
-[[package]]
-name = "eunomia-derive"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e01e52c26273b3cbd8f11b01c6220bb643c576943052fe48daf16ff4a69ca10"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
 ]
 
 [[package]]
@@ -477,9 +461,9 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
- "aequitas",
+ "aequitas 0.8.0",
  "eunomia",
 ]
 
@@ -487,7 +471,7 @@ dependencies = [
 name = "gaia-mesh"
 version = "0.8.3"
 dependencies = [
- "aequitas",
+ "aequitas 0.5.0",
  "consus-zip",
  "criterion",
  "eunomia",
@@ -649,7 +633,7 @@ name = "leto"
 version = "0.52.2"
 source = "git+https://github.com/ryancinsight/leto.git#8bf7d38df7f5b9fdc974f2e5203a982a18a5538e"
 dependencies = [
- "aequitas",
+ "aequitas 0.5.0",
  "eunomia",
  "serde",
  "thiserror",
@@ -1541,7 +1525,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
