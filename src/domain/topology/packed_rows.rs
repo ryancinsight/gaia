@@ -292,12 +292,14 @@ impl<T> PackedRows<T> {
     /// partition (the component grouping keeps prepared face geometry beside
     /// its face indices) without duplicating the offset table.
     #[inline]
+    #[must_use]
     pub fn offsets(&self) -> &[usize] {
         &self.offsets
     }
 
     /// The flat value buffer, in row order.
     #[inline]
+    #[must_use]
     pub fn values(&self) -> &[T] {
         &self.values
     }

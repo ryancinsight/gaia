@@ -201,9 +201,8 @@ mod tests {
         let mut builder = PackedRowsBuilder::new();
         builder.push_row([1_u32]);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            builder.push_row((0..3).map(|i| {
+            builder.push_row((0..3).inspect(|&i| {
                 assert!(i < 2);
-                i
             }));
         }));
         assert!(result.is_err());
