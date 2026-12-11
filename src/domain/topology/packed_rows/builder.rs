@@ -198,14 +198,23 @@ mod tests {
 
     #[test]
     fn unwind_rolls_back_row() {
+        #[derive(Debug, PartialEq, Eq)]
+        struct InjectedUnwind;
+
         let mut builder = PackedRowsBuilder::new();
         builder.push_row([1_u32]);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             builder.push_row((0..3).inspect(|&i| {
-                assert!(i < 2);
+                if i == 2 {
+                    std::panic::panic_any(InjectedUnwind);
+                }
             }));
         }));
-        assert!(result.is_err());
+        let payload = result.expect_err("injected iterator unwind");
+        assert_eq!(
+            *payload.downcast::<InjectedUnwind>().expect("injected payload"),
+            InjectedUnwind
+        );
         builder.push_row([5]);
         assert_eq!(builder.finish().into_parts(), (vec![0, 1, 2], vec![1, 5]));
     }
