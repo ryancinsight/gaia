@@ -16,7 +16,7 @@ pub mod halfedge;
 pub mod manifold;
 pub mod orientation;
 mod packed_rows;
-pub use packed_rows::{PackedRows, Rows};
+pub use packed_rows::{PackedRows, PackedRowsBuilder, PackedRowsError, Rows};
 pub mod predicates;
 
 pub use adjacency::AdjacencyGraph;
