@@ -62,9 +62,9 @@ dependencies = [
 
 [[package]]
 name = "aequitas"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d70dc07daa0d27fa6aa709f826feb72668918ed5e037ff52357b721d65249c4d"
+checksum = "bffdbe6f1924c4b0e3c1a3ac2faf749f08e777e5ced75eceb54b80c0a63e53e4"
 dependencies = [
  "eunomia",
  "typenum",
@@ -463,7 +463,7 @@ dependencies = [
 name = "gaia-cartesian"
 version = "0.2.0"
 dependencies = [
- "aequitas 0.8.0",
+ "aequitas 0.8.1",
  "eunomia",
 ]
 
