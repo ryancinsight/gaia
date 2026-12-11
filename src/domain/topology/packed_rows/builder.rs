@@ -198,17 +198,23 @@ mod tests {
 
     #[test]
     fn unwind_rolls_back_row() {
+        #[derive(Debug, PartialEq, Eq)]
+        struct InjectedUnwind(u32);
+
         let mut builder = PackedRowsBuilder::new();
         builder.push_row([1_u32]);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             builder.push_row((0..3).inspect(|&i| {
                 if i == 2 {
-                    std::panic::panic_any(i);
+                    std::panic::panic_any(InjectedUnwind(i));
                 }
             }));
         }));
         let payload = result.expect_err("the third item must interrupt the row");
-        assert_eq!(payload.downcast_ref::<u32>(), Some(&2));
+        assert_eq!(
+            payload.downcast_ref::<InjectedUnwind>(),
+            Some(&InjectedUnwind(2))
+        );
         builder.push_row([5]);
         assert_eq!(builder.finish().into_parts(), (vec![0, 1, 2], vec![1, 5]));
     }
