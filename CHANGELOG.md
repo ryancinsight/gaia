@@ -4,6 +4,10 @@
 
 ### Added
 
+- [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
+  read-only flat slices and a transactional streaming builder for mesh import.
+  Empty rows, duplicates and ordering are preserved.
+
 - [minor] `gaia-cartesian` 0.1.8 adds allocation-free owning node-anchored
   and midpoint-centered Cartesian grids with Aequitas-typed lengths and
   native `f32` and `f64` coordinates. Centered nearest-sample lookup also
