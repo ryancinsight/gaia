@@ -35,7 +35,8 @@
 //! When row lengths are only known as the rows are produced (a traversal that
 //! emits one loop or component at a time), the producer appends to a value
 //! `Vec` and an offset `Vec` directly and hands both to
-//! [`PackedRows::from_parts`], which checks the offset table once.
+//! [`PackedRows::try_from_parts`], which checks the offset table once.
+//! External streaming producers can instead use [`PackedRowsBuilder`].
 
 /// Contiguous rows addressed by an offset table.
 ///
@@ -49,6 +50,68 @@
 pub struct PackedRows<T> {
     offsets: Box<[usize]>,
     values: Box<[T]>,
+}
+
+mod builder;
+
+pub use builder::PackedRowsBuilder;
+
+/// Invalid offset table supplied to [`PackedRows::try_from_parts`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackedRowsError {
+    /// Missing initial zero sentinel.
+    MissingOffset,
+    /// Initial offset is not zero.
+    NonZeroStart {
+        /// Actual first offset.
+        actual: usize,
+    },
+    /// An offset is smaller than its predecessor.
+    DecreasingOffset {
+        /// Index of the decreasing offset.
+        index: usize,
+        /// Previous offset.
+        previous: usize,
+        /// Actual offset.
+        actual: usize,
+    },
+    /// The terminal offset does not equal the number of values.
+    EndMismatch {
+        /// Actual terminal offset.
+        offset: usize,
+        /// Number of stored values.
+        values: usize,
+    },
+}
+
+impl std::fmt::Display for PackedRowsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Self::MissingOffset => write!(f, "offset table is empty"),
+            Self::NonZeroStart { actual } => write!(f, "first offset {actual} is not zero"),
+            Self::DecreasingOffset {
+                index,
+                previous,
+                actual,
+            } => {
+                write!(f, "offset {index} decreases from {previous} to {actual}")
+            }
+            Self::EndMismatch { offset, values } => {
+                write!(f, "final offset {offset} differs from value count {values}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for PackedRowsError {}
+
+impl<T> Default for PackedRows<T> {
+    fn default() -> Self {
+        Self {
+            offsets: Box::new([0]),
+            values: Box::new([]),
+        }
+    }
 }
 
 impl<T: Copy + Default> PackedRows<T> {
@@ -145,20 +208,44 @@ impl<T> PackedRows<T> {
     /// Panics when `offsets` violates that layout, since every later row slice
     /// would otherwise be wrong or out of bounds.
     pub(crate) fn from_parts(offsets: Vec<usize>, values: Vec<T>) -> Self {
-        assert_eq!(offsets.first(), Some(&0), "invariant: offsets start at 0");
-        assert_eq!(
-            offsets.last(),
-            Some(&values.len()),
-            "invariant: offsets end at the value count"
-        );
-        assert!(
-            offsets.windows(2).all(|pair| pair[0] <= pair[1]),
-            "invariant: offsets are non-decreasing"
-        );
-        Self {
+        Self::try_from_parts(offsets, values).expect("invariant: valid packed rows")
+    }
+
+    /// Adopt an offset table and flat values after validating their layout.
+    ///
+    /// The table starts at zero, is non-decreasing, and ends at the value
+    /// count. Repeated offsets represent empty rows; `[0]` is the empty
+    /// relation. The buffers are adopted without element-wise copies,
+    /// although boxing may shrink excess capacity.
+    ///
+    /// # Errors
+    ///
+    /// Returns a layout error if any of these invariants is violated.
+    pub fn try_from_parts(offsets: Vec<usize>, values: Vec<T>) -> Result<Self, PackedRowsError> {
+        let first = *offsets.first().ok_or(PackedRowsError::MissingOffset)?;
+        if first != 0 {
+            return Err(PackedRowsError::NonZeroStart { actual: first });
+        }
+        for (i, pair) in offsets.windows(2).enumerate() {
+            if pair[0] > pair[1] {
+                return Err(PackedRowsError::DecreasingOffset {
+                    index: i + 1,
+                    previous: pair[0],
+                    actual: pair[1],
+                });
+            }
+        }
+        let last = offsets[offsets.len() - 1];
+        if last != values.len() {
+            return Err(PackedRowsError::EndMismatch {
+                offset: last,
+                values: values.len(),
+            });
+        }
+        Ok(Self {
             offsets: offsets.into_boxed_slice(),
             values: values.into_boxed_slice(),
-        }
+        })
     }
 
     /// Return a row, or an empty slice for an out-of-range ID.
@@ -205,13 +292,13 @@ impl<T> PackedRows<T> {
     /// partition (the component grouping keeps prepared face geometry beside
     /// its face indices) without duplicating the offset table.
     #[inline]
-    pub(crate) fn offsets(&self) -> &[usize] {
+    pub fn offsets(&self) -> &[usize] {
         &self.offsets
     }
 
     /// The flat value buffer, in row order.
     #[inline]
-    pub(crate) fn values(&self) -> &[T] {
+    pub fn values(&self) -> &[T] {
         &self.values
     }
 }
@@ -309,7 +396,48 @@ fn dedup_sorted<T: Copy + Eq>(values: &mut [T]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::PackedRows;
+    use super::{PackedRows, PackedRowsError};
+
+    #[test]
+    fn checked_parts_preserve_empty_rows_and_duplicates() {
+        let packed = PackedRows::try_from_parts(vec![0, 0, 3, 3, 4], vec![2, 1, 2, 0])
+            .expect("valid layout");
+        assert_eq!(packed.offsets(), &[0, 0, 3, 3, 4]);
+        assert_eq!(packed.values(), &[2, 1, 2, 0]);
+        assert_eq!(
+            packed.iter().collect::<Vec<_>>(),
+            vec![&[][..], &[2, 1, 2][..], &[][..], &[0][..]]
+        );
+        assert_eq!(PackedRows::<u32>::default().into_parts(), (vec![0], vec![]));
+    }
+
+    #[test]
+    fn checked_parts_reject_invalid_layouts() {
+        assert_eq!(
+            PackedRows::<u32>::try_from_parts(vec![], vec![]),
+            Err(PackedRowsError::MissingOffset)
+        );
+        assert_eq!(
+            PackedRows::try_from_parts(vec![1, 1], vec![0]),
+            Err(PackedRowsError::NonZeroStart { actual: 1 })
+        );
+        assert_eq!(
+            PackedRows::try_from_parts(vec![0, 2, 1], vec![0]),
+            Err(PackedRowsError::DecreasingOffset {
+                index: 2,
+                previous: 2,
+                actual: 1,
+            })
+        );
+        assert_eq!(
+            PackedRows::try_from_parts(vec![0, 2], vec![0]),
+            Err(PackedRowsError::EndMismatch {
+                offset: 2,
+                values: 1,
+            })
+        );
+        assert!(PackedRows::try_from_parts(vec![0], vec![1]).is_err());
+    }
 
     #[test]
     fn pack_owned_rows_preserves_order_empty_rows_and_duplicates() {
