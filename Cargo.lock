@@ -468,8 +468,8 @@ dependencies = [
  "geometry-predicates",
  "hashbrown",
  "leto",
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
- "mnemosyne-memory 0.11.0",
+ "melinoe",
+ "mnemosyne-memory",
  "moirai-runtime",
  "num-bigint",
  "proptest",
@@ -684,12 +684,6 @@ dependencies = [
 [[package]]
 name = "melinoe"
 version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a822d2dbfdeb5ccfeee9e7ee96eee706d9228721804355557c4b7f8e0b29a788"
-
-[[package]]
-name = "melinoe"
-version = "0.10.2"
 source = "git+https://github.com/ryancinsight/melinoe.git#02ffe88aec81ebdf9fd5cbff26730bf080e0643d"
 
 [[package]]
@@ -719,173 +713,85 @@ dependencies = [
 
 [[package]]
 name = "mnemosyne-arena"
-version = "0.7.2"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "libc",
- "mnemosyne-backend 0.6.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "themis-topology 0.11.6 (git+https://github.com/ryancinsight/themis)",
-]
-
-[[package]]
-name = "mnemosyne-arena"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77fe5ccbedd82699dc23179963245d2d979bbca5dcdcb9817c9c25117e1668a7"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
  "libc",
- "mnemosyne-backend 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "themis-topology 0.11.6 (registry+https://github.com/rust-lang/crates.io-index)",
+ "mnemosyne-backend",
+ "mnemosyne-memory-core",
+ "themis-topology",
 ]
 
 [[package]]
 name = "mnemosyne-backend"
 version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c5a1ba0d64a7a84de5773463e5c099a9c8e787b71991d5ca023d51c9f5facfe"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "mnemosyne-backend"
-version = "0.6.0"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
+ "mnemosyne-memory-core",
 ]
 
 [[package]]
 name = "mnemosyne-build-util"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a1b0aee13be41f79e4a97a2c6e2542923ab8a2017f916454e78fef6a41e49a0"
-
-[[package]]
-name = "mnemosyne-build-util"
-version = "0.2.1"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-
-[[package]]
-name = "mnemosyne-decay"
-version = "0.3.3"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "mnemosyne-arena 0.7.2",
- "mnemosyne-backend 0.6.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
-]
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 
 [[package]]
 name = "mnemosyne-decay"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e31763f1f20b8f158b86f111e3eb0a12df13802afe4e3fc5990f394ef194a40d"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
- "mnemosyne-arena 0.8.0",
- "mnemosyne-backend 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "mnemosyne-local"
-version = "0.7.0"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
- "mnemosyne-arena 0.7.2",
- "mnemosyne-backend 0.6.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-build-util 0.2.1 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-decay 0.3.3",
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-prof 0.2.1 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "themis-topology 0.11.6 (git+https://github.com/ryancinsight/themis)",
+ "mnemosyne-arena",
+ "mnemosyne-backend",
+ "mnemosyne-memory-core",
 ]
 
 [[package]]
 name = "mnemosyne-local"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13620739695abfc87ff991160095cde55b2180b12aad2a1361afb185beef0ef7"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
- "melinoe 0.10.2 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-arena 0.8.0",
- "mnemosyne-backend 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-build-util 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-decay 0.4.0",
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-prof 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "themis-topology 0.11.6 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "mnemosyne-memory"
-version = "0.10.2"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "mnemosyne-arena 0.7.2",
- "mnemosyne-backend 0.6.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-decay 0.3.3",
- "mnemosyne-local 0.7.0",
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-prof 0.2.1 (git+https://github.com/ryancinsight/Mnemosyne.git)",
+ "melinoe",
+ "mnemosyne-arena",
+ "mnemosyne-backend",
+ "mnemosyne-build-util",
+ "mnemosyne-decay",
+ "mnemosyne-memory-core",
+ "mnemosyne-prof",
+ "themis-topology",
 ]
 
 [[package]]
 name = "mnemosyne-memory"
 version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d4737429bc69022065c8ae2da757789718fca56fd5d2bb41667b9bd8619249b"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
- "mnemosyne-arena 0.8.0",
- "mnemosyne-backend 0.6.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-decay 0.4.0",
- "mnemosyne-local 0.8.0",
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-prof 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
+ "mnemosyne-arena",
+ "mnemosyne-backend",
+ "mnemosyne-decay",
+ "mnemosyne-local",
+ "mnemosyne-memory-core",
+ "mnemosyne-prof",
 ]
 
 [[package]]
 name = "mnemosyne-memory-core"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8eed9421ac130b97d7ec6c5baad79dd07918eb23e85da75f926f63b33402b2e2"
-dependencies = [
- "loom",
-]
-
-[[package]]
-name = "mnemosyne-memory-core"
-version = "0.3.0"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
+version = "0.3.1"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 
 [[package]]
 name = "mnemosyne-prof"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "433d24d38cb8fa8bc3296389f1e2469a69d6666cb908dc21815d05ca93e621e1"
+source = "git+https://github.com/ryancinsight/Mnemosyne.git#b0732fbf430403fd19a960077161a0556b07a4f1"
 dependencies = [
  "backtrace",
- "mnemosyne-build-util 0.2.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "mnemosyne-memory-core 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "mnemosyne-prof"
-version = "0.2.1"
-source = "git+https://github.com/ryancinsight/Mnemosyne.git#2cfaa3007460d71156927c10adddc7f1ab70d6b7"
-dependencies = [
- "backtrace",
- "mnemosyne-build-util 0.2.1 (git+https://github.com/ryancinsight/Mnemosyne.git)",
- "mnemosyne-memory-core 0.3.0 (git+https://github.com/ryancinsight/Mnemosyne.git)",
+ "mnemosyne-build-util",
+ "mnemosyne-memory-core",
 ]
 
 [[package]]
 name = "moirai-async"
 version = "0.12.1"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "libc",
  "moirai-async-macros",
@@ -900,7 +806,7 @@ dependencies = [
 [[package]]
 name = "moirai-async-macros"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -909,41 +815,41 @@ dependencies = [
 
 [[package]]
 name = "moirai-core"
-version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+version = "0.12.1"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "bytemuck",
  "libc",
- "mnemosyne-memory 0.10.2",
+ "mnemosyne-memory",
  "moirai-utils",
- "themis-topology 0.11.6 (git+https://github.com/ryancinsight/themis)",
+ "themis-topology",
 ]
 
 [[package]]
 name = "moirai-executor"
-version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+version = "0.12.1"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
- "mnemosyne-memory 0.10.2",
+ "melinoe",
+ "mnemosyne-memory",
  "moirai-core",
  "moirai-pal",
  "moirai-scheduler",
  "moirai-utils",
- "themis-topology 0.11.6 (git+https://github.com/ryancinsight/themis)",
+ "themis-topology",
 ]
 
 [[package]]
 name = "moirai-pal"
 version = "0.12.2"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "accesskit",
  "accesskit_windows",
  "js-sys",
  "libc",
  "loom",
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
+ "melinoe",
  "moirai-core",
  "socket2",
  "tracing",
@@ -956,18 +862,18 @@ dependencies = [
 [[package]]
 name = "moirai-parallel"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
+ "melinoe",
  "moirai-core",
  "moirai-executor",
- "themis-topology 0.11.6 (git+https://github.com/ryancinsight/themis)",
+ "themis-topology",
 ]
 
 [[package]]
 name = "moirai-quic"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "moirai-async",
  "moirai-core",
@@ -979,8 +885,8 @@ dependencies = [
 
 [[package]]
 name = "moirai-runtime"
-version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+version = "0.12.1"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "moirai-core",
  "moirai-executor",
@@ -994,11 +900,11 @@ dependencies = [
 
 [[package]]
 name = "moirai-scheduler"
-version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+version = "0.12.1"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "loom",
- "mnemosyne-memory 0.10.2",
+ "mnemosyne-memory",
  "moirai-core",
  "moirai-utils",
  "num_cpus",
@@ -1007,7 +913,7 @@ dependencies = [
 [[package]]
 name = "moirai-sync"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "libc",
  "moirai-core",
@@ -1017,7 +923,7 @@ dependencies = [
 [[package]]
 name = "moirai-transport"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 dependencies = [
  "bytemuck",
  "libc",
@@ -1029,7 +935,7 @@ dependencies = [
 [[package]]
 name = "moirai-utils"
 version = "0.12.0"
-source = "git+https://github.com/ryancinsight/Moirai.git#60493ecb71dbff2ff3c9c53632881da4ab0156f5"
+source = "git+https://github.com/ryancinsight/Moirai.git#efbcafd6c7c693481336e97da57f815d97a79179"
 
 [[package]]
 name = "nu-ansi-term"
@@ -1609,7 +1515,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
@@ -1618,20 +1524,10 @@ dependencies = [
 [[package]]
 name = "themis-topology"
 version = "0.11.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29746e840421bd48031bc4de49f2c17f6cacb9a3da7d3869231bb126262dae87"
-dependencies = [
- "libc",
- "melinoe 0.10.2 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
-name = "themis-topology"
-version = "0.11.6"
 source = "git+https://github.com/ryancinsight/themis#4e1633c88ffd2f66361955fbfb97fef5c1dd8f4e"
 dependencies = [
  "libc",
- "melinoe 0.10.2 (git+https://github.com/ryancinsight/melinoe.git)",
+ "melinoe",
 ]
 
 [[package]]
