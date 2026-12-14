@@ -19,6 +19,10 @@
   exact coefficient, so their last bits can differ from 0.2; `f64` lookup
   and traversal results are unchanged.
 
+- Both packages require Eunomia 0.13.1 rather than 0.13.0. Eunomia 0.13.0
+  made complex floating-point products about 19 times slower, and 0.13.1
+  restores their speed, so 0.13.1 is the lowest release Gaia accepts.
+
 ### Added
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
