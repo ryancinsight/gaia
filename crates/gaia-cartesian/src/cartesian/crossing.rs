@@ -66,7 +66,10 @@ pub(super) fn crossing_in_cell<const BOUNDED: bool>(
         (tz, z, 2)
     };
     FaceCrossing {
-        distance: distance.max(0.0),
+        // `f64::max(-0.0, 0.0)` may return either zero (IEEE 754 leaves the
+        // sign unspecified), so clamp explicitly: on-face crossings are `+0.0`
+        // and NaN still maps to `+0.0` as before.
+        distance: if distance > 0.0 { distance } else { 0.0 },
         coordinate,
         axis,
     }

@@ -23,6 +23,13 @@
   made complex floating-point products about 19 times slower, and 0.13.1
   restores their speed, so 0.13.1 is the lowest release Gaia accepts.
 
+### Fixed
+
+- [patch] `gaia-cartesian` crossings that start exactly on a cell face
+  report a distance of `+0.0` on every supported toolchain. The clamp used
+  `f64::max(-0.0, 0.0)`, whose zero sign IEEE 754 leaves open, so Rust 1.95
+  (the declared MSRV) returned `-0.0`. Fixes #377.
+
 ### Added
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
