@@ -8,8 +8,8 @@
   Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
   `RealField`, quality thresholds take Aequitas quantities and welding and
   PSLG helpers return Leto points, so callers move all three together.
-  Mnemosyne Memory moves to 0.11 and now resolves from the registry; Moirai
-  keeps its private Mnemosyne 0.10 until it moves. Meshing, quality and file
+  Mnemosyne Memory moves to 0.11 from the same git source as Moirai, which
+  now requires 0.11 too, so a graph holds one Mnemosyne. Meshing, quality and file
   format results are unchanged. See
   [ADR 0011](docs/adr/0011-published-provider-boundary.md).
 
