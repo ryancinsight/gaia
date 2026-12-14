@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- [major] `gaia-mesh` 0.9.0 moves its public provider identities to
+  Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
+  `RealField`, quality thresholds take Aequitas quantities and welding and
+  PSLG helpers return Leto points, so callers move all three together.
+  Mnemosyne Memory moves to 0.11 and now resolves from the registry; Moirai
+  keeps its private Mnemosyne 0.10 until it moves. Meshing, quality and file
+  format results are unchanged. See
+  [ADR 0011](docs/adr/0011-published-provider-boundary.md).
+
+- [major] `gaia-cartesian` 0.3.0 requires Eunomia 0.13 and Aequitas 0.11,
+  whose `Length` and `UnitScalar` types appear in its grid, sampling and
+  axis APIs. `f32` spacings converted between units round once against the
+  exact coefficient, so their last bits can differ from 0.2; `f64` lookup
+  and traversal results are unchanged.
+
 ### Added
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,

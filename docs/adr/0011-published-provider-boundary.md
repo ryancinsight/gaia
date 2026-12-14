@@ -38,3 +38,11 @@ by the integrated source. The original 0.7 registry archive retains its
 published requirements. RITK and other registry consumers advance to 0.8
 for the single-provider graph. Geometry, file formats, and numerical
 acceptance tests follow the same contracts.
+
+## Eunomia 0.13 provider revision
+
+Gaia 0.9 carries Leto 0.53, Aequitas 0.11 and Eunomia 0.13, the cohort Leto
+0.53 itself requires, so a consumer graph holds one copy of each public
+provider. The 0.8 registry archives keep their published requirements, and
+`gaia-cartesian` 0.3 moves to the same Eunomia and Aequitas lines. Geometry,
+file formats and numerical acceptance tests follow the same contracts.
