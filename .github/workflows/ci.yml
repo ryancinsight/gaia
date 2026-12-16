@@ -8,9 +8,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [release/gaia-mesh-0.8.x, perf/needle-0.8.5]
   pull_request:
-    branches: [main]
+    branches: [release/gaia-mesh-0.8.x, perf/needle-0.8.5]
   workflow_dispatch:
 
 # Least privilege: every job here only reads the tree. Publishing and Pages

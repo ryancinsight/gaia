@@ -4,9 +4,7 @@ on:
   release:
     types: [published]
   push:
-    branches: [main]
-  schedule:
-    - cron: "12 6 * * *"
+    branches: [release/gaia-mesh-0.8.x]
   workflow_dispatch:
     inputs:
       package:
@@ -60,14 +58,15 @@ jobs:
       dispatch-package: ${{ inputs.package }}
       dispatch-version: ${{ inputs.version }}
 
-  # Version-change publishing (Atlas ADR 0068): a merged version bump or the
-  # daily schedule publishes every package the registry lacks and tags it.
+  # Scope maintenance publication to the reviewed patch on this branch.
   publish-pending:
-    name: Publish pending versions
-    if: github.event_name == 'push' || github.event_name == 'schedule'
-    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@50802ef4c975bdb1e668b94a700d8310f0348e9c
+    if: github.event_name == 'push'
+    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@f74b75c4c4f91fe914e3a2aba546ca446140cfd3
     permissions:
-      contents: write # release tags for the published versions
-      id-token: write # OIDC trusted publishing; no stored registry token.
+      contents: write
+      id-token: write
     with:
       rust-toolchain: "1.97.0"
+      maintenance-branch: release/gaia-mesh-0.8.x
+      cohort-json: '{"gaia-mesh":"0.8.5"}'
+      tag-prefix: crate-
