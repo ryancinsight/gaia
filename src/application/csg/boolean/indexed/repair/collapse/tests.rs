@@ -20,7 +20,7 @@ fn face_with_sin2(scale: f64, sin2: f64) -> (IndexedMesh, FaceData) {
 }
 
 fn is_degenerate(mesh: &IndexedMesh, face: &FaceData) -> bool {
-    matches!(face_geometry(mesh, face), FaceGeometry::Degenerate { .. })
+    !matches!(face_geometry(mesh, face), FaceGeometry::Nondegenerate)
 }
 
 /// The degeneracy decision must not depend on the mesh's scale: a face with a
@@ -201,5 +201,33 @@ fn split_tetrahedron_recovers_closed_oriented_surface() {
         }
         assert!(directed.iter().all(|&(a, b)| directed.contains(&(b, a))));
         assert!((mesh.signed_volume().abs() - 1.0 / 6.0).abs() < 1e-14);
+    }
+}
+
+#[test]
+fn protected_needles_agree_with_canonical_path_at_shortcut_boundaries() {
+    for scale in [1e-60, 1e-3, 1.0, 1e6, 1e60] {
+        for ratio in [1e-12, 1e-9, 1e-7, 7.07e-7, 7.08e-7, 1.01e-6] {
+            for slope in [0.0, 0.99e-6, 1.01e-6, 1.42e-6, 1.0] {
+                let mut mesh = IndexedMesh::with_cell_size(scale);
+                let points = [
+                    Point3r::origin(),
+                    Point3r::new(scale, 0.0, 0.0),
+                    Point3r::new(scale * ratio, scale * ratio * slope, 0.0),
+                ];
+                let ids = points.map(|p| mesh.add_vertex_unique(p, Vector3r::zeros()));
+                for order in ORDERS {
+                    let [a, b, c] = order.map(|i| ids[i]);
+                    let face = FaceData::untagged(a, b, c);
+                    let expected = classify_narrow_face(&mesh, &face);
+                    let actual = face_geometry(&mesh, &face);
+                    assert_eq!(
+                        std::mem::discriminant(&actual),
+                        std::mem::discriminant(&expected),
+                        "scale {scale:e} ratio {ratio:e} slope {slope:e} order {order:?}"
+                    );
+                }
+            }
+        }
     }
 }

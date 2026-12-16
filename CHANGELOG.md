@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- [patch] `gaia-mesh` 0.9.1 classifies narrow Boolean faces independently of vertex order and skips redundant geometry work for thin walls above the weld distance (#380).
+
 ### Breaking
 
 - [major] `gaia-mesh` 0.9.0 moves its public provider identities to

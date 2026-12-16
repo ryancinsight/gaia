@@ -15,7 +15,7 @@ eunomia = { version = "0.13.1", default-features = false }
 # `gaia = { package = "gaia-mesh", version = "0.9.0" }` and every `use gaia::…`
 # is unchanged.
 name = "gaia-mesh"
-version = "0.9.0"
+version = "0.9.1"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]

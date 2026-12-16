@@ -22,6 +22,8 @@ enum FaceGeometry {
         edge_lengths_squared: [f64; 3],
         nearly_straight: bool,
     },
+    // Below the minimum angle but neither coincident nor nearly straight.
+    ProtectedNeedle,
     Nondegenerate,
 }
 
@@ -104,16 +106,28 @@ fn face_geometry(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
     let pc = mesh.vertices.position(c);
     let ab = pb - pa;
     let ac = pc - pa;
-    let longest = ab
-        .norm_squared()
-        .max(ac.norm_squared())
-        .max((pc - pb).norm_squared());
+    let d01 = ab.norm_squared();
+    let d20 = ac.norm_squared();
+    let d12 = (pc - pb).norm_squared();
+    let longest = d01.max(d20).max(d12);
+    let area_sq = ab.cross(ac).norm_squared();
     // Longest⁴ bounds every angle denominator from above. Accept only
     // clear passes here, leaving a factor of two for roundoff. Zero and
     // overflowing bounds also go through the full comparison.
     let bound = (2.0 * DEGENERACY_SIN2_TOL) * longest * longest;
-    if bound > 0.0 && ab.cross(ac).norm_squared() > bound {
+    if bound > 0.0 && area_sq > bound {
         return FaceGeometry::Nondegenerate;
+    }
+    // By the sine rule, sin(min) <= shortest / longest (lengths).
+    // A wide margin on the opposite test also rules out a straight
+    // largest angle. Bound cancellation at a distant origin by requiring
+    // the cross magnitude to exceed 1e-14 times the longest squared side.
+    let shortest = d01.min(d20).min(d12);
+    if shortest > COINCIDENT_TOLERANCE_SQUARED
+        && shortest < (0.5 * DEGENERACY_SIN2_TOL) * longest
+        && area_sq > (2.0 * DEGENERACY_SIN2_TOL * shortest).max(1e-28 * longest) * longest
+    {
+        return FaceGeometry::ProtectedNeedle;
     }
     classify_narrow_face(mesh, face)
 }
@@ -171,6 +185,8 @@ fn classify_narrow_face(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
     let (valid, nearly_straight) = angle_tests(sides, area.norm_squared());
     if valid {
         FaceGeometry::Nondegenerate
+    } else if !nearly_straight && lengths.iter().all(|&sq| sq > COINCIDENT_TOLERANCE_SQUARED) {
+        FaceGeometry::ProtectedNeedle
     } else {
         FaceGeometry::Degenerate {
             edge_lengths_squared: lengths,
