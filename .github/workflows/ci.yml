@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [qualify/gaia-091-ci]
   pull_request:
     branches: [main]
   workflow_dispatch:
