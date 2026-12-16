@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- [patch] `gaia-mesh` 0.8.5 backports #381 and classifies narrow Boolean faces independently of vertex order and skips redundant geometry work for thin walls above the weld distance (#380).
+
 ### Added
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
