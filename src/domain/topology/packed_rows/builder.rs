@@ -202,10 +202,13 @@ mod tests {
         builder.push_row([1_u32]);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             builder.push_row((0..3).inspect(|&i| {
-                assert!(i < 2);
+                if i == 2 {
+                    std::panic::panic_any(i);
+                }
             }));
         }));
-        assert!(result.is_err());
+        let payload = result.expect_err("the third item must interrupt the row");
+        assert_eq!(payload.downcast_ref::<u32>(), Some(&2));
         builder.push_row([5]);
         assert_eq!(builder.finish().into_parts(), (vec![0, 1, 2], vec![1, 5]));
     }
