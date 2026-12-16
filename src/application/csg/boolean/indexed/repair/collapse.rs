@@ -13,15 +13,15 @@ use crate::infrastructure::storage::face_store::{FaceData, FaceStore};
 /// Delegates to [`BOOLEAN_COINCIDENT_LEN_SQ`] (SSOT).
 const COINCIDENT_TOLERANCE_SQUARED: f64 = BOOLEAN_COINCIDENT_LEN_SQ;
 
-/// `sin²θ` at which a face counts as degenerate, and gets repaired.
-///
-/// Dimensionless, so the same face is treated the same way at any mesh scale:
-/// the test is `cross² < TOL × |ab|² × |ac|²`, the shape `DEGENERATE_NORMAL_REL_SQ`
-/// uses. Delegates to [`BOOLEAN_DEGENERACY_SIN2_TOL`] (SSOT).
+/// Minimum-angle threshold from [`BOOLEAN_DEGENERACY_SIN2_TOL`].
 const DEGENERACY_SIN2_TOL: f64 = BOOLEAN_DEGENERACY_SIN2_TOL;
 
 enum FaceGeometry {
-    Degenerate { edge_lengths_squared: [f64; 3] },
+    Degenerate {
+        // In canonical vertex order, independent of winding.
+        edge_lengths_squared: [f64; 3],
+        nearly_straight: bool,
+    },
     Nondegenerate,
 }
 
@@ -96,38 +96,111 @@ pub(super) fn collapse_degenerate_faces(mesh: &mut IndexedMesh) {
     }
 }
 
+#[inline]
 fn face_geometry(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
-    let pa = mesh.vertices.position(face.vertices[0]);
-    let pb = mesh.vertices.position(face.vertices[1]);
-    let pc = mesh.vertices.position(face.vertices[2]);
+    let [a, b, c] = face.vertices;
+    let pa = mesh.vertices.position(a);
+    let pb = mesh.vertices.position(b);
+    let pc = mesh.vertices.position(c);
     let ab = pb - pa;
     let ac = pc - pa;
-    let cross_squared = ab.cross(ac).norm_squared();
-    let edge_lengths_squared = [
-        ab.norm_squared(),
-        (pc - pb).norm_squared(),
-        ac.norm_squared(),
-    ];
-    let max_edge_squared = edge_lengths_squared[0]
-        .max(edge_lengths_squared[1])
-        .max(edge_lengths_squared[2]);
-    // `|ab × ac| = |ab||ac|·sinθ`, so dividing by the two edge lengths squared
-    // leaves `sin²θ` — scale-free, unlike the `cross² / max_edge²` ratio this
-    // replaced, which carried a `length²` and so classified the same face
-    // differently at different mesh scales.
-    let edge01_sq = edge_lengths_squared[0];
-    let edge02_sq = edge_lengths_squared[2];
-    let nondegenerate = max_edge_squared > 0.0
-        && edge01_sq > 0.0
-        && edge02_sq > 0.0
-        && cross_squared >= DEGENERACY_SIN2_TOL * edge01_sq * edge02_sq;
+    let longest = ab
+        .norm_squared()
+        .max(ac.norm_squared())
+        .max((pc - pb).norm_squared());
+    // Longest⁴ bounds every angle denominator from above. Accept only
+    // clear passes here, leaving a factor of two for roundoff. Zero and
+    // overflowing bounds also go through the full comparison.
+    let bound = (2.0 * DEGENERACY_SIN2_TOL) * longest * longest;
+    if bound > 0.0 && ab.cross(ac).norm_squared() > bound {
+        return FaceGeometry::Nondegenerate;
+    }
+    classify_narrow_face(mesh, face)
+}
 
-    if nondegenerate {
+#[inline(never)]
+fn classify_narrow_face(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
+    // Use the same subtraction order even on a rounding boundary. Do not
+    // reorder the stored face (its winding carries orientation).
+    let [a, b, c] = canonical_face_key(face.vertices);
+    let pa = mesh.vertices.position(a);
+    let pb = mesh.vertices.position(b);
+    let pc = mesh.vertices.position(c);
+    let ab = pb - pa;
+    let bc = pc - pb;
+    let ac = pc - pa;
+    let lengths = [ab.norm_squared(), bc.norm_squared(), ac.norm_squared()];
+    // Use the original edges when both fourth-order comparisons are
+    // well inside f64 range. Normalize extreme scales only.
+    let longest = lengths[0].max(lengths[1]).max(lengths[2]);
+    let (first, second, third, sides) = if (1e-100..=1e100).contains(&longest) {
+        (ab, ac, bc, lengths)
+    } else {
+        // Avoid fourth powers of world distances. Only the angle is
+        // normalized. Coincidence remains an absolute squared distance.
+        let scale =
+            ab.x.abs()
+                .max(ab.y.abs())
+                .max(ab.z.abs())
+                .max(ac.x.abs())
+                .max(ac.y.abs())
+                .max(ac.z.abs());
+        if scale == 0.0 {
+            return FaceGeometry::Degenerate {
+                edge_lengths_squared: lengths,
+                nearly_straight: false,
+            };
+        }
+        let first = ab / scale;
+        let second = ac / scale;
+        let third = bc / scale;
+        let sides = [
+            first.norm_squared(),
+            third.norm_squared(),
+            second.norm_squared(),
+        ];
+        (first, second, third, sides)
+    };
+    // Include the shortest edge to avoid subtracting two nearly equal
+    // products when the canonical origin is far from a close pair.
+    let area = if sides[1] < sides[0].min(sides[2]) {
+        first.cross(third)
+    } else {
+        first.cross(second)
+    };
+    let (valid, nearly_straight) = angle_tests(sides, area.norm_squared());
+    if valid {
         FaceGeometry::Nondegenerate
     } else {
         FaceGeometry::Degenerate {
-            edge_lengths_squared,
+            edge_lengths_squared: lengths,
+            nearly_straight,
         }
+    }
+}
+
+/// Twice the area is common to all three sines. The largest denominator
+/// uses the two longest sides. The smallest denominator tests the angle
+/// opposite the longest side, which can only have tiny sine near π.
+#[inline]
+fn angle_tests([x, y, z]: [f64; 3], area_sq: f64) -> (bool, bool) {
+    let lo = x.min(y);
+    let hi = x.max(y);
+    let middle = lo.max(hi.min(z));
+    let longest = hi.max(z);
+    let valid = middle > 0.0 && area_sq >= DEGENERACY_SIN2_TOL * longest * middle;
+    let straight = area_sq < DEGENERACY_SIN2_TOL * middle * lo.min(z);
+    (valid, straight)
+}
+
+fn shortest_pair(vertices: [VertexId; 3], [d01, d12, d20]: [f64; 3]) -> (VertexId, VertexId) {
+    let [a, b, c] = vertices;
+    if d01 <= d12 && d01 <= d20 {
+        (a, b)
+    } else if d12 <= d20 {
+        (b, c)
+    } else {
+        (a, c)
     }
 }
 
@@ -142,6 +215,7 @@ fn merge_near_coincident_vertices(mesh: &mut IndexedMesh, workspace: &mut Collap
     for face in mesh.faces.iter() {
         let FaceGeometry::Degenerate {
             edge_lengths_squared,
+            ..
         } = face_geometry(mesh, face)
         else {
             continue;
@@ -153,14 +227,7 @@ fn merge_near_coincident_vertices(mesh: &mut IndexedMesh, workspace: &mut Collap
             continue;
         }
 
-        let [d01, d12, d20] = edge_lengths_squared;
-        let (keep, remove) = if d01 <= d12 && d01 <= d20 {
-            (face.vertices[0], face.vertices[1])
-        } else if d12 <= d20 {
-            (face.vertices[1], face.vertices[2])
-        } else {
-            (face.vertices[2], face.vertices[0])
-        };
+        let (keep, remove) = shortest_pair(canonical_face_key(face.vertices), edge_lengths_squared);
         let keep_root = uf_find(&mut parent, keep.0);
         let remove_root = uf_find(&mut parent, remove.0);
         if keep_root != remove_root {
@@ -275,6 +342,7 @@ fn find_collapse_candidate(
         }
         let FaceGeometry::Degenerate {
             edge_lengths_squared,
+            nearly_straight,
         } = face_geometry(mesh, face)
         else {
             continue;
@@ -283,15 +351,9 @@ fn find_collapse_candidate(
             .min(edge_lengths_squared[1])
             .min(edge_lengths_squared[2]);
 
+        let vertices = canonical_face_key(face.vertices);
         if shortest <= COINCIDENT_TOLERANCE_SQUARED {
-            let [d01, d12, d20] = edge_lengths_squared;
-            let (keep, remove) = if d01 <= d12 && d01 <= d20 {
-                (face.vertices[0], face.vertices[1])
-            } else if d12 <= d20 {
-                (face.vertices[1], face.vertices[2])
-            } else {
-                (face.vertices[2], face.vertices[0])
-            };
+            let (keep, remove) = shortest_pair(vertices, edge_lengths_squared);
             return Some(CollapseCandidate {
                 face_index,
                 keep,
@@ -300,27 +362,19 @@ fn find_collapse_candidate(
             });
         }
 
+        // A narrow right triangle can span a real wall. Only remove a
+        // noncoincident middle vertex when it lies nearly on the long edge.
+        if !nearly_straight {
+            continue;
+        }
+        let [a, b, c] = vertices;
         let [d01, d12, d20] = edge_lengths_squared;
-        let (middle_index, first_endpoint_index, second_endpoint_index) =
-            if d01 >= d12 && d01 >= d20 {
-                (2, 0, 1)
-            } else if d12 >= d20 {
-                (0, 1, 2)
-            } else {
-                (1, 2, 0)
-            };
-        let middle = face.vertices[middle_index];
-        let endpoint_a = face.vertices[first_endpoint_index];
-        let endpoint_b = face.vertices[second_endpoint_index];
-        let middle_position = mesh.vertices.position(middle);
-        let position_a = mesh.vertices.position(endpoint_a);
-        let position_b = mesh.vertices.position(endpoint_b);
-        let (keep, remove) = if (position_a - middle_position).norm_squared()
-            <= (position_b - middle_position).norm_squared()
-        {
-            (endpoint_a, middle)
+        let (keep, remove) = if d01 >= d12 && d01 >= d20 {
+            (if d20 <= d12 { a } else { b }, c)
+        } else if d12 >= d20 {
+            (if d01 <= d20 { b } else { c }, a)
         } else {
-            (endpoint_b, middle)
+            (if d01 <= d12 { a } else { c }, b)
         };
 
         if workspace
@@ -440,57 +494,4 @@ fn canonical_face_key(mut vertices: [VertexId; 3]) -> [VertexId; 3] {
 }
 
 #[cfg(test)]
-mod tests {
-    #![expect(
-        clippy::many_single_char_names,
-        reason = "standard triangle-geometry shorthand in collapse tests"
-    )]
-
-    use super::*;
-    use crate::domain::core::scalar::{Point3r, Vector3r};
-
-    /// A face with `sin²θ = sin2` at vertex `a`, scaled by `scale`:
-    /// `ab = (L, 0, 0)` and `ac = (L, L·t, 0)` with `t = sin2/√(1 − sin2)`.
-    fn face_with_sin2(scale: f64, sin2: f64) -> (IndexedMesh, FaceData) {
-        let t = (sin2 / (1.0 - sin2)).sqrt();
-        let mut mesh: IndexedMesh = IndexedMesh::with_cell_size(scale * 1e-6);
-        let n = Vector3r::zeros();
-        let a = mesh.add_vertex(Point3r::new(0.0, 0.0, 0.0), n);
-        let b = mesh.add_vertex(Point3r::new(scale, 0.0, 0.0), n);
-        let c = mesh.add_vertex(Point3r::new(scale, scale * t, 0.0), n);
-        let face = FaceData::untagged(a, b, c);
-        (mesh, face)
-    }
-
-    fn is_degenerate(mesh: &IndexedMesh, face: &FaceData) -> bool {
-        matches!(face_geometry(mesh, face), FaceGeometry::Degenerate { .. })
-    }
-
-    /// The degeneracy decision must not depend on the mesh's scale: a face with a
-    /// given `sin²θ` is repaired or kept identically at 10 µm and at 1 km.
-    ///
-    /// Under the previous `cross² / max_edge²` threshold this failed — that ratio
-    /// carries a `length²`, so the same face drifted across the boundary with
-    /// scale.
-    #[test]
-    fn degeneracy_decision_is_scale_invariant() {
-        // Deliberately away from the threshold: at exactly `sin²θ = tol` the
-        // comparison is a rounding coin flip and pins nothing.
-        for &sin2 in &[1e-14_f64, 1e-10] {
-            let mut decisions = Vec::new();
-            for scale in [1e-5_f64, 1e-3, 1.0, 1e3, 1e5] {
-                let (mesh, face) = face_with_sin2(scale, sin2);
-                decisions.push(is_degenerate(&mesh, &face));
-            }
-            assert!(
-                decisions.windows(2).all(|w| w[0] == w[1]),
-                "sin²θ = {sin2:e} must be classified the same at every scale: {decisions:?}"
-            );
-            assert_eq!(
-                decisions[0],
-                sin2 < DEGENERACY_SIN2_TOL,
-                "the decision must follow the sin²θ bound"
-            );
-        }
-    }
-}
+mod tests;

@@ -411,19 +411,12 @@ pub const SNAP_ROUND_EDGE_PARAM_MARGIN: Real = 5e-3;
 /// edge is below this as a coincident-vertex pair and unions the two vertices.
 pub const BOOLEAN_COINCIDENT_LEN_SQ: Real = 1e-18;
 
-/// `sin²θ` below which the collapse pass repairs a face as degenerate.
-/// `(dimensionless)`: the pass tests `cross² < BOOLEAN_DEGENERACY_SIN2_TOL ×
-/// |ab|² × |ac|²`, the same shape as [`DEGENERATE_NORMAL_REL_SQ`], so a face's
-/// classification does not depend on the mesh's scale.
-///
-/// Distinct from [`DEGENERATE_NORMAL_REL_SQ`] (`1e-20`) because the two answer
-/// different questions: that one decides whether a *fragment* is a numerical
-/// sliver worth excluding from classification, this one whether a *face* is worth
-/// repairing — and a repair pass may reasonably act on geometry that
-/// classification should not silently drop. The value is the one the pass already
-/// had: at unit edge length the previous `cross² / max_edge² < 1e-12` was the
-/// same test, so unit-scale behaviour is unchanged and only the scale dependence
-/// is gone.
+/// Dimensionless lower bound on the squared sine of the smallest angle.
+/// Compare squared double area with this value times the product of the
+/// two longest squared side lengths. Equality passes. This differs from
+/// [`DEGENERATE_NORMAL_REL_SQ`], which screens fragment normals.
+/// A flagged face permits a coincident weld. Otherwise collapse requires
+/// a nearly straight largest angle under the same bound and safety checks.
 pub const BOOLEAN_DEGENERACY_SIN2_TOL: Real = 1e-12;
 
 /// The historical name for [`BOOLEAN_DEGENERACY_SIN2_TOL`], kept because it is
