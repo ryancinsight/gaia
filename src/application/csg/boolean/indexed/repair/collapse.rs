@@ -110,7 +110,7 @@ fn face_geometry(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
         .max((pc - pb).norm_squared());
     // Longest⁴ bounds every angle denominator from above. Accept only
     // clear passes here, leaving a factor of two for roundoff. Zero and
-    // overflowing products also go through the normalized comparison.
+    // overflowing bounds also go through the full comparison.
     let bound = (2.0 * DEGENERACY_SIN2_TOL) * longest * longest;
     if bound > 0.0 && ab.cross(ac).norm_squared() > bound {
         return FaceGeometry::Nondegenerate;
@@ -118,7 +118,7 @@ fn face_geometry(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
     classify_narrow_face(mesh, face)
 }
 
-#[cold]
+#[inline(never)]
 fn classify_narrow_face(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
     // Use the same subtraction order even on a rounding boundary. Do not
     // reorder the stored face (its winding carries orientation).
@@ -130,31 +130,43 @@ fn classify_narrow_face(mesh: &IndexedMesh, face: &FaceData) -> FaceGeometry {
     let bc = pc - pb;
     let ac = pc - pa;
     let lengths = [ab.norm_squared(), bc.norm_squared(), ac.norm_squared()];
-    // Avoid fourth powers of world distances. Only the angle is
-    // normalized. Coincidence remains an absolute squared distance.
-    let scale =
-        ab.x.abs()
-            .max(ab.y.abs())
-            .max(ab.z.abs())
-            .max(ac.x.abs())
-            .max(ac.y.abs())
-            .max(ac.z.abs());
-    if scale == 0.0 {
-        return FaceGeometry::Degenerate {
-            edge_lengths_squared: lengths,
-            nearly_straight: false,
-        };
-    }
-    let u = ab / scale;
-    let v = ac / scale;
-    let w = bc / scale;
-    let sides = [u.norm_squared(), w.norm_squared(), v.norm_squared()];
+    // Use the original edges when both fourth-order comparisons are
+    // well inside f64 range. Normalize extreme scales only.
+    let longest = lengths[0].max(lengths[1]).max(lengths[2]);
+    let (first, second, third, sides) = if (1e-100..=1e100).contains(&longest) {
+        (ab, ac, bc, lengths)
+    } else {
+        // Avoid fourth powers of world distances. Only the angle is
+        // normalized. Coincidence remains an absolute squared distance.
+        let scale =
+            ab.x.abs()
+                .max(ab.y.abs())
+                .max(ab.z.abs())
+                .max(ac.x.abs())
+                .max(ac.y.abs())
+                .max(ac.z.abs());
+        if scale == 0.0 {
+            return FaceGeometry::Degenerate {
+                edge_lengths_squared: lengths,
+                nearly_straight: false,
+            };
+        }
+        let first = ab / scale;
+        let second = ac / scale;
+        let third = bc / scale;
+        let sides = [
+            first.norm_squared(),
+            third.norm_squared(),
+            second.norm_squared(),
+        ];
+        (first, second, third, sides)
+    };
     // Include the shortest edge to avoid subtracting two nearly equal
     // products when the canonical origin is far from a close pair.
     let area = if sides[1] < sides[0].min(sides[2]) {
-        u.cross(w)
+        first.cross(third)
     } else {
-        u.cross(v)
+        first.cross(second)
     };
     let (valid, nearly_straight) = angle_tests(sides, area.norm_squared());
     if valid {
@@ -181,11 +193,11 @@ fn angle_tests([x, y, z]: [f64; 3], area_sq: f64) -> (bool, bool) {
     (valid, straight)
 }
 
-fn shortest_pair(vertices: [VertexId; 3], [x, y, z]: [f64; 3]) -> (VertexId, VertexId) {
+fn shortest_pair(vertices: [VertexId; 3], [d01, d12, d20]: [f64; 3]) -> (VertexId, VertexId) {
     let [a, b, c] = vertices;
-    if x <= y && x <= z {
+    if d01 <= d12 && d01 <= d20 {
         (a, b)
-    } else if y <= z {
+    } else if d12 <= d20 {
         (b, c)
     } else {
         (a, c)
@@ -356,13 +368,13 @@ fn find_collapse_candidate(
             continue;
         }
         let [a, b, c] = vertices;
-        let [x, y, z] = edge_lengths_squared;
-        let (keep, remove) = if x >= y && x >= z {
-            (if z <= y { a } else { b }, c)
-        } else if y >= z {
-            (if x <= z { b } else { c }, a)
+        let [d01, d12, d20] = edge_lengths_squared;
+        let (keep, remove) = if d01 >= d12 && d01 >= d20 {
+            (if d20 <= d12 { a } else { b }, c)
+        } else if d12 >= d20 {
+            (if d01 <= d20 { b } else { c }, a)
         } else {
-            (if x <= y { a } else { c }, b)
+            (if d01 <= d12 { a } else { c }, b)
         };
 
         if workspace
