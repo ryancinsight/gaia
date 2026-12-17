@@ -164,6 +164,8 @@ impl Default for SweepMesher {
 
 #[cfg(test)]
 mod tests {
+    use aequitas::systems::si::quantities::Length;
+
     use super::*;
     use crate::domain::core::scalar::Point3r;
 
@@ -184,8 +186,8 @@ mod tests {
         ])
         .expect("valid path");
         let profile = ChannelProfile::Rectangular {
-            width: 1.0,
-            height: 1.0,
+            width: Length::from_base(1.0),
+            height: Length::from_base(1.0),
         };
         let mut vertex_pool = VertexPool::default_millifluidic();
         let faces = SweepMesher::new()
@@ -255,8 +257,8 @@ mod tests {
         ])
         .expect("valid path");
         let profile = ChannelProfile::Rectangular {
-            width: 1.0,
-            height: 1.0,
+            width: Length::from_base(1.0),
+            height: Length::from_base(1.0),
         };
         let mut vertex_pool = VertexPool::default_millifluidic();
         let before = vertex_pool.len();
@@ -289,8 +291,8 @@ mod tests {
         ])
         .expect("valid path");
         let profile = ChannelProfile::Rectangular {
-            width: 1.0,
-            height: 1.0,
+            width: Length::from_base(1.0),
+            height: Length::from_base(1.0),
         };
         let mut vertex_pool = VertexPool::default_millifluidic();
         let faces = SweepMesher::new()

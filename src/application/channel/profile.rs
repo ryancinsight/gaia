@@ -1,5 +1,7 @@
 //! Cross-section profiles for channels.
 
+use aequitas::systems::si::quantities::Length;
+
 use crate::domain::core::constants;
 use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
@@ -10,25 +12,25 @@ pub enum ChannelProfile {
     /// Circular cross-section with a given radius.
     Circular {
         /// Channel radius.
-        radius: Real,
+        radius: Length<Real>,
         /// Number of segments around the circle.
         segments: usize,
     },
     /// Rectangular cross-section.
     Rectangular {
         /// Width of the channel.
-        width: Real,
+        width: Length<Real>,
         /// Height of the channel.
-        height: Real,
+        height: Length<Real>,
     },
     /// Rounded rectangular (stadium) cross-section.
     RoundedRectangular {
         /// Width of the channel.
-        width: Real,
+        width: Length<Real>,
         /// Height of the channel.
-        height: Real,
+        height: Length<Real>,
         /// Corner radius.
-        corner_radius: Real,
+        corner_radius: Length<Real>,
         /// Segments per corner arc.
         corner_segments: usize,
     },
@@ -42,6 +44,7 @@ impl ChannelProfile {
     pub fn generate_points(&self) -> Vec<[Real; 2]> {
         match self {
             ChannelProfile::Circular { radius, segments } => {
+                let radius = radius.into_base();
                 let n = *segments;
                 (0..n)
                     .map(|i| {
@@ -51,8 +54,8 @@ impl ChannelProfile {
                     .collect()
             }
             ChannelProfile::Rectangular { width, height } => {
-                let hw = width / 2.0;
-                let hh = height / 2.0;
+                let hw = width.into_base() / 2.0;
+                let hh = height.into_base() / 2.0;
                 vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]]
             }
             ChannelProfile::RoundedRectangular {
@@ -61,6 +64,9 @@ impl ChannelProfile {
                 corner_radius,
                 corner_segments,
             } => {
+                let width = width.into_base();
+                let height = height.into_base();
+                let corner_radius = corner_radius.into_base();
                 let hw = width / 2.0 - corner_radius;
                 let hh = height / 2.0 - corner_radius;
                 let n = *corner_segments;

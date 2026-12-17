@@ -1,11 +1,24 @@
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
+
 use super::*;
 use crate::domain::geometry::tpms::Gyroid;
+
+fn mm(value: f64) -> Length<f64> {
+    Length::from_unit::<Millimeter>(value)
+}
+
+fn box_mm(raw: [f64; 6]) -> TpmsBounds {
+    TpmsBounds {
+        min: [raw[0], raw[1], raw[2]].map(mm),
+        max: [raw[3], raw[4], raw[5]].map(mm),
+    }
+}
 
 #[test]
 fn box_clip_produces_nonempty_mesh() {
     let params = TpmsBoxParams {
-        bounds: [-5.0, -5.0, -5.0, 5.0, 5.0, 5.0],
-        period: 2.5,
+        bounds: box_mm([-5.0, -5.0, -5.0, 5.0, 5.0, 5.0]),
+        period: mm(2.5),
         resolution: 16,
         iso_value: 0.0,
     };
@@ -23,8 +36,8 @@ fn box_clip_produces_nonempty_mesh() {
 #[test]
 fn box_clip_validates_degenerate_bounds() {
     let params = TpmsBoxParams {
-        bounds: [5.0, 0.0, 0.0, 5.0, 10.0, 10.0], // x_max == x_min
-        period: 2.5,
+        bounds: box_mm([5.0, 0.0, 0.0, 5.0, 10.0, 10.0]),
+        period: mm(2.5),
         resolution: 16,
         iso_value: 0.0,
     };
@@ -34,8 +47,8 @@ fn box_clip_validates_degenerate_bounds() {
 #[test]
 fn box_clip_validates_low_resolution() {
     let params = TpmsBoxParams {
-        bounds: [0.0, 0.0, 0.0, 10.0, 10.0, 10.0],
-        period: 2.5,
+        bounds: box_mm([0.0, 0.0, 0.0, 10.0, 10.0, 10.0]),
+        period: mm(2.5),
         resolution: 2,
         iso_value: 0.0,
     };
@@ -45,13 +58,13 @@ fn box_clip_validates_low_resolution() {
 #[test]
 fn box_clip_all_vertices_within_bounds() {
     let params = TpmsBoxParams {
-        bounds: [-3.0, -2.0, -1.0, 4.0, 5.0, 6.0],
-        period: 3.0,
+        bounds: box_mm([-3.0, -2.0, -1.0, 4.0, 5.0, 6.0]),
+        period: mm(3.0),
         resolution: 16,
         iso_value: 0.0,
     };
     let mesh = build_tpms_box(&Gyroid, &params).expect("should succeed");
-    let eps = params.period / f64::from_count(params.resolution); // one voxel tolerance
+    let eps = millimetres(params.period) / f64::from_count(params.resolution);
     for vid in 0..mesh.vertex_count() {
         let p = mesh.vertices.position(VertexId::from_usize(vid));
         assert!(
@@ -72,23 +85,18 @@ fn box_clip_all_vertices_within_bounds() {
     }
 }
 
-// ── Graded builder tests ──────────────────────────────────────────────
-
 #[test]
 fn graded_uniform_matches_box_clip() {
-    // A graded builder with constant period should produce the same mesh
-    // topology as build_tpms_box (same face count ± small tolerance from
-    // floating point differences).
-    let bounds = [-5.0, -5.0, -5.0, 5.0, 5.0, 5.0];
-    let period = 2.5;
+    let raw = [-5.0, -5.0, -5.0, 5.0, 5.0, 5.0];
+    let period = mm(2.5);
     let params = TpmsBoxParams {
-        bounds,
+        bounds: box_mm(raw),
         period,
         resolution: 16,
         iso_value: 0.0,
     };
     let uniform = build_tpms_box(&Gyroid, &params).unwrap();
-    let graded = build_tpms_box_graded(&Gyroid, bounds, 16, 0.0, |_x, _y, _z| period).unwrap();
+    let graded = build_tpms_box_graded(&Gyroid, box_mm(raw), 16, 0.0, move |_| Ok(period)).unwrap();
     assert_eq!(
         uniform.face_count(),
         graded.face_count(),
@@ -98,15 +106,18 @@ fn graded_uniform_matches_box_clip() {
 
 #[test]
 fn graded_mesh_nonempty() {
-    // A graded mesh with period varying from 1.5 (walls) to 5.0 (center)
-    // should produce a non-empty mesh.
-    let bounds = [0.0, 0.0, 0.0, 10.0, 10.0, 5.0];
-    let mesh = build_tpms_box_graded(&Gyroid, bounds, 20, 0.0, |_x, y, _z| {
-        // Y ranges [0, 10]: center at 5.0
-        let y_frac = y / 10.0;
-        let wall_dist = (2.0 * (y_frac - 0.5)).abs();
-        5.0 * (1.0 - wall_dist) + 1.5 * wall_dist
-    })
+    let mesh = build_tpms_box_graded(
+        &Gyroid,
+        box_mm([0.0, 0.0, 0.0, 10.0, 10.0, 5.0]),
+        20,
+        0.0,
+        |position| {
+            let y = position[1].in_unit::<Millimeter>();
+            let y_frac = y / 10.0;
+            let wall_dist = (2.0 * (y_frac - 0.5)).abs();
+            Ok(mm(5.0 * (1.0 - wall_dist) + 1.5 * wall_dist))
+        },
+    )
     .unwrap();
     assert!(mesh.face_count() > 0, "graded gyroid must produce faces");
 }
@@ -115,10 +126,30 @@ fn graded_mesh_nonempty() {
 fn graded_rejects_degenerate_bounds() {
     assert!(build_tpms_box_graded(
         &Gyroid,
-        [0.0, 0.0, 0.0, 0.0, 10.0, 10.0],
+        box_mm([0.0, 0.0, 0.0, 0.0, 10.0, 10.0]),
         16,
         0.0,
-        |_, _, _| 3.0,
+        |_| Ok(mm(3.0)),
     )
     .is_err());
+}
+
+#[test]
+fn graded_rejects_non_positive_period() {
+    let error = build_tpms_box_graded(
+        &Gyroid,
+        box_mm([-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]),
+        8,
+        0.0,
+        |_| Ok(mm(0.0)),
+    );
+    assert!(error.is_err());
+    let error = build_tpms_box_graded(
+        &Gyroid,
+        box_mm([-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]),
+        8,
+        0.0,
+        |_| Ok(Length::from_base(-0.001)),
+    );
+    assert!(error.is_err());
 }

@@ -41,7 +41,7 @@
 //!   NASA Tech. Rep. CR-1012.
 //! - Gandy, P.J.F., Klinowski, J. et al. (1999). *Chem. Phys. Lett.* 314, 543–551.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Neovius TPMS — Neovius (1883) / Schoen (1970) triply periodic minimal surface.
@@ -54,12 +54,12 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct Neovius;
 
-impl Tpms for Neovius {
+impl KernelTpms for Neovius {
     /// `F = 3(cos(kx)+cos(ky)+cos(kz)) + 4·cos(kx)·cos(ky)·cos(kz)`
     ///
     /// Zero level-set is a minimal surface (H = 0 everywhere).
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (cx, cy, cz) = ((k * x).cos(), (k * y).cos(), (k * z).cos());
         3.0 * (cx + cy + cz) + 4.0 * cx * cy * cz
     }
@@ -69,7 +69,7 @@ impl Tpms for Neovius {
     /// Falls back to `Vector3r::y()` at the rare singular saddle points where
     /// `|∇F| ≈ 0`.
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -90,6 +90,8 @@ impl Tpms for Neovius {
     }
 }
 
+impl Tpms for Neovius {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,7 +103,7 @@ mod tests {
     #[test]
     fn neovius_field_at_pi_over_2_is_zero() {
         let k = 1.0_f64;
-        let v = Neovius.field(FRAC_PI_2, FRAC_PI_2, FRAC_PI_2, k);
+        let v = Neovius.field_mm(FRAC_PI_2, FRAC_PI_2, FRAC_PI_2, k);
         assert!(v.abs() < 1e-13, "F = {v}");
     }
 
@@ -109,7 +111,7 @@ mod tests {
     #[test]
     fn neovius_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = Neovius.gradient(0.6, 1.3, 0.4, k);
+        let g = Neovius.gradient_mm(0.6, 1.3, 0.4, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -120,8 +122,8 @@ mod tests {
     fn neovius_field_is_even() {
         let k = TAU / 2.5;
         let (x, y, z) = (0.7, 1.1, 0.3);
-        let pos = Neovius.field(x, y, z, k);
-        let neg = Neovius.field(-x, -y, -z, k);
+        let pos = Neovius.field_mm(x, y, z, k);
+        let neg = Neovius.field_mm(-x, -y, -z, k);
         assert!(
             (pos - neg).abs() < 1e-13,
             "F symmetry: pos={pos}, neg={neg}"
@@ -132,7 +134,7 @@ mod tests {
     #[test]
     fn neovius_field_origin_is_peak() {
         let k = TAU / 2.5;
-        let v = Neovius.field(0.0, 0.0, 0.0, k);
+        let v = Neovius.field_mm(0.0, 0.0, 0.0, k);
         assert!((v - 13.0).abs() < 1e-13, "F(0,0,0) = {v}, expected 13");
     }
 }

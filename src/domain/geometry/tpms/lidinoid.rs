@@ -56,7 +56,7 @@
 //! - Lidin, S. & Larsson, S. (1990). *J. Chem. Soc. Faraday Trans.* 86, 769–775.
 //! - Fogden, A. & Hyde, S.T. (1999). *Acta Cryst.* A55, 77–96.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Lidinoid TPMS — Lidin & Larsson (1990) triply periodic minimal surface.
@@ -69,14 +69,14 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct Lidinoid;
 
-impl Tpms for Lidinoid {
+impl KernelTpms for Lidinoid {
     /// `F = ½(sin(2kx)cos(ky)sin(kz) + sin(2ky)cos(kz)sin(kx) + sin(2kz)cos(kx)sin(ky))`
     /// `  − ½(cos(2kx)cos(2ky) + cos(2ky)cos(2kz) + cos(2kz)cos(2kx)) + 0.15`
     ///
     /// The additive 0.15 is the standard isometry shift that brings the true minimal
     /// surface to the `{F=0}` level-set (Fogden & Hyde 1999).
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -91,7 +91,7 @@ impl Tpms for Lidinoid {
 
     /// Analytical gradient `∇F` normalised to unit length.
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -120,6 +120,8 @@ impl Tpms for Lidinoid {
     }
 }
 
+impl Tpms for Lidinoid {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,7 +131,7 @@ mod tests {
     #[test]
     fn lidinoid_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = Lidinoid.gradient(0.3, 0.8, 1.2, k);
+        let g = Lidinoid.gradient_mm(0.3, 0.8, 1.2, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -139,7 +141,7 @@ mod tests {
     #[test]
     fn lidinoid_gradient_normalised_second_point() {
         let k = TAU / 2.5;
-        let g = Lidinoid.gradient(1.1, 0.5, 0.9, k);
+        let g = Lidinoid.gradient_mm(1.1, 0.5, 0.9, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -148,7 +150,7 @@ mod tests {
     #[test]
     fn lidinoid_field_origin_is_finite() {
         let k = TAU / 2.5;
-        let v = Lidinoid.field(0.0, 0.0, 0.0, k);
+        let v = Lidinoid.field_mm(0.0, 0.0, 0.0, k);
         // At origin with any k:
         //   s2x=s2y=s2z=0, c2x=c2y=c2z=1, sx=sy=sz=0, cx=cy=cz=1
         //   pos = 0.5*(0 + 0 + 0) = 0
@@ -173,7 +175,7 @@ mod tests {
             .map(|(i, j)| {
                 let x = -2.5 + f64::from(i) * 0.25;
                 let y = -2.5 + f64::from(j) * 0.25;
-                Lidinoid.field(x, y, 0.0, k).abs()
+                Lidinoid.field_mm(x, y, 0.0, k).abs()
             })
             .fold(f64::INFINITY, f64::min);
         assert!(

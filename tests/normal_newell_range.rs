@@ -25,7 +25,7 @@ fn assert_legacy<T: Scalar>(vertices: &[Point3<T>]) {
     let sum = legacy_sum(vertices);
     let len = sum.norm();
     // NaN passes the legacy `len < tolerance` degeneracy test.
-    let expected = if len < T::tolerance() {
+    let expected = if len < T::tolerance().into_base() {
         None
     } else {
         Some(sum / len)
@@ -67,7 +67,7 @@ fn assert_exact_variants<T: Scalar>(vertices: &[Point3<T>], expected: Option<Vec
     }
 }
 
-/// Triangles with exact doubled areas 9, 2, 1 and `T::tolerance()` under a
+/// Triangles with exact doubled areas 9, 2, 1 and `T::tolerance().into_base()` under a
 /// large height. `1 + length` is not representable (the Two-Diff residual
 /// keeps it) and the native product `(half - 1)(half + 1)` rounds to `half^2`
 /// (the fused residual restores `half^2 - 1`), where `half = length / 2` is
@@ -78,7 +78,7 @@ fn assert_exact_variants<T: Scalar>(vertices: &[Point3<T>], expected: Option<Vec
 /// `side^2 EPSILON` does not.
 fn verify_exact_triangles<T: Scalar>(length: T, height: T, side: T) {
     let (z, one, three) = (T::from_int(0), T::from_int(1), T::from_int(3));
-    let (half, tolerance) = (length / T::from_int(2), T::tolerance());
+    let (half, tolerance) = (length / T::from_int(2), T::tolerance().into_base());
     let at = |x, y| Point3::new(x, y, height);
     let tip = side + side * T::EPSILON;
     let sliver = |h| [(z, z), (side, side), (side, tip)].map(|(x, y)| Point3::new(x, y, h));
@@ -145,7 +145,10 @@ fn verify_legacy_bits<T: Scalar>(large: T) {
         assert_legacy(&points.map(|p| Point3::new(p.x * seventh, p.y * seventh, p.z * seventh)));
     }
     let sliver = |area| [(z, z), (one, z), (z, area)].map(|(x, y)| Point3::new(x, y, z));
-    let (admitted, rejected) = (T::tolerance(), T::tolerance() / T::from_int(2));
+    let (admitted, rejected) = (
+        T::tolerance().into_base(),
+        T::tolerance().into_base() / T::from_int(2),
+    );
     let up = Some(Vector3::new(z, z, one));
     assert_eq!(newell_normal(&sliver(admitted)), up);
     assert_eq!(newell_normal(&sliver(rejected)), None);

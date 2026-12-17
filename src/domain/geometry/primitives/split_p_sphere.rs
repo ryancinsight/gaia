@@ -10,6 +10,7 @@
 use super::{PrimitiveError, PrimitiveMesh};
 use crate::domain::geometry::tpms::{build_tpms_sphere, split_p::SplitP, TpmsParams};
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 
 /// Split P sphere — Split P TPMS lattice clipped to a sphere.
 ///
@@ -57,8 +58,8 @@ impl PrimitiveMesh for SplitPSphere {
         build_tpms_sphere(
             &SplitP,
             &TpmsParams {
-                radius: self.radius,
-                period: self.period,
+                radius: Length::from_unit::<Millimeter>(self.radius),
+                period: Length::from_unit::<Millimeter>(self.period),
                 resolution: self.resolution,
                 iso_value: self.iso_value,
             },

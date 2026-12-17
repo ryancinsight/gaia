@@ -17,6 +17,20 @@
   Downstream crates that call these functions — ritk, CFDrs, helios, kwavers,
   apollo, hyperion, and harmonia — move to 0.4.0 with that crate.
 
+- [major] `gaia-mesh` 0.10.0 types length and angle defaults and the TPMS
+  parameter surface. `MM`, `CM`, `UM` and the `*_MM` / `*_DEG` constants are
+  deprecated aliases of aequitas `Millimeter`, `Centimeter` and `Degree`
+  scales; `UM` stays raw because aequitas 0.11.0 has no micrometre.
+  `Tpms::field` takes a length position and an `AngularWavenumber`.
+  `TpmsParams`, `TpmsBoxParams` and `McParams` take `Length` periods and
+  radii, and a graded period that is not positive is an error instead of
+  being clamped to `1e-12`. `ChannelProfile` lengths and
+  `Scalar::tolerance` are `Length`. Kernel coordinates and the historical
+  numeric gates are unchanged for values that round-trip through the
+  millimetre unit, including the default 5 mm / 2.5 mm TPMS. Downstream
+  crates that construct these parameters — including the TPMS primitives'
+  callers and channel profiles — move to 0.10.0. Not published.
+
 - [major] `gaia-mesh` 0.9.0 moves its public provider identities to
   Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
   `RealField`, quality thresholds take Aequitas quantities and welding and

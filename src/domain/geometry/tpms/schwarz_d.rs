@@ -13,7 +13,7 @@
 //! (Diamond) surface, which features tetrahedral symmetry and an extremely
 //! high surface area density.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Schwarz D (Diamond) TPMS — Schwarz (1890).
@@ -23,9 +23,9 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct SchwarzD;
 
-impl Tpms for SchwarzD {
+impl KernelTpms for SchwarzD {
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -34,7 +34,7 @@ impl Tpms for SchwarzD {
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -52,6 +52,8 @@ impl Tpms for SchwarzD {
     }
 }
 
+impl Tpms for SchwarzD {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,14 +63,14 @@ mod tests {
     fn schwarz_d_field_origin_is_zero() {
         // sin(0)sin(0)sin(0) + ... = 0
         let k = 1.0_f64;
-        let v = SchwarzD.field(0.0, 0.0, 0.0, k);
+        let v = SchwarzD.field_mm(0.0, 0.0, 0.0, k);
         assert!(v.abs() < 1e-14, "F = {v}");
     }
 
     #[test]
     fn schwarz_d_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = SchwarzD.gradient(0.4, 0.9, 0.2, k);
+        let g = SchwarzD.gradient_mm(0.4, 0.9, 0.2, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }

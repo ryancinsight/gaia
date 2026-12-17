@@ -1,3 +1,5 @@
+use aequitas::systems::si::quantities::Length;
+
 use gaia::application::channel::{
     BranchingMeshBuilder, ChannelPath, ChannelProfile, SerpentineMeshBuilder, SubstrateBuilder,
     SweepMesher, VenturiMeshBuilder,
@@ -95,9 +97,9 @@ pub(crate) fn cases() -> GalleryResult<(Vec<MeshCase>, Vec<BuildBlocker>)> {
         Point3r::new(0.03, 0.006, 0.002),
     ])?;
     let profile = ChannelProfile::RoundedRectangular {
-        width: 0.004,
-        height: 0.002,
-        corner_radius: 0.0005,
+        width: Length::from_base(0.004),
+        height: Length::from_base(0.002),
+        corner_radius: Length::from_base(0.0005),
         corner_segments: 3,
     };
     let mut pool = VertexPool::default_millifluidic();
