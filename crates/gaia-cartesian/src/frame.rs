@@ -1,6 +1,7 @@
 use aequitas::systems::si::quantities::Length;
 use eunomia::{FloatElement, RealField};
 
+use crate::quantity::{AxisSpacing, WorldPosition};
 use crate::sampling::{checked_shape, ShapeError};
 
 /// Why a Cartesian frame could not be constructed.
@@ -62,8 +63,11 @@ const ORTHONORMAL_TOLERANCE_FACTOR: f64 = 16.0;
 /// use aequitas::systems::si::{quantities::Length, units::Millimeter};
 /// use gaia_cartesian::OrthonormalGridFrame;
 /// let mm = Length::from_unit::<Millimeter>;
+/// use gaia_cartesian::{AxisSpacing, WorldPosition};
 /// let frame = OrthonormalGridFrame::try_new(
-///     [3, 2], [mm(0.5_f64), mm(1.0)], [mm(4.0), mm(-3.0)],
+///     [3, 2],
+///     [mm(4.0), mm(-3.0)].map(WorldPosition::from_length),
+///     [mm(0.5_f64), mm(1.0)].map(AxisSpacing::from_length),
 ///     [[0.0, -1.0], [1.0, 0.0]],
 /// ).unwrap();
 /// assert_eq!(frame.value_count(), 6);
@@ -96,10 +100,12 @@ where
     /// direction matrix, or checked value-count product is invalid.
     pub fn try_new(
         shape: [usize; RANK],
-        spacing: [Length<T>; RANK],
-        origin: [Length<T>; RANK],
+        origin: [WorldPosition<T>; RANK],
+        spacing: [AxisSpacing<T>; RANK],
         direction: [[T; RANK]; RANK],
     ) -> Result<Self, GridFrameError> {
+        let origin = origin.map(WorldPosition::length);
+        let spacing = spacing.map(AxisSpacing::length);
         if RANK == 0 {
             return Err(GridFrameError::ZeroRank);
         }

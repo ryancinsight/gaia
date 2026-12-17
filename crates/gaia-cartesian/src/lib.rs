@@ -18,11 +18,12 @@ mod frame;
 mod grid;
 mod native_axis;
 mod oriented;
+mod quantity;
 mod sampling;
 
 pub use cartesian::{
-    adjacent, first_crossing, sample_coordinate, CartesianGrid, FaceCrossing, GridAxisError,
-    UniformAxis, UniformGrid,
+    adjacent, first_crossing, sample_coordinate, sample_index, CartesianGrid, FaceCrossing,
+    GridAxisError, UniformAxis, UniformGrid,
 };
 
 pub use centered_axis::{
@@ -36,4 +37,5 @@ pub use native_axis::{uniform_displacement, uniform_interval_spacing, uniform_po
 pub use oriented::{
     index_to_world, index_to_world_linear, invert_direction, world_to_index, world_to_index_linear,
 };
+pub use quantity::{AxisSpacing, WorldPosition};
 pub use sampling::{CartesianSampling, CartesianSamplingError};

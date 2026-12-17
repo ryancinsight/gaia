@@ -9,6 +9,7 @@ use crate::centered_axis::{
     centered_sample_index_native, centered_sample_position_native,
     nearest_centered_sample_within_endpoints_native,
 };
+use crate::quantity::{AxisSpacing, WorldPosition};
 use crate::{uniform_displacement, CartesianSampling, CartesianSamplingError};
 
 /// The world position of sample index zero on each axis.
@@ -140,12 +141,14 @@ impl<T: FloatElement, const D: usize> Grid<T, D> {
     /// unrepresentable indices, nonfinite extents, or coincident endpoints.
     pub fn try_new(
         shape: [usize; D],
-        spacing: [Length<T>; D],
-        origin: [Length<T>; D],
+        origin: [WorldPosition<T>; D],
+        spacing: [AxisSpacing<T>; D],
     ) -> Result<Self, GridError<T>>
     where
         T: UnitScalar,
     {
+        let origin = origin.map(WorldPosition::length);
+        let spacing = spacing.map(AxisSpacing::length);
         let sampling = CartesianSampling::try_new(shape, spacing).map_err(GridError::Sampling)?;
         let steps = sampling.spacing_in_unit();
         for (axis, point) in origin.iter().enumerate() {

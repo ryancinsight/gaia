@@ -7,19 +7,22 @@ use aequitas::systems::si::{
 };
 use gaia_cartesian::{
     centered_sample_index, centered_sample_position, nearest_centered_sample_within_endpoints,
-    nearest_sample_index, nearest_sample_index_clamped, ExplicitAxis,
+    nearest_sample_index, nearest_sample_index_clamped, AxisSpacing, ExplicitAxis, WorldPosition,
 };
 
 #[test]
 fn centered_even_odd_and_singleton_axes_use_typed_spacing() {
     let mm = Length::from_unit::<Millimeter>;
-    let spacing = mm(125.0);
+    let spacing = AxisSpacing::from_length(mm(125.0));
     for (count, expected) in [(1, 0.0), (4, -0.1875), (5, -0.25)] {
         let lower = centered_sample_position(count, 0.0, spacing);
-        assert_eq!(*lower.as_base(), expected);
+        assert_eq!(lower.base(), expected);
         assert_eq!(centered_sample_index(count, lower, spacing), 0.0);
     }
-    assert_eq!(centered_sample_index(4, mm(0.0), spacing), 1.5);
+    assert_eq!(
+        centered_sample_index(4, WorldPosition::from_length(mm(0.0)), spacing),
+        1.5
+    );
     assert_eq!(nearest_sample_index(4, 1.5), Some(2));
 }
 
@@ -36,23 +39,43 @@ fn outside_clamped_and_endpoint_policies_are_distinct() {
     assert_eq!(nearest_sample_index_clamped(4, f64::NEG_INFINITY), Some(0));
     assert_eq!(nearest_sample_index_clamped(0, 0.0), None);
     assert_eq!(
-        nearest_centered_sample_within_endpoints(3, m(-1.0), m(1.0)),
+        nearest_centered_sample_within_endpoints(
+            3,
+            WorldPosition::from_length(m(-1.0)),
+            AxisSpacing::from_length(m(1.0)),
+        ),
         Some(0)
     );
     assert_eq!(
-        nearest_centered_sample_within_endpoints(3, m(1.0), m(1.0)),
+        nearest_centered_sample_within_endpoints(
+            3,
+            WorldPosition::from_length(m(1.0)),
+            AxisSpacing::from_length(m(1.0)),
+        ),
         Some(2)
     );
     assert_eq!(
-        nearest_centered_sample_within_endpoints(3, m(-1.1), m(1.0)),
+        nearest_centered_sample_within_endpoints(
+            3,
+            WorldPosition::from_length(m(-1.1)),
+            AxisSpacing::from_length(m(1.0)),
+        ),
         None
     );
     assert_eq!(
-        nearest_centered_sample_within_endpoints(1, m(0.0), m(1.0)),
+        nearest_centered_sample_within_endpoints(
+            1,
+            WorldPosition::from_length(m(0.0)),
+            AxisSpacing::from_length(m(1.0)),
+        ),
         Some(0)
     );
     assert_eq!(
-        nearest_centered_sample_within_endpoints(1, m(0.1), m(1.0)),
+        nearest_centered_sample_within_endpoints(
+            1,
+            WorldPosition::from_length(m(0.1)),
+            AxisSpacing::from_length(m(1.0)),
+        ),
         None
     );
 }

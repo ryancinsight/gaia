@@ -7,18 +7,22 @@ use aequitas::systems::si::{
     quantities::Length,
     units::{Meter, Millimeter},
 };
-use gaia_cartesian::{CartesianSampling, CartesianSamplingError, Centered, Grid, GridError};
+use gaia_cartesian::{
+    AxisSpacing, CartesianSampling, CartesianSamplingError, Centered, Grid, GridError,
+    WorldPosition,
+};
 
 #[test]
 fn node_geometry_uses_typed_anisotropic_axes_and_fused_translation() {
     let grid = Grid::<f64, 3>::try_new(
         [4, 3, 1],
+        [-0.3, 2.0, -4.0].map(WorldPosition::from_base),
         [
             Length::from_unit::<Millimeter>(100.0),
             Length::from_unit::<Meter>(2.0),
             Length::from_unit::<Meter>(0.5),
-        ],
-        [-0.3, 2.0, -4.0].map(Length::from_base),
+        ]
+        .map(AxisSpacing::from_length),
     )
     .unwrap();
 
@@ -110,18 +114,26 @@ fn invalid_shape_spacing_and_extents_are_rejected_at_construction() {
         Err(GridError::InvalidExtent { axis: 0 }),
     );
     assert_eq!(
-        Grid::<f64, 1>::try_new([1], [one], [Length::from_base(f64::NAN)]),
+        Grid::<f64, 1>::try_new(
+            [1],
+            [WorldPosition::from_base(f64::NAN)],
+            [AxisSpacing::from_length(one)],
+        ),
         Err(GridError::InvalidOrigin { axis: 0 }),
     );
     assert_eq!(
-        Grid::<f64, 1>::try_new([2], [one], [Length::from_base(f64::MAX)]),
+        Grid::<f64, 1>::try_new(
+            [2],
+            [WorldPosition::from_base(f64::MAX)],
+            [AxisSpacing::from_length(one)],
+        ),
         Err(GridError::InvalidExtent { axis: 0 }),
     );
     assert_eq!(
         Grid::<f64, 1>::try_new(
             [3],
-            [Length::from_base(f64::MAX * 0.75)],
-            [Length::from_base(-f64::MAX)],
+            [WorldPosition::from_base(-f64::MAX)],
+            [AxisSpacing::from_base(f64::MAX * 0.75)],
         ),
         Err(GridError::InvalidExtent { axis: 0 }),
     );
@@ -153,7 +165,11 @@ fn native_index_precision_is_enforced_without_allocating_samples() {
         Err(GridError::InvalidExtent { axis: 0 })
     ));
     assert!(matches!(
-        Grid::try_new([last_exact + 3], spacing, [Length::from_base(0.0)]),
+        Grid::try_new(
+            [last_exact + 3],
+            [WorldPosition::from_base(0.0)],
+            spacing.map(AxisSpacing::from_length),
+        ),
         Err(GridError::InvalidExtent { axis: 0 })
     ));
 }
