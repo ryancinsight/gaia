@@ -1,6 +1,8 @@
 use aequitas::systems::si::quantities::Length;
 use eunomia::FloatElement;
 
+use crate::quantity::{AxisSpacing, WorldPosition};
+
 /// Divide a physical span into uniformly spaced intervals.
 ///
 /// The caller selects the interval count and supplies its representation in the
@@ -22,11 +24,13 @@ pub fn uniform_displacement<T: FloatElement>(index: T, spacing: Length<T>) -> Le
 #[inline]
 #[must_use]
 pub fn uniform_position<T: FloatElement>(
-    origin: Length<T>,
+    origin: WorldPosition<T>,
+    spacing: AxisSpacing<T>,
     index: T,
-    spacing: Length<T>,
-) -> Length<T> {
-    Length::from_base(*origin.as_base() + *uniform_displacement(index, spacing).as_base())
+) -> WorldPosition<T> {
+    WorldPosition::from_base(
+        origin.base() + *uniform_displacement(index, spacing.length()).as_base(),
+    )
 }
 
 #[inline]

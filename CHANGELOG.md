@@ -4,6 +4,19 @@
 
 ### Breaking
 
+- [major] `gaia-cartesian` 0.4.0 types the Cartesian operation API.
+  `index_to_world`, `world_to_index`, `sample_coordinate`, `UniformAxis`,
+  `UniformGrid`, `CartesianGrid`, `first_crossing`, `Grid::try_new`,
+  `uniform_position`, the centered sample queries, and
+  `OrthonormalGridFrame::try_new` take `WorldPosition` and `AxisSpacing`
+  instead of raw coordinates. Origin comes before spacing. `sample_index` is
+  the continuous inverse of `sample_coordinate`. The arithmetic kernels are
+  unchanged: a value built with `from_base` round-trips through `base` with
+  the same bits, including `+0.0` face distances. A world position remains an
+  aequitas `Length` until aequitas#212 distinguishes an affine position.
+  Downstream crates that call these functions — ritk, CFDrs, helios, kwavers,
+  apollo, hyperion, and harmonia — move to 0.4.0 with that crate.
+
 - [major] `gaia-mesh` 0.9.0 moves its public provider identities to
   Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
   `RealField`, quality thresholds take Aequitas quantities and welding and

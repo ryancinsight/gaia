@@ -3,6 +3,7 @@
 use aequitas::systems::si::quantities::Length;
 use eunomia::{convert::IntegerTarget, FloatElement};
 
+use crate::quantity::{AxisSpacing, WorldPosition};
 use crate::uniform_displacement;
 
 #[inline]
@@ -16,8 +17,16 @@ fn midpoint<T: FloatElement>(count: usize) -> T {
 /// out-of-range indices are evaluated without clipping.
 #[inline]
 #[must_use]
-pub fn centered_sample_position(count: usize, index: f64, spacing: Length) -> Length {
-    centered_sample_position_native(count, index, spacing)
+pub fn centered_sample_position(
+    count: usize,
+    index: f64,
+    spacing: AxisSpacing<f64>,
+) -> WorldPosition<f64> {
+    WorldPosition::from_length(centered_sample_position_native(
+        count,
+        index,
+        spacing.length(),
+    ))
 }
 
 #[inline]
@@ -35,8 +44,12 @@ pub(crate) fn centered_sample_position_native<T: FloatElement>(
 /// not clipped. Position and spacing are both interpreted in SI metres.
 #[inline]
 #[must_use]
-pub fn centered_sample_index(count: usize, position: Length, spacing: Length) -> f64 {
-    centered_sample_index_native(count, position, spacing)
+pub fn centered_sample_index(
+    count: usize,
+    position: WorldPosition<f64>,
+    spacing: AxisSpacing<f64>,
+) -> f64 {
+    centered_sample_index_native(count, position.length(), spacing.length())
 }
 
 #[inline]
@@ -86,10 +99,10 @@ pub fn nearest_sample_index_clamped(count: usize, index: f64) -> Option<usize> {
 #[must_use]
 pub fn nearest_centered_sample_within_endpoints(
     count: usize,
-    position: Length,
-    spacing: Length,
+    position: WorldPosition<f64>,
+    spacing: AxisSpacing<f64>,
 ) -> Option<usize> {
-    nearest_centered_sample_within_endpoints_native(count, position, spacing)
+    nearest_centered_sample_within_endpoints_native(count, position.length(), spacing.length())
 }
 
 #[inline]

@@ -152,7 +152,7 @@ impl<T: FloatElement, U: Unit<dimensions::Length>, const D: usize> CartesianSamp
     #[inline]
     #[must_use]
     pub fn index_to_world_linear(&self, direction: &[[T; D]; D]) -> [[T; D]; D] {
-        crate::index_to_world_linear(self.spacing, direction)
+        crate::oriented::index_to_world_linear_raw(self.spacing, direction)
     }
 
     /// Prepare the linear world-to-index coefficients for coordinates in `U`.
@@ -162,7 +162,7 @@ impl<T: FloatElement, U: Unit<dimensions::Length>, const D: usize> CartesianSamp
     #[inline]
     #[must_use]
     pub fn world_to_index_linear(&self, inverse_direction: &[[T; D]; D]) -> [[T; D]; D] {
-        crate::world_to_index_linear(self.spacing, inverse_direction)
+        crate::oriented::world_to_index_linear_raw(self.spacing, inverse_direction)
     }
 
     /// Convert a local displacement in `U` to a continuous index using a

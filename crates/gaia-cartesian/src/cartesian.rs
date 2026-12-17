@@ -8,7 +8,9 @@ use core::fmt;
 use crossing::crossing_in_cell;
 use eunomia::FloatElement;
 
-pub use axis::{sample_coordinate, UniformAxis};
+use crate::quantity::{AxisSpacing, WorldPosition};
+
+pub use axis::{sample_coordinate, sample_index, UniformAxis};
 pub use crossing::{adjacent, first_crossing, FaceCrossing};
 pub use uniform::UniformGrid;
 
@@ -43,7 +45,11 @@ impl CartesianGrid {
     /// Returns the first axis with zero cells, more than 2^52 cells,
     /// nonpositive or nonfinite spacing, or a nonfinite upper bound.
     #[inline]
-    pub fn try_new(shape: [usize; 3], spacing: [f64; 3]) -> Result<Self, GridAxisError> {
+    pub fn try_new(
+        shape: [usize; 3],
+        spacing: [AxisSpacing<f64>; 3],
+    ) -> Result<Self, GridAxisError> {
+        let spacing = spacing.map(AxisSpacing::base);
         let mut upper = [0.0; 3];
         for axis in 0..3 {
             let count = shape[axis];
@@ -67,7 +73,8 @@ impl CartesianGrid {
     /// an interior face belongs to the cell on the higher-index side.
     #[inline]
     #[must_use]
-    pub fn locate(&self, pos: [f64; 3]) -> Option<[usize; 3]> {
+    pub fn locate(&self, pos: [WorldPosition<f64>; 3]) -> Option<[usize; 3]> {
+        let pos = pos.map(WorldPosition::base);
         let mut cell = [0; 3];
         for (axis, point) in pos.into_iter().enumerate() {
             let grid_axis = UniformAxis {
@@ -86,7 +93,13 @@ impl CartesianGrid {
     /// this grid.
     #[inline]
     #[must_use]
-    pub fn crossing(&self, pos: [f64; 3], dir: [f64; 3], cell: [usize; 3]) -> FaceCrossing {
+    pub fn crossing(
+        &self,
+        pos: [WorldPosition<f64>; 3],
+        dir: [f64; 3],
+        cell: [usize; 3],
+    ) -> FaceCrossing {
+        let pos = pos.map(WorldPosition::base);
         crossing_in_cell::<true>(pos, dir, cell, self.spacing)
     }
 

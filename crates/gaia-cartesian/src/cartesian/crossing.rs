@@ -1,14 +1,21 @@
 //! Cartesian face crossings and adjacent-cell indexing.
 
+use aequitas::systems::si::quantities::Length;
+
 use super::face_coordinate;
+use crate::quantity::{AxisSpacing, WorldPosition};
 
 /// First face encountered along a ray from a cell.
 #[derive(Clone, Copy, Debug)]
 pub struct FaceCrossing {
-    /// Nonnegative ray parameter. This is a distance for unit directions.
-    pub distance: f64,
+    /// Nonnegative ray parameter. This is a distance for unit directions and
+    /// is stored as a length of that parameter in metres. A non-unit direction
+    /// keeps the same parameter the untyped kernel returned.
+    pub distance: Length<f64>,
     /// Rounded coordinate along the selected axis when the crossing is finite.
-    pub coordinate: f64,
+    ///
+    /// TODO(aequitas#212): this is an affine position along the axis.
+    pub coordinate: WorldPosition<f64>,
     /// Face axis in x, y, z order.
     pub axis: usize,
 }
@@ -22,12 +29,17 @@ pub struct FaceCrossing {
 #[inline]
 #[must_use]
 pub fn first_crossing(
-    pos: [f64; 3],
+    pos: [WorldPosition<f64>; 3],
     dir: [f64; 3],
     cell: [usize; 3],
-    spacing: [f64; 3],
+    spacing: [AxisSpacing<f64>; 3],
 ) -> FaceCrossing {
-    crossing_in_cell::<false>(pos, dir, cell, spacing)
+    crossing_in_cell::<false>(
+        pos.map(WorldPosition::base),
+        dir,
+        cell,
+        spacing.map(AxisSpacing::base),
+    )
 }
 
 #[inline]
@@ -68,9 +80,10 @@ pub(super) fn crossing_in_cell<const BOUNDED: bool>(
     FaceCrossing {
         // `f64::max(-0.0, 0.0)` may return either zero (IEEE 754 leaves the
         // sign unspecified), so clamp explicitly: on-face crossings are `+0.0`
-        // and NaN still maps to `+0.0` as before.
-        distance: if distance > 0.0 { distance } else { 0.0 },
-        coordinate,
+        // and NaN still maps to `+0.0` as before. `from_base` stores that bit
+        // pattern unchanged.
+        distance: Length::from_base(if distance > 0.0 { distance } else { 0.0 }),
+        coordinate: WorldPosition::from_base(coordinate),
         axis,
     }
 }

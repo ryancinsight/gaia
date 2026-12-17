@@ -1,32 +1,115 @@
 use core::array::from_fn;
 
+use aequitas::systems::si::quantities::{Length, ReciprocalLength};
 use eunomia::FloatElement;
 
+use crate::quantity::{AxisSpacing, WorldPosition};
 use crate::sampling::scale_index;
 
 /// Map a continuous index to world coordinates as `origin + direction * (spacing * index)`.
 ///
 /// The origin is the world point of index zero. Direction rows follow world
 /// axis order and columns follow index axis order. Spacing follows index axis
-/// order and uses the same length unit as the origin. The caller supplies
-/// validated geometry. This operation does not clip indices to a grid extent.
+/// order. The caller supplies validated geometry. This operation does not clip
+/// indices to a grid extent.
+///
+/// Positions and spacings are distinct types, so passing a spacing array where
+/// an origin is required does not compile. Both still store an aequitas
+/// [`Length`] until an affine position exists.
 ///
 /// # Examples
 ///
 /// ```
-/// use gaia_cartesian::index_to_world;
+/// use gaia_cartesian::{index_to_world, AxisSpacing, WorldPosition};
 ///
 /// let world = index_to_world(
 ///     [1.0, 2.0],
-///     [10.0, 20.0],
-///     [4.0, 3.0],
+///     [10.0, 20.0].map(WorldPosition::from_base),
+///     [4.0, 3.0].map(AxisSpacing::from_base),
 ///     &[[0.0, -1.0], [1.0, 0.0]],
 /// );
-/// assert_eq!(world, [4.0, 24.0]);
+/// assert_eq!(world.map(WorldPosition::base), [4.0, 24.0]);
+/// ```
+///
+/// ```compile_fail
+/// use gaia_cartesian::{index_to_world, AxisSpacing, WorldPosition};
+///
+/// let origin = [WorldPosition::from_base(10.0)];
+/// let spacing = [AxisSpacing::from_base(4.0)];
+/// let _ = index_to_world([1.0], spacing, origin, &[[1.0]]);
 /// ```
 #[inline]
 #[must_use]
 pub fn index_to_world<T: FloatElement, const D: usize>(
+    index: [T; D],
+    origin: [WorldPosition<T>; D],
+    spacing: [AxisSpacing<T>; D],
+    direction: &[[T; D]; D],
+) -> [WorldPosition<T>; D] {
+    index_to_world_raw(
+        index,
+        origin.map(WorldPosition::base),
+        spacing.map(AxisSpacing::base),
+        direction,
+    )
+    .map(WorldPosition::from_base)
+}
+
+/// Map a world point to a continuous index as `(inverse_direction * (point - origin)) / spacing`.
+///
+/// The origin and spacing follow [`index_to_world`]'s axis convention.
+/// Prepare the inverse direction once with [`invert_direction`] and reuse it for
+/// repeated queries. The caller supplies validated geometry, including nonzero
+/// spacing. This operation does not assign a voxel or clip to a grid extent.
+#[inline]
+#[must_use]
+pub fn world_to_index<T: FloatElement, const D: usize>(
+    point: [WorldPosition<T>; D],
+    origin: [WorldPosition<T>; D],
+    spacing: [AxisSpacing<T>; D],
+    inverse_direction: &[[T; D]; D],
+) -> [T; D] {
+    world_to_index_raw(
+        point.map(WorldPosition::base),
+        origin.map(WorldPosition::base),
+        spacing.map(AxisSpacing::base),
+        inverse_direction,
+    )
+}
+
+/// Prepare the index-to-world linear coefficients for a batched transform.
+///
+/// Each row is a world output axis and each column is an index input axis.
+/// Translation is applied separately. The caller supplies validated geometry.
+/// A coefficient has the dimension of length because it scales a dimensionless
+/// index.
+#[inline]
+#[must_use]
+pub fn index_to_world_linear<T: FloatElement, const D: usize>(
+    spacing: [AxisSpacing<T>; D],
+    direction: &[[T; D]; D],
+) -> [[Length<T>; D]; D] {
+    index_to_world_linear_raw(spacing.map(AxisSpacing::base), direction)
+        .map(|row| row.map(Length::from_base))
+}
+
+/// Prepare the world-to-index linear coefficients for a batched transform.
+///
+/// Each row is an index output axis and each column is a world input axis.
+/// Subtract the origin before applying these coefficients. A coefficient is a
+/// reciprocal length. The caller supplies validated geometry.
+#[inline]
+#[must_use]
+pub fn world_to_index_linear<T: FloatElement, const D: usize>(
+    spacing: [AxisSpacing<T>; D],
+    inverse_direction: &[[T; D]; D],
+) -> [[ReciprocalLength<T>; D]; D] {
+    world_to_index_linear_raw(spacing.map(AxisSpacing::base), inverse_direction)
+        .map(|row| row.map(ReciprocalLength::from_base))
+}
+
+#[inline]
+pub(crate) fn index_to_world_raw<T: FloatElement, const D: usize>(
     index: [T; D],
     origin: [T; D],
     spacing: [T; D],
@@ -37,15 +120,8 @@ pub fn index_to_world<T: FloatElement, const D: usize>(
     from_fn(|axis| origin[axis] + offset[axis])
 }
 
-/// Map a world point to a continuous index as `(inverse_direction * (point - origin)) / spacing`.
-///
-/// The origin and spacing follow [`index_to_world`]'s axis and unit convention.
-/// Prepare the inverse direction once with [`invert_direction`] and reuse it for
-/// repeated queries. The caller supplies validated geometry, including nonzero
-/// spacing. This operation does not assign a voxel or clip to a grid extent.
 #[inline]
-#[must_use]
-pub fn world_to_index<T: FloatElement, const D: usize>(
+pub(crate) fn world_to_index_raw<T: FloatElement, const D: usize>(
     point: [T; D],
     origin: [T; D],
     spacing: [T; D],
@@ -56,28 +132,16 @@ pub fn world_to_index<T: FloatElement, const D: usize>(
     from_fn(|axis| rotated[axis] / spacing[axis])
 }
 
-/// Prepare the index-to-world linear coefficients for a batched transform.
-///
-/// Each row is a world output axis and each column is an index input axis.
-/// Translation is applied separately. Spacing is expressed in the caller's
-/// coordinate unit. The caller supplies validated geometry.
 #[inline]
-#[must_use]
-pub fn index_to_world_linear<T: FloatElement, const D: usize>(
+pub(crate) fn index_to_world_linear_raw<T: FloatElement, const D: usize>(
     spacing: [T; D],
     direction: &[[T; D]; D],
 ) -> [[T; D]; D] {
     from_fn(|row| from_fn(|column| spacing[column] * direction[row][column]))
 }
 
-/// Prepare the world-to-index linear coefficients for a batched transform.
-///
-/// Each row is an index output axis and each column is a world input axis.
-/// Subtract the origin, in the same coordinate unit as spacing, before
-/// applying these coefficients. The caller supplies validated geometry.
 #[inline]
-#[must_use]
-pub fn world_to_index_linear<T: FloatElement, const D: usize>(
+pub(crate) fn world_to_index_linear_raw<T: FloatElement, const D: usize>(
     spacing: [T; D],
     inverse_direction: &[[T; D]; D],
 ) -> [[T; D]; D] {
