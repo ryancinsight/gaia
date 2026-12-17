@@ -1,12 +1,17 @@
 //! Physical and geometric constants for millifluidic design.
 //!
-//! Physical dimensions (channel diameter, substrate height, wall thickness,
-//! etc.) are also exposed as typed [`aequitas`] `Quantity` helpers so callers
-//! can write dimension-safe channel geometry: `length_m(0.5 * MM)` instead of
-//! bare `0.5e-3_f64`.
+//! Length and angle defaults are aequitas quantities. Scales come from
+//! [`Millimeter`], [`Centimeter`] and [`Degree`]. Aequitas 0.11.0 has no
+//! micrometre unit, so the deprecated [`UM`] factor is the only remaining
+//! raw scale.
+
+use aequitas::systems::si::{
+    quantities::{Angle, Length},
+    units::{Centimeter, Degree, Millimeter},
+};
+use aequitas::unit::LinearUnit;
 
 use crate::domain::core::scalar::Real;
-use aequitas::systems::si::quantities::{Angle, Length};
 
 /// π
 pub const PI: Real = std::f64::consts::PI;
@@ -17,29 +22,58 @@ pub const TAU: Real = std::f64::consts::TAU;
 /// π/2
 pub const FRAC_PI_2: Real = std::f64::consts::FRAC_PI_2;
 
-// ── Unit conversions (to meters) ──────────────────────────────
+// ── Deprecated raw scales ─────────────────────────────────────
+//
+// These aliases exist for one release. New code constructs a [`Length`] or
+// [`Angle`] with the aequitas unit.
 
-/// 1 mm in meters.
-pub const MM: Real = 1e-3;
+/// 1 mm in metres. Prefer [`Length::from_unit::<Millimeter>`].
+#[deprecated(since = "0.10.0", note = "use Length::from_unit::<Millimeter>")]
+pub const MM: Real = Millimeter::SCALE;
 
-/// 1 μm in meters.
+/// 1 µm in metres.
+///
+/// Aequitas 0.11.0 defines [`Nanometer`](aequitas::systems::si::units::Nanometer)
+/// and [`Millimeter`] but no micrometre. This raw scale stays only as a
+/// deprecated alias; gaia does not declare a local micrometre unit.
+#[deprecated(
+    since = "0.10.0",
+    note = "aequitas 0.11.0 has no Micrometer; construct a Length in metres"
+)]
 pub const UM: Real = 1e-6;
 
-/// 1 cm in meters.
-pub const CM: Real = 1e-2;
+/// 1 cm in metres. Prefer [`Length::from_unit::<Centimeter>`].
+#[deprecated(since = "0.10.0", note = "use Length::from_unit::<Centimeter>")]
+pub const CM: Real = Centimeter::SCALE;
 
 // ── Millifluidic defaults ─────────────────────────────────────
 
-/// Default channel diameter for millifluidic devices (mm).
+/// Default channel diameter, 1 mm.
+pub const DEFAULT_CHANNEL_DIAMETER: Length<Real> = Length::from_base(Millimeter::SCALE);
+
+/// Default channel diameter in millimetres.
+#[deprecated(since = "0.10.0", note = "use DEFAULT_CHANNEL_DIAMETER")]
 pub const DEFAULT_CHANNEL_DIAMETER_MM: Real = 1.0;
 
-/// Default substrate height (mm).
+/// Default substrate height, 10 mm.
+pub const DEFAULT_SUBSTRATE_HEIGHT: Length<Real> = Length::from_base(10.0 * Millimeter::SCALE);
+
+/// Default substrate height in millimetres.
+#[deprecated(since = "0.10.0", note = "use DEFAULT_SUBSTRATE_HEIGHT")]
 pub const DEFAULT_SUBSTRATE_HEIGHT_MM: Real = 10.0;
 
-/// Default wall thickness (mm).
+/// Default wall thickness, 2 mm.
+pub const DEFAULT_WALL_THICKNESS: Length<Real> = Length::from_base(2.0 * Millimeter::SCALE);
+
+/// Default wall thickness in millimetres.
+#[deprecated(since = "0.10.0", note = "use DEFAULT_WALL_THICKNESS")]
 pub const DEFAULT_WALL_THICKNESS_MM: Real = 2.0;
 
-/// Minimum segment length before it is collapsed (mm).
+/// Minimum segment length before it is collapsed, 0.001 mm.
+pub const MIN_SEGMENT_LENGTH: Length<Real> = Length::from_base(1e-3 * Millimeter::SCALE);
+
+/// Minimum segment length in millimetres.
+#[deprecated(since = "0.10.0", note = "use MIN_SEGMENT_LENGTH")]
 pub const MIN_SEGMENT_LENGTH_MM: Real = 1e-3;
 
 // ── Mesh quality defaults ─────────────────────────────────────
@@ -50,16 +84,27 @@ pub const DEFAULT_MIN_QUALITY: Real = 0.3;
 /// Maximum acceptable aspect ratio.
 pub const DEFAULT_MAX_ASPECT_RATIO: Real = 10.0;
 
-/// Minimum acceptable interior angle (degrees).
+/// Minimum acceptable interior angle, 15°.
+pub const DEFAULT_MIN_INTERIOR_ANGLE: Angle<Real> = Angle::from_base(15.0 * Degree::SCALE);
+
+/// Minimum acceptable interior angle in degrees.
+#[deprecated(since = "0.10.0", note = "use DEFAULT_MIN_INTERIOR_ANGLE")]
 pub const DEFAULT_MIN_ANGLE_DEG: Real = 15.0;
 
-/// Maximum acceptable interior angle (degrees).
+/// Maximum acceptable interior angle, 150°.
+pub const DEFAULT_MAX_INTERIOR_ANGLE: Angle<Real> = Angle::from_base(150.0 * Degree::SCALE);
+
+/// Maximum acceptable interior angle in degrees.
+#[deprecated(since = "0.10.0", note = "use DEFAULT_MAX_INTERIOR_ANGLE")]
 pub const DEFAULT_MAX_ANGLE_DEG: Real = 150.0;
 
 // ── Mesh quality constants needed by various modules ─────────
 
-/// Minimum acceptable interior angle (radians) for quality checks.
-pub const DEFAULT_MIN_ANGLE: Real = 15.0 * std::f64::consts::PI / 180.0;
+/// Minimum acceptable interior angle for quality checks.
+///
+/// The stored number is the historical radian value `15 · π / 180`, which
+/// matches [`Degree::SCALE`] for this magnitude.
+pub const DEFAULT_MIN_ANGLE: Real = 15.0 * Degree::SCALE;
 
 /// Maximum acceptable equiangle skewness [0, 1].
 pub const DEFAULT_MAX_SKEWNESS: Real = 0.8;
@@ -67,8 +112,8 @@ pub const DEFAULT_MAX_SKEWNESS: Real = 0.8;
 /// Minimum acceptable edge-length ratio [0, 1].
 pub const DEFAULT_MIN_EDGE_RATIO: Real = 0.1;
 
-/// Default channel radius for millifluidic devices (m).
-pub const DEFAULT_CHANNEL_RADIUS: Real = 0.5e-3;
+/// Default channel radius, half of [`DEFAULT_CHANNEL_DIAMETER`].
+pub const DEFAULT_CHANNEL_RADIUS: Length<Real> = Length::from_base(0.5 * Millimeter::SCALE);
 
 // ── Aequitas-typed physical-quantity helpers ──────────────────────────────────
 //
@@ -77,56 +122,57 @@ pub const DEFAULT_CHANNEL_RADIUS: Real = 0.5e-3;
 // accidental swaps of, say, a channel diameter and a substrate height.
 // Values are stored in SI base units (metres, radians).
 
-/// Construct a typed [`Length`] quantity from a value in metres.
-///
-/// Intended for use with the [`MM`] / [`UM`] scale factors:
-/// `length_m(1.5 * MM)` gives a 1.5 mm length as a type-safe quantity.
+/// Construct a typed [`Length`] from a value in metres.
 #[inline]
 #[must_use]
 pub fn length_m(metres: Real) -> Length<Real> {
     Length::from_base(metres)
 }
 
-/// Construct a typed [`Length`] quantity from a value in millimetres.
+/// Construct a typed [`Length`] from a value in millimetres.
+///
+/// The scale is [`Millimeter::SCALE`].
 #[inline]
 #[must_use]
 pub fn length_mm(millimetres: Real) -> Length<Real> {
-    Length::from_base(millimetres * MM)
+    Length::from_unit::<Millimeter>(millimetres)
 }
 
-/// Construct a typed [`Angle`] quantity from a value in radians.
+/// Construct a typed [`Angle`] from a value in radians.
 #[inline]
 #[must_use]
 pub fn angle_rad(radians: Real) -> Angle<Real> {
     Angle::from_base(radians)
 }
 
-/// Construct a typed [`Angle`] quantity from a value in degrees.
+/// Construct a typed [`Angle`] from a value in degrees.
+///
+/// The scale is [`Degree::SCALE`].
 #[inline]
 #[must_use]
 pub fn angle_deg(degrees: Real) -> Angle<Real> {
-    Angle::from_base(degrees * (std::f64::consts::PI / 180.0))
+    Angle::from_unit::<Degree>(degrees)
 }
 
-/// Default channel diameter as a typed [`Length`] quantity.
+/// Default channel diameter as a typed [`Length`].
 #[inline]
 #[must_use]
 pub fn default_channel_diameter() -> Length<Real> {
-    length_mm(DEFAULT_CHANNEL_DIAMETER_MM)
+    DEFAULT_CHANNEL_DIAMETER
 }
 
-/// Default substrate height as a typed [`Length`] quantity.
+/// Default substrate height as a typed [`Length`].
 #[inline]
 #[must_use]
 pub fn default_substrate_height() -> Length<Real> {
-    length_mm(DEFAULT_SUBSTRATE_HEIGHT_MM)
+    DEFAULT_SUBSTRATE_HEIGHT
 }
 
-/// Default wall thickness as a typed [`Length`] quantity.
+/// Default wall thickness as a typed [`Length`].
 #[inline]
 #[must_use]
 pub fn default_wall_thickness() -> Length<Real> {
-    length_mm(DEFAULT_WALL_THICKNESS_MM)
+    DEFAULT_WALL_THICKNESS
 }
 
 // ── CSG / GWN numerical tolerances (SSOT) ────────────────────────────────────
@@ -502,6 +548,8 @@ pub const MULTI_MESH_CONSOLIDATE_LEN: Real = 2e-4;
 
 #[cfg(test)]
 mod tests {
+    use aequitas::unit::LinearUnit;
+
     use super::*;
 
     /// Compared through a call so the check is not folded into an assertion on a
@@ -574,5 +622,50 @@ mod tests {
     fn gwn_thresholds_match_the_derived_symmetric_margin() {
         assert_eq!(GWN_INSIDE_THRESHOLD, 1.0 - GWN_OUTSIDE_THRESHOLD);
         assert_eq!(GWN_OUTSIDE_THRESHOLD.min(0.5 - GWN_OUTSIDE_THRESHOLD), 0.25);
+    }
+
+    #[test]
+    fn typed_defaults_match_the_historical_raw_values() {
+        use aequitas::systems::si::units::{Centimeter, Degree, Millimeter};
+
+        assert_eq!(Millimeter::SCALE.to_bits(), 1e-3_f64.to_bits());
+        assert_eq!(Centimeter::SCALE.to_bits(), 1e-2_f64.to_bits());
+        assert_eq!(
+            DEFAULT_CHANNEL_DIAMETER.into_base().to_bits(),
+            (1.0_f64 * 1e-3).to_bits()
+        );
+        assert_eq!(
+            DEFAULT_SUBSTRATE_HEIGHT.into_base().to_bits(),
+            (10.0_f64 * 1e-3).to_bits()
+        );
+        assert_eq!(
+            DEFAULT_WALL_THICKNESS.into_base().to_bits(),
+            (2.0_f64 * 1e-3).to_bits()
+        );
+        assert_eq!(
+            MIN_SEGMENT_LENGTH.into_base().to_bits(),
+            (1e-3_f64 * 1e-3).to_bits()
+        );
+        assert_eq!(
+            DEFAULT_CHANNEL_RADIUS.into_base().to_bits(),
+            0.5e-3_f64.to_bits()
+        );
+        assert_eq!(
+            DEFAULT_MIN_ANGLE.to_bits(),
+            (15.0_f64 * std::f64::consts::PI / 180.0).to_bits()
+        );
+        assert_eq!(
+            DEFAULT_MIN_INTERIOR_ANGLE.into_base().to_bits(),
+            DEFAULT_MIN_ANGLE.to_bits()
+        );
+        assert_eq!(
+            length_mm(2.5).into_base().to_bits(),
+            (2.5_f64 * 1e-3).to_bits()
+        );
+        assert_eq!(
+            angle_deg(15.0).into_base().to_bits(),
+            (15.0_f64 * Degree::SCALE).to_bits()
+        );
+        assert_eq!(default_channel_diameter(), DEFAULT_CHANNEL_DIAMETER);
     }
 }

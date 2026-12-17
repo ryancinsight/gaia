@@ -264,7 +264,7 @@ fn detect_nested_components<T: Scalar>(
         let diag = (component_aabbs[comp].max - component_aabbs[comp].min)
             .norm()
             .to_f64();
-        let probe_eps = (diag * 1.0e-6).max(T::tolerance().to_f64() * 10.0);
+        let probe_eps = (diag * 1.0e-6).max(T::tolerance().into_base().to_f64() * 10.0);
         let inward = corrected_normal / normal_len;
         let probe = crate::domain::core::scalar::Point3r::new(
             centroid.x.to_f64() - inward.x.to_f64() * probe_eps,

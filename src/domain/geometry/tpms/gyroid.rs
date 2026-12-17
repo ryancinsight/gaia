@@ -21,7 +21,7 @@
 //! ∂F/∂z = k·(−sin(ky)·sin(kz) + cos(kz)·cos(kx) − sin(kz)·cos(ky))  ← corrected
 //! ```
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Gyroid TPMS — Schoen (1970) triply periodic minimal surface.
@@ -29,16 +29,16 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct Gyroid;
 
-impl Tpms for Gyroid {
+impl KernelTpms for Gyroid {
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         (k * x).sin() * (k * y).cos()
             + (k * y).sin() * (k * z).cos()
             + (k * z).sin() * (k * x).cos()
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -56,6 +56,8 @@ impl Tpms for Gyroid {
     }
 }
 
+impl Tpms for Gyroid {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,13 +66,31 @@ mod tests {
     #[test]
     fn gyroid_field_origin_is_zero() {
         let k = TAU / 2.5;
-        assert!(Gyroid.field(0.0, 0.0, 0.0, k).abs() < 1e-14);
+        assert!(Gyroid.field_mm(0.0, 0.0, 0.0, k).abs() < 1e-14);
+    }
+
+    #[test]
+    fn typed_field_matches_the_millimetre_kernel() {
+        use super::super::KernelTpms;
+        use aequitas::systems::si::{
+            quantities::{AngularWavenumber, Length},
+            units::Millimeter,
+        };
+
+        let period = Length::from_unit::<Millimeter>(2.5);
+        let k_old = TAU / 2.5;
+        let raw = Gyroid.field_mm(0.3, 0.7, 1.1, k_old);
+        let typed = Gyroid.field(
+            [0.3, 0.7, 1.1].map(Length::from_unit::<Millimeter>),
+            AngularWavenumber::from_wavelength(period),
+        );
+        assert_eq!(typed.to_bits(), raw.to_bits());
     }
 
     #[test]
     fn gyroid_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = Gyroid.gradient(0.3, 0.7, 1.1, k);
+        let g = Gyroid.gradient_mm(0.3, 0.7, 1.1, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }

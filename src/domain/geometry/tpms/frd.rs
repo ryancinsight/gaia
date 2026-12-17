@@ -32,7 +32,7 @@
 //! - Schoen, A.H. (1970). *NASA Tech. Rep.* CR-1012. Table 1, entry "F-RD".
 //! - Gandy, P.J.F., Klinowski, J. et al. (1999). *Chem. Phys. Lett.* 314, 543–551.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// FRD (Schoen F-RD) TPMS — Face-centred Rhombic Dodecahedron minimal surface.
@@ -44,10 +44,10 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct Frd;
 
-impl Tpms for Frd {
+impl KernelTpms for Frd {
     /// `F = 4cos(kx)cos(ky)cos(kz) − (cos(2kx)cos(2ky)+cos(2ky)cos(2kz)+cos(2kz)cos(2kx))`
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (cx, cy, cz) = ((k * x).cos(), (k * y).cos(), (k * z).cos());
         let (c2x, c2y, c2z) = (
             (2.0 * k * x).cos(),
@@ -58,7 +58,7 @@ impl Tpms for Frd {
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -79,6 +79,8 @@ impl Tpms for Frd {
     }
 }
 
+impl Tpms for Frd {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,7 +90,7 @@ mod tests {
     #[test]
     fn frd_field_origin_is_one() {
         let k = TAU / 2.5;
-        let v = Frd.field(0.0, 0.0, 0.0, k);
+        let v = Frd.field_mm(0.0, 0.0, 0.0, k);
         assert!((v - 1.0).abs() < 1e-13, "F(0,0,0) = {v}");
     }
 
@@ -96,7 +98,7 @@ mod tests {
     #[test]
     fn frd_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = Frd.gradient(0.8, 0.3, 1.5, k);
+        let g = Frd.gradient_mm(0.8, 0.3, 1.5, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -106,7 +108,7 @@ mod tests {
     fn frd_field_is_even() {
         let k = TAU / 2.5;
         let (x, y, z) = (0.6, 1.0, 0.4);
-        assert!((Frd.field(x, y, z, k) - Frd.field(-x, -y, -z, k)).abs() < 1e-13);
+        assert!((Frd.field_mm(x, y, z, k) - Frd.field_mm(-x, -y, -z, k)).abs() < 1e-13);
     }
 
     /// **Invariant**: surface zero-crossing exists in the domain.
@@ -116,7 +118,7 @@ mod tests {
         let min_abs = (0..25_u32)
             .flat_map(|i| (0..25_u32).map(move |j| (i, j)))
             .map(|(i, j)| {
-                Frd.field(-2.5 + f64::from(i) * 0.2, -2.5 + f64::from(j) * 0.2, 0.5, k)
+                Frd.field_mm(-2.5 + f64::from(i) * 0.2, -2.5 + f64::from(j) * 0.2, 0.5, k)
                     .abs()
             })
             .fold(f64::INFINITY, f64::min);

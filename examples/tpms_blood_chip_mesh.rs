@@ -36,12 +36,13 @@ use std::fs;
 use std::io::BufWriter;
 use std::path::Path;
 
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::index::VertexId;
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::cube::Cube;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
-use gaia::domain::geometry::tpms::{build_tpms_box, Gyroid, TpmsBoxParams};
+use gaia::domain::geometry::tpms::{build_tpms_box, Gyroid, TpmsBounds, TpmsBoxParams};
 use gaia::infrastructure::io::stl;
 use gaia::IndexedMesh;
 
@@ -203,8 +204,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ];
 
     let params = TpmsBoxParams {
-        bounds,
-        period: lambda,
+        bounds: TpmsBounds {
+            min: [bounds[0], bounds[1], bounds[2]].map(Length::from_unit::<Millimeter>),
+            max: [bounds[3], bounds[4], bounds[5]].map(Length::from_unit::<Millimeter>),
+        },
+        period: Length::from_unit::<Millimeter>(lambda),
         resolution,
         iso_value: 0.0,
     };

@@ -102,7 +102,7 @@ impl<T: Scalar> Plane<T> {
     #[inline]
     #[must_use]
     pub fn classify_point(&self, point: &Point3<T>) -> PointClassification {
-        self.classify_point_with_eps(point, T::tolerance())
+        self.classify_point_with_eps(point, T::tolerance().into_base())
     }
 
     /// Classify a point with a custom epsilon (used by BSP operations).
@@ -135,7 +135,7 @@ impl<T: Scalar> Plane<T> {
     #[inline]
     #[must_use]
     pub fn intersect_segment(&self, a: &Point3<T>, b: &Point3<T>) -> Option<T> {
-        self.intersect_segment_with_eps(a, b, T::tolerance())
+        self.intersect_segment_with_eps(a, b, T::tolerance().into_base())
     }
 
     /// Compute the intersection parameter with a custom epsilon.
@@ -164,7 +164,7 @@ impl<T: Scalar> Plane<T> {
 impl<T: Scalar> PartialEq for Plane<T> {
     #[inline]
     fn eq(&self, other: &Self) -> bool {
-        let tol = T::tolerance();
+        let tol = T::tolerance().into_base();
         (self.normal - other.normal).norm() < tol && (self.w - other.w).abs() < tol
     }
 }
@@ -329,7 +329,7 @@ mod tests {
 
     fn assert_degenerate_triangle_contract<T: Scalar>() {
         let f = <T as Scalar>::from_f64;
-        let short = T::tolerance() / f(4.0);
+        let short = T::tolerance().into_base() / f(4.0);
         for points in [
             [Point3::origin(); 3],
             [
@@ -367,11 +367,11 @@ mod tests {
             assert_eq!(point.y, f(3.0) * point.x);
         }
         for (left, right) in [(0, 1), (0, 2), (1, 2)] {
-            assert!((points[right] - points[left]).norm() > T::tolerance());
+            assert!((points[right] - points[left]).norm() > T::tolerance().into_base());
         }
         let rounded_area = (points[1] - points[0]).cross(points[2] - points[0]).norm();
         assert!(rounded_area >= T::tolerance_sq());
-        assert!(rounded_area < T::tolerance());
+        assert!(rounded_area < T::tolerance().into_base());
         for _ in 0..3 {
             for [first, second, third] in [
                 [0, 1, 2],

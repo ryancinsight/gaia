@@ -44,7 +44,7 @@
 //!   NASA Tech. Rep. CR-1012. Table 1, entry "I-WP".
 //! - Gandy, P.J.F., Klinowski, J. et al. (1999). *Chem. Phys. Lett.* 314, 543–551.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// I-WP TPMS — Schoen (1970) "I-graph Wrapped Package" triply periodic minimal surface.
@@ -56,12 +56,12 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct Iwp;
 
-impl Tpms for Iwp {
+impl KernelTpms for Iwp {
     /// `F = 2(cos(kx)cos(ky) + cos(ky)cos(kz) + cos(kz)cos(kx)) − (cos(2kx)+cos(2ky)+cos(2kz))`
     ///
     /// Zero level-set is a minimal surface (H = 0 everywhere).
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (cx, cy, cz) = ((k * x).cos(), (k * y).cos(), (k * z).cos());
         let (c2x, c2y, c2z) = (
             (2.0 * k * x).cos(),
@@ -76,7 +76,7 @@ impl Tpms for Iwp {
     ///
     /// Falls back to `Vector3r::y()` at saddle singular points.
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -102,6 +102,8 @@ impl Tpms for Iwp {
     }
 }
 
+impl Tpms for Iwp {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,7 +115,7 @@ mod tests {
     #[test]
     fn iwp_field_origin_is_three() {
         let k = TAU / 2.5;
-        let v = Iwp.field(0.0, 0.0, 0.0, k);
+        let v = Iwp.field_mm(0.0, 0.0, 0.0, k);
         assert!((v - 3.0).abs() < 1e-13, "F(0,0,0) = {v}, expected 3.0");
     }
 
@@ -121,7 +123,7 @@ mod tests {
     #[test]
     fn iwp_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = Iwp.gradient(0.5, 1.1, 0.8, k);
+        let g = Iwp.gradient_mm(0.5, 1.1, 0.8, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -132,8 +134,8 @@ mod tests {
     fn iwp_field_is_even() {
         let k = TAU / 2.5;
         let (x, y, z) = (0.4, 0.9, 1.3);
-        let pos = Iwp.field(x, y, z, k);
-        let neg = Iwp.field(-x, -y, -z, k);
+        let pos = Iwp.field_mm(x, y, z, k);
+        let neg = Iwp.field_mm(-x, -y, -z, k);
         assert!((pos - neg).abs() < 1e-13, "F symmetry: {pos} ≠ {neg}");
     }
 
@@ -147,7 +149,7 @@ mod tests {
             .map(|(i, j)| {
                 let x = -2.5 + f64::from(i) * 0.25;
                 let y = -2.5 + f64::from(j) * 0.25;
-                Iwp.field(x, y, 0.0, k).abs()
+                Iwp.field_mm(x, y, 0.0, k).abs()
             })
             .fold(f64::INFINITY, f64::min);
         assert!(min_abs < 0.3, "min |F| = {min_abs}");

@@ -1,5 +1,7 @@
 //! Normal computation for triangles and polygon fans — generic over `T: Scalar`.
 
+use aequitas::systems::si::quantities::Area;
+
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::{Point3, Vector3};
 
@@ -20,7 +22,10 @@ pub fn triangle_normal<T: Scalar>(
     let ac = c - a;
     let cross = ab.cross(ac);
     let len = cross.norm();
-    if len < T::tolerance() {
+    // `len` is a cross-product magnitude (area). The gate keeps the historical
+    // numeric threshold; squaring the length tolerance would change which
+    // faces are degenerate (#267).
+    if Area::from_base(len) < Area::from_base(T::tolerance().into_base()) {
         return None;
     }
     Some(cross / len)
@@ -226,7 +231,7 @@ pub fn newell_normal<T: Scalar>(vertices: &[Point3<T>]) -> Option<Vector3<T>> {
         return recover_newell(vertices, normal);
     }
     let len = normal.norm();
-    if len < T::tolerance() {
+    if len < T::tolerance().into_base() {
         return None;
     }
     Some(normal / len)
@@ -250,7 +255,7 @@ fn recover_newell<T: Scalar>(vertices: &[Point3<T>], legacy: Vector3<T>) -> Opti
     let normal = if small { sum * lift } else { sum };
     let len = normal.norm();
     // `grow = 1 / c` and `lift` are powers of two: each product is exact or infinite.
-    if len * grow * grow < T::tolerance() * lift {
+    if len * grow * grow < T::tolerance().into_base() * lift {
         return None;
     }
     Some(normal / len)
@@ -340,7 +345,7 @@ pub fn average_normal<'a, T: Scalar + 'a>(
         return None;
     }
     let len = sum.norm();
-    if len < T::tolerance() {
+    if len < T::tolerance().into_base() {
         return None;
     }
     Some(sum / len)
@@ -358,7 +363,7 @@ pub fn angle_weighted_normal<T: Scalar>(
         sum += normal * angle;
     }
     let len = sum.norm();
-    if len < T::tolerance() {
+    if len < T::tolerance().into_base() {
         return None;
     }
     Some(sum / len)
