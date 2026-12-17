@@ -13,6 +13,7 @@ use crate::domain::geometry::tpms::{
     build_tpms_sphere, fischer_koch_cy::FischerKochCY, TpmsParams,
 };
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 
 /// Fischer-Koch C(Y) sphere — C(Y) TPMS lattice clipped to a sphere.
 ///
@@ -60,8 +61,8 @@ impl PrimitiveMesh for FischerKochCySphere {
         build_tpms_sphere(
             &FischerKochCY,
             &TpmsParams {
-                radius: self.radius,
-                period: self.period,
+                radius: Length::from_unit::<Millimeter>(self.radius),
+                period: Length::from_unit::<Millimeter>(self.period),
                 resolution: self.resolution,
                 iso_value: self.iso_value,
             },

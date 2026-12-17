@@ -21,6 +21,7 @@
 //! outputs.  The sealed super-trait restricts the impl set to `{f32, f64}`,
 //! matching IEEE 754 hardware support.
 
+use aequitas::systems::si::quantities::Length;
 use leto::geometry::{Point3, Vector3};
 
 // ── Sealed trait ──────────────────────────────────────────────────────────────
@@ -80,7 +81,7 @@ pub trait Scalar: eunomia::RealField + std::fmt::Display + private::Sealed {
     ///
     /// - `f64` → `1 × 10⁻⁹` m  (sub-nanometer; millifluidic mm-scale geometry)
     /// - `f32` → `1 × 10⁻⁵` m  (10 µm; bounded by single-precision rounding)
-    fn tolerance() -> Self;
+    fn tolerance() -> Length<Self>;
 
     /// Convert an `f64` literal to this scalar type.
     ///
@@ -131,15 +132,15 @@ pub trait Scalar: eunomia::RealField + std::fmt::Display + private::Sealed {
     #[inline]
     #[must_use]
     fn tolerance_sq() -> Self {
-        let t = Self::tolerance();
+        let t = Self::tolerance().into_base();
         t * t
     }
 }
 
 impl Scalar for f64 {
     #[inline]
-    fn tolerance() -> Self {
-        1e-9
+    fn tolerance() -> Length<Self> {
+        Length::from_base(1e-9)
     }
     #[inline]
     fn from_f64(v: f64) -> Self {
@@ -153,8 +154,8 @@ impl Scalar for f64 {
 
 impl Scalar for f32 {
     #[inline]
-    fn tolerance() -> Self {
-        1e-5_f32
+    fn tolerance() -> Length<Self> {
+        Length::from_base(1e-5_f32)
     }
     #[inline]
     fn from_f64(v: f64) -> Self {
@@ -217,7 +218,7 @@ mod tests {
     #[test]
     fn tolerance_ordering() {
         assert!(
-            f64::from(f32::tolerance()) > f64::tolerance(),
+            f64::from(f32::tolerance().into_base()) > f64::tolerance().into_base(),
             "f32 tolerance must be coarser than f64"
         );
     }

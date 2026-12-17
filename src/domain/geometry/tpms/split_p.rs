@@ -59,7 +59,7 @@
 //! - Fogden, A. & Hyde, S.T. (1992). *Acta Cryst.* A48, 575–591.
 //! - Schoen, A.H. (1970). *NASA Tech. Rep.* CR-1012, Table 1.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Split P TPMS — Fogden & Hyde (1992) tetragonal Bonnet-family minimal surface.
@@ -73,11 +73,11 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct SplitP;
 
-impl Tpms for SplitP {
+impl KernelTpms for SplitP {
     /// See module-level docs for the full 3-term implicit formula with coefficients
     /// `(1.1, 0.2, 0.4)`.
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (sx, _cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -98,7 +98,7 @@ impl Tpms for SplitP {
 
     /// Analytical gradient `∇F` normalised to unit length.
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -130,6 +130,8 @@ impl Tpms for SplitP {
     }
 }
 
+impl Tpms for SplitP {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,7 +141,7 @@ mod tests {
     #[test]
     fn split_p_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = SplitP.gradient(0.7, 0.4, 1.0, k);
+        let g = SplitP.gradient_mm(0.7, 0.4, 1.0, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -150,7 +152,7 @@ mod tests {
     #[test]
     fn split_p_field_origin_value() {
         let k = TAU / 2.5;
-        let v = SplitP.field(0.0, 0.0, 0.0, k);
+        let v = SplitP.field_mm(0.0, 0.0, 0.0, k);
         assert!((v - (-1.8)).abs() < 1e-13, "F(0,0,0) = {v}, expected -1.8");
     }
 
@@ -158,7 +160,7 @@ mod tests {
     #[test]
     fn split_p_gradient_normalised_second_point() {
         let k = TAU / 2.5;
-        let g = SplitP.gradient(1.2, 0.3, 0.6, k);
+        let g = SplitP.gradient_mm(1.2, 0.3, 0.6, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -172,7 +174,7 @@ mod tests {
             .map(|(i, j)| {
                 let x = -2.5 + f64::from(i) * 0.25;
                 let y = f64::from(j) * 0.25;
-                SplitP.field(x, y, 0.5, k).abs()
+                SplitP.field_mm(x, y, 0.5, k).abs()
             })
             .fold(f64::INFINITY, f64::min);
         assert!(min_abs < 0.5, "min |F| = {min_abs}");

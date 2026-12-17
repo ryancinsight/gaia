@@ -15,6 +15,7 @@
 //! converge to the lowest-energy isosurface, guaranteeing mathematically watertight
 //! boundary closure for volumetric grids.
 
+use aequitas::systems::si::quantities::Area;
 use leto::geometry::{Point3, Vector3};
 
 use crate::domain::core::scalar::Scalar;
@@ -33,7 +34,7 @@ pub trait Sdf3D<T: Scalar> {
     /// Default implementation uses a highly accurate central Cartesian finite
     /// difference formulation.
     fn gradient(&self, p: &Point3<T>) -> Vector3<T> {
-        let eps = T::tolerance() * T::from_int(10);
+        let eps = T::tolerance().into_base() * T::from_int(10);
         let dx = Vector3::new(
             eps,
             <T as eunomia::NumericElement>::ZERO,
@@ -59,7 +60,7 @@ pub trait Sdf3D<T: Scalar> {
 
         // Normalize the gradient to ensure strict unity length for projection
         let norm = grad.norm();
-        if norm > T::tolerance() {
+        if norm > T::tolerance().into_base() {
             grad /= norm;
         }
         grad
@@ -105,7 +106,7 @@ impl<T: Scalar> CylinderSdf<T> {
     /// Construct a mathematically rigorous infinite cylinder.
     pub fn new(point: Point3<T>, mut axis: Vector3<T>, radius: T) -> Self {
         let norm = axis.norm();
-        if norm > T::tolerance() {
+        if norm > T::tolerance().into_base() {
             axis /= norm;
         } else {
             axis = Vector3::new(
@@ -207,7 +208,9 @@ impl<T: Scalar> Sdf3D<T> for FiniteCylinderSdf<T> {
         let ba = self.b - self.a;
         let pa = p - self.a;
         let baba = ba.norm_squared();
-        if baba < T::tolerance() {
+        // `baba` is a squared length. The comparison keeps the historical
+        // numeric gate rather than squaring the metre tolerance.
+        if Area::from_base(baba) < Area::from_base(T::tolerance().into_base()) {
             return (p - self.a).norm() - self.radius; // Degenerate point cylinder is a sphere
         }
 

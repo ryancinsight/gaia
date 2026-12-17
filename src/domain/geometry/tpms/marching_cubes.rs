@@ -441,9 +441,9 @@ impl EdgeVertexCache {
 // ── Extraction engine ─────────────────────────────────────────────────────────
 
 trait SurfaceEvaluator: Sync {
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64;
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64;
 
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r;
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r;
 }
 
 struct ClosureEvaluator<F, G> {
@@ -457,36 +457,36 @@ where
     G: Fn(f64, f64, f64, f64) -> Vector3r + Sync,
 {
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         (self.field)(x, y, z, k)
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         (self.gradient)(x, y, z, k)
     }
 }
 
-impl<S: super::Tpms + ?Sized> SurfaceEvaluator for S {
+impl<S: super::KernelTpms + ?Sized> SurfaceEvaluator for S {
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
-        super::Tpms::field(self, x, y, z, k)
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+        super::KernelTpms::field_mm(self, x, y, z, k)
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
-        super::Tpms::gradient(self, x, y, z, k)
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+        super::KernelTpms::gradient_mm(self, x, y, z, k)
     }
 }
 
 /// Marching cubes extraction parameters.
 pub struct McParams {
-    /// Clip-sphere radius (mm).  Triangles whose centroid exceeds this are discarded.
-    pub radius: f64,
+    /// Clip-sphere radius. Triangles whose centroid exceeds this are discarded.
+    pub radius: aequitas::systems::si::quantities::Length<f64>,
     /// Marching grid voxels per axis (the domain is `[-radius, radius]³`).
     pub resolution: usize,
-    /// Wave number `k = 2π / period` for the TPMS field.
-    pub k: f64,
+    /// Unit-cell period. The kernel wavenumber is computed from this once.
+    pub period: aequitas::systems::si::quantities::Length<f64>,
     /// Level-set threshold subtracted from the field before sign testing.
     pub iso_value: f64,
 }
@@ -528,8 +528,8 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
     evaluator: &E,
 ) {
     let n = params.resolution;
-    let r = params.radius;
-    let k = params.k;
+    let r = super::millimetres(params.radius);
+    let k = super::kernel_wavenumber(params.period);
     let iso = params.iso_value;
     let r_sq = r * r;
     let step = 2.0 * r / f64::from_count(n);
@@ -544,7 +544,7 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
             let wy = -r + f64::from_count(iy) * step;
             for ix in 0..=n {
                 let wx = -r + f64::from_count(ix) * step;
-                slice[iy * gs + ix] = evaluator.field(wx, wy, wz, k) - iso;
+                slice[iy * gs + ix] = evaluator.field_mm(wx, wy, wz, k) - iso;
             }
         }
         slice.into_boxed_slice()
@@ -605,7 +605,7 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
                             let wz = -r
                                 + (f64::from_count(az) * (1.0 - t) + f64::from_count(bz) * t)
                                     * step;
-                            let normal = evaluator.gradient(wx, wy, wz, k);
+                            let normal = evaluator.gradient_mm(wx, wy, wz, k);
                             let vid = mesh.add_vertex(Point3r::new(wx, wy, wz), normal);
                             debug_assert_ne!(vid.raw(), EdgeVertexCache::UNMAPPED);
                             *slot = vid.raw();

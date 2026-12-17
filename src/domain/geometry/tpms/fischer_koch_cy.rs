@@ -52,7 +52,7 @@
 //! - Fischer, W. & Koch, E. (1989). *Z. Krist.* 187, 107–152.
 //! - Fischer, W. & Koch, E. (1996). *Acta Cryst.* A52, 475–481.
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Fischer-Koch C(Y) TPMS — Fischer & Koch (1989) cubic minimal surface.
@@ -65,10 +65,10 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct FischerKochCY;
 
-impl Tpms for FischerKochCY {
+impl KernelTpms for FischerKochCY {
     /// `F = cos(2kx)·sin(ky)·cos(kz) + cos(kx)·cos(2ky)·sin(kz) + sin(kx)·cos(ky)·cos(2kz)`
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -82,7 +82,7 @@ impl Tpms for FischerKochCY {
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
@@ -106,6 +106,8 @@ impl Tpms for FischerKochCY {
     }
 }
 
+impl Tpms for FischerKochCY {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,7 +118,7 @@ mod tests {
     #[test]
     fn fischer_koch_cy_field_origin_is_zero() {
         let k = TAU / 2.5;
-        let v = FischerKochCY.field(0.0, 0.0, 0.0, k);
+        let v = FischerKochCY.field_mm(0.0, 0.0, 0.0, k);
         assert!(v.abs() < 1e-14, "F(0,0,0) = {v}");
     }
 
@@ -124,7 +126,7 @@ mod tests {
     #[test]
     fn fischer_koch_cy_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = FischerKochCY.gradient(0.5, 1.0, 0.7, k);
+        let g = FischerKochCY.gradient_mm(0.5, 1.0, 0.7, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -133,7 +135,7 @@ mod tests {
     #[test]
     fn fischer_koch_cy_gradient_normalised_second_point() {
         let k = TAU / 2.5;
-        let g = FischerKochCY.gradient(1.3, 0.4, 0.8, k);
+        let g = FischerKochCY.gradient_mm(1.3, 0.4, 0.8, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
@@ -146,9 +148,9 @@ mod tests {
     fn fischer_koch_cy_cyclic_sum_consistent() {
         let k = TAU / 2.5;
         let (x, y, z) = (0.5, 0.8, 0.3);
-        let f1 = FischerKochCY.field(x, y, z, k);
-        let f2 = FischerKochCY.field(y, z, x, k);
-        let f3 = FischerKochCY.field(z, x, y, k);
+        let f1 = FischerKochCY.field_mm(x, y, z, k);
+        let f2 = FischerKochCY.field_mm(y, z, x, k);
+        let f3 = FischerKochCY.field_mm(z, x, y, k);
         // Sum should equal itself under cyclic permutation — all three equal the same
         // rotated field, so their values may differ but each should be finite.
         assert!(

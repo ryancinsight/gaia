@@ -11,12 +11,15 @@
 //! as `resolution → ∞`, the extracted surface converges to the true `{F = c}`
 //! level-set inside the box.
 
+use std::cell::Cell;
+
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
+use eunomia::FloatElement;
+
 use crate::domain::geometry::primitives::PrimitiveError;
 use crate::domain::geometry::tpms::marching_cubes;
-use crate::domain::geometry::tpms::Tpms;
-use crate::domain::geometry::tpms::Vector3r;
+use crate::domain::geometry::tpms::{kernel_wavenumber, millimetres, Tpms, Vector3r};
 use crate::domain::mesh::IndexedMesh;
-use eunomia::FloatElement;
 
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
@@ -54,18 +57,21 @@ fn box_sdf(wx: f64, wy: f64, wz: f64, bounds: [f64; 6]) -> f64 {
 /// The outer `iz` loop is the moirai work unit; inner `iy × ix` loops run
 /// sequentially within each worker because `gs × gs` elements per slice fit in
 /// L1 cache on modern hardware.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the slice sampler takes the already-converted millimetre box, iso value, wavenumber and grid pitch separately so the parallel slice does not re-read the typed parameters"
+)]
 fn sample_box_field<S: Tpms + Send + Sync>(
     surface: &S,
-    params: &TpmsBoxParams,
+    bounds: [f64; 6],
+    iso: f64,
     k: f64,
     gs: usize,
     dx: f64,
     dy: f64,
     dz: f64,
 ) -> Vec<f64> {
-    let [x0, y0, z0, ..] = params.bounds;
-    let iso = params.iso_value;
-    let bounds = params.bounds;
+    let [x0, y0, z0, ..] = bounds;
 
     // Each iz-slice is independent: write to field[iz*gs*gs .. (iz+1)*gs*gs].
     let iz_indices: Vec<usize> = (0..gs).collect();
@@ -76,7 +82,7 @@ fn sample_box_field<S: Tpms + Send + Sync>(
             let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
             for ix in 0..gs {
                 let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
-                let tpms_val = surface.field(wx, wy, wz, k) - iso;
+                let tpms_val = surface.field_mm(wx, wy, wz, k) - iso;
                 slice[iy * gs + ix] = tpms_val.max(box_sdf(wx, wy, wz, bounds));
             }
         }
@@ -159,14 +165,36 @@ fn interpolate_box_vertex(
 
 /// Parameters for AABB-clipped TPMS extraction.
 ///
-/// The TPMS surface is extracted inside the box
-/// `[x_min, x_max] × [y_min, y_max] × [z_min, z_max]`.
+/// The TPMS surface is extracted inside the box.
+#[derive(Clone, Copy, Debug)]
+pub struct TpmsBounds {
+    /// Minimum corner.
+    ///
+    /// TODO(aequitas#212): affine position. `Length` is the closest form in aequitas 0.11.0.
+    pub min: [Length<f64>; 3],
+    /// Maximum corner.
+    ///
+    /// TODO(aequitas#212): affine position. `Length` is the closest form in aequitas 0.11.0.
+    pub max: [Length<f64>; 3],
+}
+
+impl TpmsBounds {
+    /// Millimetre coordinates `[x_min, y_min, z_min, x_max, y_max, z_max]`.
+    #[must_use]
+    pub fn millimetre_coordinates(self) -> [f64; 6] {
+        let min = self.min.map(millimetres);
+        let max = self.max.map(millimetres);
+        [min[0], min[1], min[2], max[0], max[1], max[2]]
+    }
+}
+
+/// Parameters for AABB-clipped TPMS extraction.
 #[derive(Clone, Debug)]
 pub struct TpmsBoxParams {
-    /// AABB bounds: `[x_min, y_min, z_min, x_max, y_max, z_max]` in mm.
-    pub bounds: [f64; 6],
-    /// TPMS unit-cell period (mm).  `k = 2π / period`.
-    pub period: f64,
+    /// Box corners.
+    pub bounds: TpmsBounds,
+    /// Unit-cell period. The kernel wavenumber is `2π / period`.
+    pub period: Length<f64>,
     /// Voxels per axis.  Higher → denser, more accurate.
     pub resolution: usize,
     /// Level-set iso-value.  `0.0` = exact minimal surface mid-sheet.
@@ -181,7 +209,8 @@ impl TpmsBoxParams {
     /// Returns [`PrimitiveError::InvalidParam`] for degenerate or non-finite
     /// bounds, non-positive period, or resolution < 4.
     pub fn validate(&self) -> Result<(), PrimitiveError> {
-        let [x0, y0, z0, x1, y1, z1] = self.bounds;
+        let [x0, y0, z0, x1, y1, z1] = self.bounds.millimetre_coordinates();
+        let period = millimetres(self.period);
         if !x0.is_finite()
             || !y0.is_finite()
             || !z0.is_finite()
@@ -198,10 +227,9 @@ impl TpmsBoxParams {
                 "AABB must have positive extents: ({x0},{y0},{z0})→({x1},{y1},{z1})"
             )));
         }
-        if self.period <= 0.0 {
+        if period <= 0.0 {
             return Err(PrimitiveError::InvalidParam(format!(
-                "period must be > 0, got {}",
-                self.period
+                "period must be > 0, got {period} mm"
             )));
         }
         if self.resolution < 4 {
@@ -232,19 +260,20 @@ pub fn build_tpms_box<S: Tpms>(
 ) -> Result<IndexedMesh, PrimitiveError> {
     params.validate()?;
 
-    let [x0, y0, z0, ..] = params.bounds;
-    let k = std::f64::consts::TAU / params.period;
+    let bounds = params.bounds.millimetre_coordinates();
+    let [x0, y0, z0, ..] = bounds;
+    let k = kernel_wavenumber(params.period);
     let n = params.resolution;
 
     let resolution = f64::from_count(n);
-    let dx = (params.bounds[3] - x0) / resolution;
-    let dy = (params.bounds[4] - y0) / resolution;
-    let dz = (params.bounds[5] - z0) / resolution;
+    let dx = (bounds[3] - x0) / resolution;
+    let dy = (bounds[4] - y0) / resolution;
+    let dz = (bounds[5] - z0) / resolution;
     // Pad by 1 voxel on each side so the marching cubes bounds enclose the box
     let gs = n + 3;
 
     // Pre-sample field on padded grid.
-    let field = sample_box_field(surface, params, k, gs, dx, dy, dz);
+    let field = sample_box_field(surface, bounds, params.iso_value, k, gs, dx, dy, dz);
     let idx = |ix: usize, iy: usize, iz: usize| iz * gs * gs + iy * gs + ix;
 
     let mut mesh = IndexedMesh::new();
@@ -293,8 +322,8 @@ pub fn build_tpms_box<S: Tpms>(
                             b,
                             (cube_vals[ca], cube_vals[cb]),
                             (dx, dy, dz),
-                            params.bounds,
-                            |wx, wy, wz| surface.gradient(wx, wy, wz, k),
+                            bounds,
+                            |wx, wy, wz| surface.gradient_mm(wx, wy, wz, k),
                         )
                     });
                     edge_vids[ei] = Some(vid);
@@ -364,23 +393,24 @@ fn validate_box_bounds(bounds: &[f64; 6], resolution: usize) -> Result<(), Primi
 /// # Arguments
 ///
 /// * `surface` — the TPMS implicit surface to extract.
-/// * `bounds` — AABB `[x_min, y_min, z_min, x_max, y_max, z_max]`.
+/// * `bounds` — box corners.
 /// * `resolution` — voxels per axis (≥ 4).
 /// * `iso_value` — level-set threshold to subtract from the field.
-/// * `period_fn` — closure `(x, y, z) → period_mm` for spatially-varying
-///   period.  Must return a positive, finite value for all inputs.
+/// * `period_fn` — closure from a position to a period. A non-positive or
+///   non-finite period is an error; it is not clamped.
 ///
 /// # Errors
 ///
-/// Returns [`PrimitiveError::InvalidParam`] on degenerate bounds or low
-/// resolution.
+/// Returns [`PrimitiveError::InvalidParam`] on degenerate bounds, low
+/// resolution, or a non-positive period.
 pub fn build_tpms_box_graded<S: Tpms>(
     surface: &S,
-    bounds: [f64; 6],
+    bounds: TpmsBounds,
     resolution: usize,
     iso_value: f64,
-    period_fn: impl Fn(f64, f64, f64) -> f64,
+    period_fn: impl Fn([Length<f64>; 3]) -> Result<Length<f64>, PrimitiveError>,
 ) -> Result<IndexedMesh, PrimitiveError> {
+    let bounds = bounds.millimetre_coordinates();
     validate_box_bounds(&bounds, resolution)?;
 
     let [x0, y0, z0, ..] = bounds;
@@ -402,9 +432,8 @@ pub fn build_tpms_box_graded<S: Tpms>(
                 let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
                 let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
                 let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
-                let local_period = period_fn(wx, wy, wz).max(1e-12);
-                let local_k = std::f64::consts::TAU / local_period;
-                let tpms_val = surface.field(wx, wy, wz, local_k) - iso;
+                let local_k = kernel_k_at(&period_fn, wx, wy, wz)?;
+                let tpms_val = surface.field_mm(wx, wy, wz, local_k) - iso;
                 field[idx(ix, iy, iz)] = tpms_val.max(box_sdf(wx, wy, wz, bounds));
             }
         }
@@ -413,6 +442,7 @@ pub fn build_tpms_box_graded<S: Tpms>(
     let mut mesh = IndexedMesh::new();
     let mut cache: HashMap<(usize, usize, usize, usize), VertexId> =
         HashMap::with_capacity(gs * gs * 3);
+    let period_error: Cell<Option<PrimitiveError>> = Cell::new(None);
 
     for iz in 0..(gs - 1) {
         for iy in 0..(gs - 1) {
@@ -455,10 +485,12 @@ pub fn build_tpms_box_graded<S: Tpms>(
                             (cube_vals[ca], cube_vals[cb]),
                             (dx, dy, dz),
                             bounds,
-                            |wx, wy, wz| {
-                                let local_period = period_fn(wx, wy, wz).max(1e-12);
-                                let local_k = std::f64::consts::TAU / local_period;
-                                surface.gradient(wx, wy, wz, local_k)
+                            |wx, wy, wz| match kernel_k_at(&period_fn, wx, wy, wz) {
+                                Ok(local_k) => surface.gradient_mm(wx, wy, wz, local_k),
+                                Err(err) => {
+                                    period_error.set(Some(err));
+                                    Vector3r::y()
+                                }
                             },
                         )
                     });
@@ -481,8 +513,27 @@ pub fn build_tpms_box_graded<S: Tpms>(
             }
         }
     }
+    if let Some(err) = period_error.into_inner() {
+        return Err(err);
+    }
 
     Ok(mesh)
+}
+
+fn kernel_k_at(
+    period_fn: &impl Fn([Length<f64>; 3]) -> Result<Length<f64>, PrimitiveError>,
+    wx: f64,
+    wy: f64,
+    wz: f64,
+) -> Result<f64, PrimitiveError> {
+    let period = period_fn([wx, wy, wz].map(Length::from_unit::<Millimeter>))?;
+    let mm = millimetres(period);
+    if !mm.is_finite() || mm <= 0.0 {
+        return Err(PrimitiveError::InvalidParam(format!(
+            "period must be positive and finite, got {mm} mm"
+        )));
+    }
+    Ok(kernel_wavenumber(period))
 }
 
 #[cfg(test)]

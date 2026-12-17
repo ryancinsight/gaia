@@ -7,13 +7,14 @@
 
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
 
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 use gaia::domain::geometry::tpms::{build_tpms_sphere, Gyroid, TpmsParams};
 
 fn bench_gyroid_sphere(c: &mut Criterion) {
     let surface = Gyroid;
     let params = TpmsParams {
-        radius: 5.0,
-        period: 2.5,
+        radius: Length::from_unit::<Millimeter>(5.0),
+        period: Length::from_unit::<Millimeter>(2.5),
         resolution: 24,
         iso_value: 0.0,
     };

@@ -50,7 +50,7 @@ pub mod schwarz_d;
 pub mod schwarz_p;
 pub mod split_p;
 
-pub use box_clip::{build_tpms_box, build_tpms_box_graded, TpmsBoxParams};
+pub use box_clip::{build_tpms_box, build_tpms_box_graded, TpmsBounds, TpmsBoxParams};
 pub use fischer_koch_cy::FischerKochCY;
 pub use frd::Frd;
 pub use gyroid::Gyroid;
@@ -61,9 +61,33 @@ pub use schwarz_d::SchwarzD;
 pub use schwarz_p::SchwarzP;
 pub use split_p::SplitP;
 
+use aequitas::systems::si::{
+    quantities::{AngularWavenumber, Length},
+    units::Millimeter,
+};
+use aequitas::unit::LinearUnit;
+
 use crate::domain::core::scalar::Vector3r;
 use crate::domain::geometry::primitives::PrimitiveError;
 use crate::domain::mesh::IndexedMesh;
+
+/// Millimetre count of a length, the coordinate unit of the TPMS kernels.
+#[inline]
+pub(crate) fn millimetres(length: Length<f64>) -> f64 {
+    length.in_unit::<Millimeter>()
+}
+
+/// Kernel wavenumber in radians per millimetre.
+///
+/// [`AngularWavenumber::from_wavelength`] divides τ, owned by aequitas, by the
+/// length's base value. The marching-cubes coordinate is the millimetre count,
+/// so that count is the base value passed in. For `f64` the division is the
+/// same one the previous `TAU / period` performed.
+#[inline]
+pub(crate) fn kernel_wavenumber(period: Length<f64>) -> f64 {
+    let period_mm = millimetres(period);
+    AngularWavenumber::from_wavelength(Length::from_base(period_mm)).into_base()
+}
 
 // ── TPMS trait ────────────────────────────────────────────────────────────────
 
@@ -81,19 +105,48 @@ use crate::domain::mesh::IndexedMesh;
 /// `div(∇F / |∇F|) = 0`.  Verification is by direct computation of the
 /// Laplacian and second fundamental form for each surface (see individual
 /// module docs).
-pub trait Tpms: Send + Sync {
-    /// Evaluate the implicit field at world position `(x, y, z)` with
-    /// temporal angular frequency `k = 2π / period`.
-    ///
-    /// The TPMS mid-surface is the zero level-set `{F(x,y,z,k) = 0}`.
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64;
+/// Millimetre-coordinate kernel used by marching cubes.
+///
+/// `x`, `y` and `z` are millimetres and `k` is radians per millimetre.
+/// [`Tpms::field`] is the public entry: it takes a length and an
+/// [`AngularWavenumber`] and performs this conversion once.
+pub trait KernelTpms: Send + Sync {
+    /// Evaluate the implicit field at millimetre coordinates with `k` in rad/mm.
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64;
 
-    /// Normalised outward surface normal at `(x, y, z)` — the analytical
-    /// gradient `∇F / |∇F|`.
+    /// Analytical gradient at millimetre coordinates, normalised when nonzero.
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r;
+}
+
+/// Implicit field of a triply periodic minimal surface.
+///
+/// The public methods take a length position and an [`AngularWavenumber`].
+/// The millimetre kernel stays crate-private.
+pub trait Tpms: KernelTpms {
+    /// Evaluate the implicit field at `position` for spatial angular wavenumber `k`.
     ///
-    /// Implementations should fall back to `Vector3r::y()` when `|∇F| ≈ 0`
-    /// to avoid NaN propagation at saddle points.
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r;
+    /// `k` is an [`AngularWavenumber`] (rad/m), not a temporal frequency and not
+    /// a period. The kernel multiplies the millimetre coordinates by `k`
+    /// expressed per millimetre.
+    ///
+    /// Positions are [`Length`] values.
+    ///
+    /// TODO(aequitas#212): these are affine positions. `Length` is the closest
+    /// typed form in aequitas 0.11.0.
+    fn field(&self, position: [Length<f64>; 3], wavenumber: AngularWavenumber<f64>) -> f64 {
+        let [x, y, z] = position.map(millimetres);
+        let k = wavenumber.into_base() * Millimeter::SCALE;
+        self.field_mm(x, y, z, k)
+    }
+
+    /// Normalised outward surface normal at `position`.
+    ///
+    /// Implementations fall back to `Vector3r::y()` when `|∇F| ≈ 0`.
+    fn gradient(&self, position: [Length<f64>; 3], wavenumber: AngularWavenumber<f64>) -> Vector3r {
+        let [x, y, z] = position.map(millimetres);
+        let k = wavenumber.into_base() * Millimeter::SCALE;
+        self.gradient_mm(x, y, z, k)
+    }
 }
 
 // ── Shared build helper ───────────────────────────────────────────────────────
@@ -101,10 +154,10 @@ pub trait Tpms: Send + Sync {
 /// Build parameters for sphere-clipped TPMS primitives.
 #[derive(Clone, Debug)]
 pub struct TpmsParams {
-    /// Clip-sphere radius (mm).  The TPMS surface is extracted inside this sphere.
-    pub radius: f64,
-    /// TPMS unit-cell period (mm).  `k = 2π / period`.
-    pub period: f64,
+    /// Clip-sphere radius. The surface is extracted inside this sphere.
+    pub radius: Length<f64>,
+    /// Unit-cell period. The kernel wavenumber is `2π / period`.
+    pub period: Length<f64>,
     /// Number of voxels per axis.  Higher values yield denser, more accurate meshes.
     pub resolution: usize,
     /// Level-set threshold.  `0.0` = exact minimal surface mid-sheet.
@@ -115,8 +168,8 @@ pub struct TpmsParams {
 impl Default for TpmsParams {
     fn default() -> Self {
         Self {
-            radius: 5.0,
-            period: 2.5,
+            radius: Length::from_unit::<Millimeter>(5.0),
+            period: Length::from_unit::<Millimeter>(2.5),
             resolution: 64,
             iso_value: 0.0,
         }
@@ -137,16 +190,16 @@ pub fn build_tpms_sphere<S: Tpms>(
     surface: &S,
     params: &TpmsParams,
 ) -> Result<IndexedMesh, PrimitiveError> {
-    if params.radius <= 0.0 {
+    let radius = millimetres(params.radius);
+    let period = millimetres(params.period);
+    if radius <= 0.0 {
         return Err(PrimitiveError::InvalidParam(format!(
-            "radius must be > 0, got {}",
-            params.radius
+            "radius must be > 0, got {radius} mm"
         )));
     }
-    if params.period <= 0.0 {
+    if period <= 0.0 {
         return Err(PrimitiveError::InvalidParam(format!(
-            "period must be > 0, got {}",
-            params.period
+            "period must be > 0, got {period} mm"
         )));
     }
     if params.resolution < 4 {
@@ -156,11 +209,10 @@ pub fn build_tpms_sphere<S: Tpms>(
         )));
     }
 
-    let k = std::f64::consts::TAU / params.period;
     let mc_params = marching_cubes::McParams {
         radius: params.radius,
         resolution: params.resolution,
-        k,
+        period: params.period,
         iso_value: params.iso_value,
     };
 

@@ -10,6 +10,7 @@
 use super::{PrimitiveError, PrimitiveMesh};
 use crate::domain::geometry::tpms::{build_tpms_sphere, gyroid::Gyroid, TpmsParams};
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 
 /// Gyroid sphere — TPMS mid-surface lattice clipped to a sphere.
 ///
@@ -60,8 +61,8 @@ impl PrimitiveMesh for GyroidSphere {
         build_tpms_sphere(
             &Gyroid,
             &TpmsParams {
-                radius: self.radius,
-                period: self.period,
+                radius: Length::from_unit::<Millimeter>(self.radius),
+                period: Length::from_unit::<Millimeter>(self.period),
                 resolution: self.resolution,
                 iso_value: self.iso_value,
             },

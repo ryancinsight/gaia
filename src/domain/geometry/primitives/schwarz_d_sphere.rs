@@ -12,6 +12,7 @@
 use super::{PrimitiveError, PrimitiveMesh};
 use crate::domain::geometry::tpms::{build_tpms_sphere, schwarz_d::SchwarzD, TpmsParams};
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::{quantities::Length, units::Millimeter};
 
 /// Schwarz D sphere — Diamond TPMS lattice clipped to a sphere.
 ///
@@ -59,8 +60,8 @@ impl PrimitiveMesh for SchwarzDSphere {
         build_tpms_sphere(
             &SchwarzD,
             &TpmsParams {
-                radius: self.radius,
-                period: self.period,
+                radius: Length::from_unit::<Millimeter>(self.radius),
+                period: Length::from_unit::<Millimeter>(self.period),
                 resolution: self.resolution,
                 iso_value: self.iso_value,
             },

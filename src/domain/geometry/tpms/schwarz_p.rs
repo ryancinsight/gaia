@@ -26,7 +26,7 @@
 //! ∂F/∂z = −k·sin(k·z)
 //! ```
 
-use super::Tpms;
+use super::{KernelTpms, Tpms};
 use crate::domain::core::scalar::Vector3r;
 
 /// Schwarz P (Primitive) TPMS — Schwarz (1890).
@@ -34,14 +34,14 @@ use crate::domain::core::scalar::Vector3r;
 /// Zero-sized struct; use with [`super::build_tpms_sphere`].
 pub struct SchwarzP;
 
-impl Tpms for SchwarzP {
+impl KernelTpms for SchwarzP {
     #[inline]
-    fn field(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
+    fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
         (k * x).cos() + (k * y).cos() + (k * z).cos()
     }
 
     #[inline]
-    fn gradient(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+    fn gradient_mm(&self, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
         let gx = -k * (k * x).sin();
         let gy = -k * (k * y).sin();
         let gz = -k * (k * z).sin();
@@ -54,6 +54,8 @@ impl Tpms for SchwarzP {
         }
     }
 }
+
+impl Tpms for SchwarzP {}
 
 #[cfg(test)]
 mod tests {
@@ -69,7 +71,7 @@ mod tests {
         // Actual zero: need cos(kx)+cos(ky)+cos(kz)=0.
         // At x=π/(2k), y=π/(2k) → 0+0+cos(kz)=0 ↔ kz=π/2.
         let k = 1.0_f64;
-        let v = SchwarzP.field(FRAC_PI_2, FRAC_PI_2, FRAC_PI_2, k);
+        let v = SchwarzP.field_mm(FRAC_PI_2, FRAC_PI_2, FRAC_PI_2, k);
         // cos(π/2)+cos(π/2)+cos(π/2) = 0 ✓
         assert!(v.abs() < 1e-14, "F = {v}");
     }
@@ -77,7 +79,7 @@ mod tests {
     #[test]
     fn schwarz_p_gradient_is_normalised() {
         let k = TAU / 2.5;
-        let g = SchwarzP.gradient(0.5, 1.2, 0.3, k);
+        let g = SchwarzP.gradient_mm(0.5, 1.2, 0.3, k);
         let len = (g.x * g.x + g.y * g.y + g.z * g.z).sqrt();
         assert!((len - 1.0).abs() < 1e-12, "gradient len = {len}");
     }
