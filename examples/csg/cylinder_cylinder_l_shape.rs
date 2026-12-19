@@ -86,6 +86,8 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::{quantities::Angle, units::Radian};
+
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
 use gaia::application::csg::boolean::BooleanOp;
@@ -180,8 +182,8 @@ fn run_sharp() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
         // Rotate −90° about Z: +Y → +X.
         let rot = UnitQuaternion::<Real>::from_axis_angle(
-            Vector3::z_axis(),
-            -std::f64::consts::FRAC_PI_2,
+            Vector3::<Real>::z_axis(),
+            Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
         );
         // Translate to corner: (0, H, 0).
         let iso = Isometry3::from_parts(Translation3::new(0.0, H, 0.0), rot);
@@ -306,8 +308,8 @@ fn run_rounded() -> Result<(), Box<dyn std::error::Error>> {
         }
         .build()?;
         let rot = UnitQuaternion::<Real>::from_axis_angle(
-            Vector3::x_axis(),
-            -std::f64::consts::FRAC_PI_2, // +Z → +Y, +X → +X
+            Vector3::<Real>::x_axis(),
+            Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2), // +Z → +Y, +X → +X
         );
         let iso = Isometry3::from_parts(Translation3::new(0.0, straight_len, 0.0), rot);
         CsgNode::Transform {
@@ -330,8 +332,8 @@ fn run_rounded() -> Result<(), Box<dyn std::error::Error>> {
         }
         .build()?;
         let rot = UnitQuaternion::<Real>::from_axis_angle(
-            Vector3::z_axis(),
-            -std::f64::consts::FRAC_PI_2, // +Y → +X
+            Vector3::<Real>::z_axis(),
+            Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2), // +Y → +X
         );
         // Start eps before the elbow outlet so arm base pierces the elbow barrel.
         let iso = Isometry3::from_parts(Translation3::new(R_BEND - eps, arm_y, 0.0), rot);

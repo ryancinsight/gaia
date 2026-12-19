@@ -46,3 +46,15 @@ Gaia 0.9 carries Leto 0.53, Aequitas 0.11 and Eunomia 0.13, the cohort Leto
 provider. The 0.8 registry archives keep their published requirements, and
 `gaia-cartesian` 0.3 moves to the same Eunomia and Aequitas lines. Geometry,
 file formats and numerical acceptance tests follow the same contracts.
+
+## Leto 0.54 provider revision
+
+Gaia 0.10 carries Leto 0.54 with the same Aequitas 0.11 and Eunomia 0.13.1
+cohort, and resolves every provider (Leto, Melinoe, Consus ZIP, Mnemosyne
+Memory, Moirai Runtime) from crates.io instead of git. A git source tracks the
+provider's main branch, so when Leto's main moved to 0.54 a `^0.53` git
+requirement stopped resolving and the 0.10.0 release could not be checked or
+published. Leto 0.54 makes `Point` and `Vector` storage private and removes
+`From<Vector> for Point`; Gaia reads coordinates through `coords()` and
+`as_array()` and builds positions with `Point::from_coords`, with the same
+arithmetic. Rotation angles are Aequitas `Angle` quantities in radians.

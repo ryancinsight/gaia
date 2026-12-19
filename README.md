@@ -14,10 +14,11 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 gaia = { package = "gaia-mesh", version = "0.10.0" }
 ```
 
-Gaia 0.9 exposes geometry types from Leto 0.53 and requires
+Gaia 0.10 exposes geometry types from Leto 0.54 and requires
 Aequitas 0.11 and Eunomia 0.13. Applications that pass points or vectors
-into Gaia need the same Leto version and source. Gaia 0.9 uses Moirai 0.12
-for scheduling and Consus 0.5 to write 3MF archives.
+into Gaia need the same Leto version. Gaia 0.10 uses Moirai 0.12.1 for
+scheduling and Consus 0.5 to write 3MF archives. Every provider resolves
+from crates.io.
 
 The crate has no cargo features: every format module and the moirai-backed
 concurrency are built unconditionally — moirai picks the concurrency method at
@@ -182,13 +183,13 @@ git config core.hooksPath .githooks
 ```
 
 Git never applies tracked hooks on its own, so this is a one-time step per
-clone. The `pre-push` hook runs `scripts/lockfile.py --check`, which is the
-same check CI runs. It matters most when working inside the Atlas stack: the
+clone. The `pre-push` hook runs the Atlas stack's `scripts/lockfile.py --check`,
+the same checker CI's shared lockfile guard runs; gaia keeps no copy. It matters most when working inside the Atlas stack: the
 stack's `[patch]` overlay makes cargo resolve first-party dependencies to
 local paths and write a `Cargo.lock` with every `source = "git+..."` line
 stripped. That lock resolves fine under the overlay and fails every
 `--locked` job in CI, so without the hook the corruption is invisible until a
-runner reports it. Repair with `python3 scripts/lockfile.py --regenerate`.
+runner reports it. Repair with `python3 <atlas>/scripts/lockfile.py --regenerate --manifest-path Cargo.toml`.
 
 ## License
 

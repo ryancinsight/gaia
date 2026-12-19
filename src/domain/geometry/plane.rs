@@ -48,7 +48,7 @@ impl<T: Scalar> Plane<T> {
     #[must_use]
     pub fn from_normal_and_point(normal: Vector3<T>, point: &Point3<T>) -> Self {
         let n = normal.normalize();
-        let w = -n.dot(point.coords);
+        let w = -n.dot(*point.coords());
         Self { normal: n, w }
     }
 
@@ -85,7 +85,7 @@ impl<T: Scalar> Plane<T> {
             return None;
         }
         let normal = cross / len;
-        let w = -normal.dot(a.coords);
+        let w = -normal.dot(*a.coords());
         <T as NumericElement>::is_finite(w).then_some(Self { normal, w })
     }
 
@@ -95,7 +95,7 @@ impl<T: Scalar> Plane<T> {
     #[inline]
     #[must_use]
     pub fn signed_distance(&self, point: &Point3<T>) -> T {
-        self.normal.dot(point.coords) + self.w
+        self.normal.dot(*point.coords()) + self.w
     }
 
     /// Classify a point relative to this plane (using the scalar's tolerance).

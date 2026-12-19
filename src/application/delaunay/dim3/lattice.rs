@@ -227,11 +227,13 @@ fn carve_tetrahedra<T: Scalar, S: Sdf3D<T>>(
         let p2 = points[tet[2]];
         let p3 = points[tet[3]];
         let checks = [
-            Point3::from((p0.coords + p1.coords + p2.coords + p3.coords) / point_four),
-            Point3::from((p0.coords + p1.coords + p2.coords) / third),
-            Point3::from((p0.coords + p1.coords + p3.coords) / third),
-            Point3::from((p0.coords + p2.coords + p3.coords) / third),
-            Point3::from((p1.coords + p2.coords + p3.coords) / third),
+            Point3::from_coords(
+                (*p0.coords() + *p1.coords() + *p2.coords() + *p3.coords()) / point_four,
+            ),
+            Point3::from_coords((*p0.coords() + *p1.coords() + *p2.coords()) / third),
+            Point3::from_coords((*p0.coords() + *p1.coords() + *p3.coords()) / third),
+            Point3::from_coords((*p0.coords() + *p2.coords() + *p3.coords()) / third),
+            Point3::from_coords((*p1.coords() + *p2.coords() + *p3.coords()) / third),
             p0 + (p1 - p0) * half,
             p0 + (p2 - p0) * half,
             p0 + (p3 - p0) * half,
@@ -337,12 +339,12 @@ fn orient_boundary_faces<T: Scalar>(mesh: &mut IndexedMesh<T>, b_faces: &[FaceId
             let a = mesh.vertices.position(face_data.vertices[0]);
             let b = mesh.vertices.position(face_data.vertices[1]);
             let c = mesh.vertices.position(face_data.vertices[2]);
-            let face_centroid = (a.coords + b.coords + c.coords) / third;
-            let unorm = (b.coords - a.coords).cross(c.coords - a.coords);
+            let face_centroid = (*a.coords() + *b.coords() + *c.coords()) / third;
+            let unorm = (b - a).cross(c - a);
 
             let mut cell_sum = Vector3::zeros();
             for &vid in &cell.vertex_ids {
-                cell_sum += mesh.vertices.position(VertexId::from_usize(vid)).coords;
+                cell_sum += *mesh.vertices.position(VertexId::from_usize(vid)).coords();
             }
             let cell_centroid = cell_sum / T::from_count(cell.vertex_ids.len());
             if (face_centroid - cell_centroid).dot(unorm) < <T as eunomia::NumericElement>::ZERO {
@@ -393,11 +395,11 @@ fn relax_boundary_vertices<T: Scalar, S: Sdf3D<T>>(
             let neighbors = &b_adj[&vid];
             let mut sum = Vector3::zeros();
             for &n_vid in neighbors {
-                sum += mesh.vertices.position(n_vid).coords;
+                sum += *mesh.vertices.position(n_vid).coords();
             }
 
             let weight = T::from_count(neighbors.len());
-            let mut p = Point3::from(sum / weight);
+            let mut p = Point3::from_coords(sum / weight);
             let mut dist = sdf.eval(&p);
             for _ in 0..5 {
                 let grad = sdf.gradient(&p);

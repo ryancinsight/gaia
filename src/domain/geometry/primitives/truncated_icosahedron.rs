@@ -153,7 +153,7 @@ fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
             loop {
                 // Find the neighbour of nxt that is most "left" relative to cur→nxt.
                 let dir = (verts[nxt] - verts[cur]).normalize();
-                let outward = (verts[nxt].coords + verts[cur].coords).normalize();
+                let outward = (*verts[nxt].coords() + *verts[cur].coords()).normalize();
                 // Candidates: neighbours of nxt except cur.
                 let best = adj[nxt]
                     .iter()
@@ -203,7 +203,7 @@ fn add_faces_to_mesh(
         let n = face_verts.len();
         let centroid: Vector3r = face_verts
             .iter()
-            .map(|&i| verts[i].coords)
+            .map(|&i| *verts[i].coords())
             .fold(Vector3r::zeros(), |a, v| a + v)
             / f64::from_count(n);
         let p0 = verts[face_verts[0]];

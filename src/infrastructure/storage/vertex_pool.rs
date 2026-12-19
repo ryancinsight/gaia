@@ -86,7 +86,9 @@ impl<T: Scalar> VertexData<T> {
     #[must_use = "interpolation returns a new vertex value"]
     pub fn lerp(&self, other: &Self, t: T) -> Self {
         let one_minus_t = <T as eunomia::NumericElement>::ONE - t;
-        let position = Point3::from(self.position.coords * one_minus_t + other.position.coords * t);
+        let position = Point3::from_coords(
+            *self.position.coords() * one_minus_t + *other.position.coords() * t,
+        );
         let n = self.normal * one_minus_t + other.normal * t;
         let len = n.norm();
         let normal = if len > <T as eunomia::NumericElement>::ZERO {

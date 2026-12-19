@@ -185,7 +185,7 @@ mod tests {
                 let plane = Plane::from_three_points(&a, &b, &c).expect("resolved 3-D triangle");
                 let normal = cross / cross.norm();
                 assert_eq!(plane.normal, normal);
-                assert_eq!(plane.w, -normal.dot(a.coords));
+                assert_eq!(plane.w, -normal.dot(*a.coords()));
             }
             points = points.map(|p| Point3::new(p.y, p.z, p.x));
         }

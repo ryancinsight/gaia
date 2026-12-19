@@ -8,7 +8,8 @@
     reason = "demonstration and diagnostic target: an unwrap here is the assertion, not an input-dependent failure path"
 )]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 
 use gaia::application::csg::arrangement::classify::{
     classify_fragment_prepared, gwn, gwn_bvh, prepare_bvh_mesh, prepare_classification_faces,

@@ -16,7 +16,8 @@
     reason = "criterion_main! generates an undocumented public fn in this crate root"
 )]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 
 use gaia::domain::geometry::primitives::{HelixSweep, PrimitiveMesh, SerpentineTube};
 

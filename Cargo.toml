@@ -59,10 +59,10 @@ thiserror = "2.0"
 
 # Data structures
 slotmap = "1.0"
-leto = { version = "0.53.0", git = "https://github.com/ryancinsight/leto.git", default-features = false, features = ["std", "serde"] }
+leto = { version = "0.54.0", default-features = false, features = ["std", "serde"] }
 eunomia = { workspace = true, features = ["std"] }
 aequitas = { workspace = true, features = ["std"] }
-melinoe = { version = "0.10.0", git = "https://github.com/ryancinsight/melinoe.git", default-features = false, features = ["alloc"] }
+melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }
 
 # Mesh / geometry — state-of-the-art kernel
 geometry-predicates = "0.3"
@@ -75,7 +75,7 @@ serde_json = "1.0"
 hashbrown = "0.17"
 
 # 3MF export
-consus-zip = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git" }
+consus-zip = "0.5.0"
 
 # Grid geometry shared with the Cartesian solvers: the sampled-field frame
 # (shape, origin, spacing, direction cosines) of the iso-surface extractor.
@@ -88,16 +88,17 @@ tracing = "0.1"
 rand = { version = "0.10.3", default-features = false, features = ["std_rng"] }
 
 # Concurrency and Allocator Integrations
-# Mnemosyne resolves from the same git source as Moirai, so the stack carries one
-# Mnemosyne 0.11. The version requirement is what the published crate keeps.
-mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", git = "https://github.com/ryancinsight/Mnemosyne.git", default-features = false }
-moirai = { package = "moirai-runtime", version = "0.12.0", git = "https://github.com/ryancinsight/Moirai.git", default-features = false, features = ["parallel"] }
+# Every provider resolves from crates.io so the published manifest is the one CI
+# builds. Mnemosyne stays on the line leto 0.54 and moirai-runtime 0.12.1
+# require, so the stack carries one Mnemosyne 0.11.
+mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", default-features = false }
+moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["parallel"] }
 
 [dev-dependencies]
 proptest = "1.4"
-criterion = "0.5"
-mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", git = "https://github.com/ryancinsight/Mnemosyne.git", default-features = false }
-moirai = { package = "moirai-runtime", version = "0.12.0", git = "https://github.com/ryancinsight/Moirai.git", default-features = false, features = ["parallel"] }
+criterion = "0.8.2"
+mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", default-features = false }
+moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["parallel"] }
 
 # ── Lint floor ────────────────────────────────────────────────────────────────
 #

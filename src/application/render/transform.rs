@@ -131,7 +131,7 @@ pub fn look_at(eye: &Point3r, target: &Point3r, up: &Vector3r) -> Option<Mat4> {
         return None;
     }
     let true_up = right.cross(forward);
-    let eye_coords = eye.coords;
+    let eye_coords = *eye.coords();
     Some(Mat4::from_rows([
         [right.x, right.y, right.z, -right.dot(eye_coords)],
         [true_up.x, true_up.y, true_up.z, -true_up.dot(eye_coords)],

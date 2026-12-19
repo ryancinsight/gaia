@@ -12,7 +12,8 @@
     reason = "criterion_main! generates an undocumented public fn in this crate root"
 )]
 
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
+use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
+use std::hint::black_box;
 
 use gaia::application::welding::MeshWelder;
 use gaia::domain::core::index::VertexId;

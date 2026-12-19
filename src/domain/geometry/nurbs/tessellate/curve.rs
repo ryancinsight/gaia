@@ -27,7 +27,7 @@ pub fn tessellate_curve<T: Scalar>(
 
     // Start with the first point, then adaptively fill in each segment
     let mut result: Vec<leto::geometry::Point3<T>> = Vec::with_capacity(segs * 2 + 1);
-    result.push(leto::geometry::Point3::from(curve.point(t0)));
+    result.push(leto::geometry::Point3::from_coords(curve.point(t0)));
 
     for i in 0..segs {
         let ta = uniform_parameter(t0, t1, i, segs);
@@ -52,7 +52,7 @@ fn subdivide_curve_segment<T: Scalar>(
     result: &mut Vec<leto::geometry::Point3<T>>,
 ) {
     if depth >= opts.max_depth {
-        result.push(leto::geometry::Point3::from(curve.point(tb)));
+        result.push(leto::geometry::Point3::from_coords(curve.point(tb)));
         return;
     }
 
@@ -75,7 +75,7 @@ fn subdivide_curve_segment<T: Scalar>(
         subdivide_curve_segment(curve, ta, tm, depth + 1, opts, result);
         subdivide_curve_segment(curve, tm, tb, depth + 1, opts, result);
     } else {
-        result.push(leto::geometry::Point3::from(curve.point(tb)));
+        result.push(leto::geometry::Point3::from_coords(curve.point(tb)));
     }
 }
 

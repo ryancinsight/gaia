@@ -62,8 +62,8 @@ At the review basis, `main` still declares 0.8.0. The published tag uses Rand 0.
 
 | Boundary | Evidence Gaia needs |
 | --- | --- |
-| Public geometry and scalar providers | Leto `^0.53.0` supplies point/vector types, Eunomia `^0.13.1` supplies the scalar traits, and Aequitas `^0.11.0` supplies typed quantities for channel construction. Cross-check public types and trait identities in the normalized package with a consumer that also imports the providers. Review exposed types and bounds before adopting a new provider line. |
-| Internal scheduling, allocation and archive | Record the released versions for Moirai Runtime `^0.12.0`, Mnemosyne Memory `^0.11.0` and its Arena dependency, Melinoe `^0.10.0`, and Consus ZIP `^0.5.0`. Test parallel/serial mesh invariants, storage lifetimes and 3MF ZIP/XML on the selected published graph. Document necessary target-specific or test-only graph differences. |
+| Public geometry and scalar providers | Leto `^0.54.0` supplies point/vector types, Eunomia `^0.13.1` supplies the scalar traits, and Aequitas `^0.11.0` supplies typed quantities for channel construction. Cross-check public types and trait identities in the normalized package with a consumer that also imports the providers. Review exposed types and bounds before adopting a new provider line. |
+| Internal scheduling, allocation and archive | Record the released versions for Moirai Runtime `^0.12.1`, Mnemosyne Memory `^0.11.0` and its Arena dependency, Melinoe `^0.10.2`, and Consus ZIP `^0.5.0`. Test parallel/serial mesh invariants, storage lifetimes and 3MF ZIP/XML on the selected published graph. Document necessary target-specific or test-only graph differences. |
 | Downstream and Atlas | Published provider graph → packaged Gaia candidate → representative consumer workflows → Gaia registry publication → consumer-owned pins and Atlas gitlink/evidence updates. [ADR 0010](docs/adr/0010-release-scope-1-0.md) assigns Ares contact geometry and full CFDrs/Kwavers migration to M-ecosystem. Candidate smoke evidence qualifies Gaia's contracts while the downstream releases proceed on their own boards. |
 
 <a id="M-robustness"></a>
@@ -611,7 +611,7 @@ never in an optimization pass. The audit's finding still holds.
 - priority: verification
 - needs: GAIA-019
 - scope: `.github/workflows/ci.yml`, Cargo execution in
-  `scripts/float_cmp_budget.py`, and shared helpers in `scripts/lockfile.py`.
+  `scripts/float_cmp_budget.py`.
 - acceptance: the script reports the 44-emission inventory, checks the base
   ceiling and suppressions, and the hosted gate passes on its exact revision.
 - basis: `34f0229`

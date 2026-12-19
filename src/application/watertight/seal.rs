@@ -73,11 +73,11 @@ pub fn seal_boundary_loops(
         debug_assert!(boundary_loop.len() >= 3);
 
         // Compute centroid
-        let mut centroid = Point3r::origin();
+        let mut sum = Vector3r::zeros();
         for &vid in boundary_loop {
-            centroid.coords += vertex_pool.position(vid).coords;
+            sum += *vertex_pool.position(vid).coords();
         }
-        centroid.coords /= Real::from_count(boundary_loop.len());
+        let centroid = Point3r::from_coords(sum / Real::from_count(boundary_loop.len()));
 
         let centroid_id = vertex_pool.insert_or_weld(centroid, Vector3r::zeros());
 

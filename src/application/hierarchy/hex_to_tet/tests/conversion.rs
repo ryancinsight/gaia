@@ -26,16 +26,16 @@ mod tests {
             "Converted tetrahedron must have 4 unique vertices"
         );
 
-        let p0 = mesh.vertices.position(vertices[0]).coords;
-        let p1 = mesh.vertices.position(vertices[1]).coords;
-        let p2 = mesh.vertices.position(vertices[2]).coords;
-        let p3 = mesh.vertices.position(vertices[3]).coords;
+        let p0 = *mesh.vertices.position(vertices[0]).coords();
+        let p1 = *mesh.vertices.position(vertices[1]).coords();
+        let p2 = *mesh.vertices.position(vertices[2]).coords();
+        let p3 = *mesh.vertices.position(vertices[3]).coords();
         (p1 - p0).cross(p2 - p0).dot(p3 - p0).abs()
     }
 
     fn assert_no_degenerate_tets(mesh: &IndexedMesh<f64>) {
         let bounds = mesh.bounding_box();
-        let length_scale = (bounds.max.coords - bounds.min.coords).norm();
+        let length_scale = (bounds.max - bounds.min).norm();
         let volume_tol = length_scale.powi(3) * 1e-12;
 
         for (i, cell) in mesh.cells().iter().enumerate() {

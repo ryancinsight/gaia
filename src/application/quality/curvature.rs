@@ -80,9 +80,9 @@ pub fn vertex_mean_curvature<T: Scalar>(mesh: &IndexedMesh<T>) -> Vec<T> {
         let pb = mesh.vertices.position(face.vertices[1]);
         let pc = mesh.vertices.position(face.vertices[2]);
 
-        let va = pa.coords;
-        let vb = pb.coords;
-        let vc = pc.coords;
+        let va = *pa.coords();
+        let vb = *pb.coords();
+        let vc = *pc.coords();
 
         // Cotangent at each vertex: cot(θ) = dot(e1, e2) / |e1 × e2|
         let cross_a = (vb - va).cross(vc - va);
