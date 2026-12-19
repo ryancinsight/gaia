@@ -28,3 +28,16 @@ pub struct RenderStats {
     /// pixel already written by a coplanar neighbour at exactly equal depth.
     pub fragments_passed: usize,
 }
+
+impl core::ops::AddAssign for RenderStats {
+    /// Accumulate another draw's counters, as a multi-draw
+    /// [`Frame`](super::frame::Frame) does.
+    fn add_assign(&mut self, other: Self) {
+        self.faces_considered += other.faces_considered;
+        self.degenerate_faces += other.degenerate_faces;
+        self.backface_culled += other.backface_culled;
+        self.near_plane_clipped += other.near_plane_clipped;
+        self.triangles_rasterized += other.triangles_rasterized;
+        self.fragments_passed += other.fragments_passed;
+    }
+}

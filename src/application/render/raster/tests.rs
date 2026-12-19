@@ -8,7 +8,9 @@ use super::error::RenderError;
 use super::renderer::Renderer;
 use super::settings::{CullMode, RenderSettings};
 use super::stats::RenderStats;
-use super::tests_support::{assert_coverage_agrees, camera_facing_cube, cube, quad_facing_camera};
+use super::tests_support::{
+    assert_coverage_agrees, camera_facing_cube, cube, cube_between, quad_facing_camera,
+};
 use super::MAX_PIXELS;
 
 #[test]
@@ -354,4 +356,52 @@ fn resizing_reallocates_depth_and_clears_it() {
         )
         .expect("render");
     assert!(stats.fragments_passed > 0);
+}
+
+/// Regression for gaia#327. Under a perspective camera a face is front-facing
+/// when the eye is on its outward side, not when its normal opposes the view
+/// axis. A closed cube beside the view axis has a side face (`-y`) whose
+/// normal is perpendicular to the view axis but which faces the eye; the old
+/// `n · forward >= 0` test culled it and the background showed through 490 of
+/// its pixels. On a closed, outward-wound mesh back-face culling must not
+/// change a single pixel.
+#[test]
+fn culling_an_off_axis_closed_mesh_keeps_every_visible_face() {
+    let mesh = cube_between([-1.0, 2.0, -1.0], [1.0, 4.0, 1.0]);
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 10.0);
+    let mut renderer = Renderer::new(200, 200).expect("viewport");
+    let mut culled_color = vec![0_u32; 200 * 200];
+    let mut unculled_color = vec![0_u32; 200 * 200];
+
+    let culled = renderer
+        .render(&mesh, &cam, &mut culled_color, &RenderSettings::default())
+        .expect("render");
+    renderer
+        .render(
+            &mesh,
+            &cam,
+            &mut unculled_color,
+            &RenderSettings {
+                cull: CullMode::None,
+                ..RenderSettings::default()
+            },
+        )
+        .expect("render");
+
+    let background = RenderSettings::default().background.packed();
+    let covered = |c: &[u32]| c.iter().filter(|&&p| p != background).count();
+    assert_eq!(
+        covered(&culled_color),
+        covered(&unculled_color),
+        "back-face culling uncovered pixels of a visible face"
+    );
+    // From (10, 0, 0) only the +x and -y faces face the eye.
+    assert_eq!(
+        culled.backface_culled, 8,
+        "four faces (eight triangles) face away from the eye"
+    );
+    assert_eq!(
+        culled_color, unculled_color,
+        "culling must not change a single pixel of a closed mesh"
+    );
 }

@@ -53,7 +53,8 @@ pub struct OrbitCamera {
 }
 
 impl OrbitCamera {
-    /// Create a camera looking at `target` from `distance` along the `-y` axis.
+    /// Create a camera at `target + distance * (1, 0, 0)`, looking down `-x` at
+    /// `target`.
     ///
     /// `distance` is clamped into the camera's usable range; a non-finite or
     /// non-positive value falls back to the far end of that range rather than

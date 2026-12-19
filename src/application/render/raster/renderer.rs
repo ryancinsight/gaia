@@ -4,20 +4,30 @@ use crate::domain::core::scalar::Real;
 use crate::domain::mesh::indexed::IndexedMesh;
 
 use super::super::camera::OrbitCamera;
-use super::super::transform::{to_homogeneous, transform};
-use super::clip::clip_against_near_plane;
+use super::super::view::RenderView;
 use super::error::RenderError;
-use super::rasterize::{rasterize, screen_triangle};
-use super::settings::{CullMode, RenderSettings};
+use super::frame::{Frame, FrameSettings, ViewState};
+use super::lighting::Rgb;
+use super::settings::RenderSettings;
 use super::stats::RenderStats;
+use super::style::{Shading, SurfaceStyle};
+use super::target::{AlphaMode, ColorTarget};
 use super::MAX_PIXELS;
 
-/// Rasterises meshes into a caller-owned colour buffer.
+/// Rasterises meshes into a caller-owned colour target.
+///
+/// Owns only the depth buffer and a per-vertex lighting cache that is reused
+/// across draws. [`Self::render`] is the one-mesh headlight
+/// path; [`Self::begin_frame`] is the general one: lit or headlight shading,
+/// any number of meshes per depth buffer, any [`ColorTarget`] layout.
 #[derive(Debug, Clone)]
 pub struct Renderer {
     width: u32,
     height: u32,
     depth: Vec<Real>,
+    /// Per-vertex colours of a Gouraud draw, kept so later draws reuse the
+    /// allocation.
+    vertex_colors: Vec<Rgb>,
 }
 
 impl Renderer {
@@ -33,6 +43,7 @@ impl Renderer {
             width: 0,
             height: 0,
             depth: Vec::new(),
+            vertex_colors: Vec::new(),
         };
         renderer.resize(width, height)?;
         Ok(renderer)
@@ -76,11 +87,88 @@ impl Renderer {
         &self.depth
     }
 
-    /// Render `mesh` into `color`.
+    /// Start a frame: clear the depth buffer, optionally clear `target`, and
+    /// return a [`Frame`] that any number of meshes can be drawn into against
+    /// that one depth buffer.
+    ///
+    /// Only the first `width * height` pixels of `target` are touched, so a
+    /// host may pass a larger buffer. A zero-sized viewport returns a frame in
+    /// which every draw is a no-op, before the target or the camera is
+    /// examined, because a window collapsed mid-drag is not an error.
+    ///
+    /// # Errors
+    ///
+    /// [`RenderError::ColorBufferTooSmall`] when `target` cannot hold the
+    /// frame, or [`RenderError::DegenerateCamera`] when the view has no usable
+    /// projection for the current aspect.
+    pub fn begin_frame<'a, V, T>(
+        &'a mut self,
+        view: &V,
+        target: &'a mut T,
+        settings: &FrameSettings,
+    ) -> Result<Frame<'a, T>, RenderError>
+    where
+        V: RenderView,
+        T: ColorTarget + ?Sized,
+    {
+        let pixels = pixel_count(self.width, self.height);
+        let (width, height) = (self.width, self.height);
+        if pixels == 0 {
+            return Ok(Frame {
+                width,
+                height,
+                depth: &mut self.depth[..0],
+                target,
+                vertex_colors: &mut self.vertex_colors,
+                view: None,
+                alpha: settings.alpha,
+                stats: RenderStats::default(),
+            });
+        }
+        let provided = target.pixel_capacity();
+        if provided < pixels {
+            return Err(RenderError::ColorBufferTooSmall {
+                needed: pixels,
+                provided,
+            });
+        }
+
+        let aspect = Real::from(width) / Real::from(height);
+        let view_projection = view
+            .view_projection(aspect)
+            .ok_or(RenderError::DegenerateCamera)?;
+
+        if let Some(clear) = settings.clear_color {
+            target.fill(pixels, T::encode(clear, settings.alpha));
+        }
+        let depth = &mut self.depth[..pixels];
+        depth.fill(0.0);
+
+        Ok(Frame {
+            width,
+            height,
+            depth,
+            target,
+            vertex_colors: &mut self.vertex_colors,
+            view: Some(ViewState {
+                eye: view.eye(),
+                forward: view.forward(),
+                near: view.near(),
+                view_projection,
+            }),
+            alpha: settings.alpha,
+            stats: RenderStats::default(),
+        })
+    }
+
+    /// Render `mesh` into `color` with the headlight flat shading of
+    /// `settings`.
     ///
     /// `color` is row-major `0xAARRGGBB`, `width * height` entries, and is fully
     /// overwritten — background first, then triangles. Only its first
     /// `width * height` entries are touched, so a host may pass a larger buffer.
+    /// This is a one-draw [`Self::begin_frame`]; use that directly for lit
+    /// shading, several meshes in one depth buffer, or an RGBA byte target.
     ///
     /// # Errors
     ///
@@ -94,89 +182,23 @@ impl Renderer {
         color: &mut [u32],
         settings: &RenderSettings,
     ) -> Result<RenderStats, RenderError> {
-        let mut stats = RenderStats::default();
-        let pixels = pixel_count(self.width, self.height);
-        if pixels == 0 {
-            return Ok(stats);
-        }
-        if color.len() < pixels {
-            return Err(RenderError::ColorBufferTooSmall {
-                needed: pixels,
-                provided: color.len(),
-            });
-        }
-
-        let aspect = Real::from(self.width) / Real::from(self.height);
-        let view_projection = camera
-            .view_projection(aspect)
-            .ok_or(RenderError::DegenerateCamera)?;
-        let near = camera.near();
-
-        let background = settings.background.packed();
-        color[..pixels].fill(background);
-        self.depth[..pixels].fill(0.0);
-
-        // The headlight sits on the view axis, pointing from the target back
-        // towards the eye.
-        let forward = camera.forward();
-        let light = -forward;
-
-        for face in mesh.faces.as_slice() {
-            stats.faces_considered += 1;
-            let [ia, ib, ic] = face.vertices;
-            let pa = *mesh.vertices.position(ia);
-            let pb = *mesh.vertices.position(ib);
-            let pc = *mesh.vertices.position(ic);
-
-            let raw_normal = (pb - pa).cross(pc - pa);
-            let normal_len = raw_normal.norm();
-            if !normal_len.is_finite() || normal_len <= 0.0 {
-                stats.degenerate_faces += 1;
-                continue;
-            }
-            let normal = raw_normal / normal_len;
-
-            if settings.cull == CullMode::Back && normal.dot(forward) >= 0.0 {
-                stats.backface_culled += 1;
-                continue;
-            }
-
-            let color_word = settings.material.shade(&normal, &light).packed();
-
-            let clip = [
-                transform(&view_projection, &to_homogeneous(&pa)),
-                transform(&view_projection, &to_homogeneous(&pb)),
-                transform(&view_projection, &to_homogeneous(&pc)),
-            ];
-            let (polygon, count) = clip_against_near_plane(&clip, near);
-            if count < 3 {
-                stats.near_plane_clipped += 1;
-                continue;
-            }
-
-            // Fan-triangulate the clipped polygon. The near plane can turn a
-            // triangle into a quad, and a fan covers both cases.
-            for i in 1..count - 1 {
-                let Some(tri) = screen_triangle(
-                    [polygon[0], polygon[i], polygon[i + 1]],
-                    self.width,
-                    self.height,
-                ) else {
-                    continue;
-                };
-                stats.triangles_rasterized += 1;
-                stats.fragments_passed += rasterize(
-                    tri,
-                    color_word,
-                    self.width,
-                    self.height,
-                    &mut color[..pixels],
-                    &mut self.depth[..pixels],
-                );
-            }
-        }
-
-        Ok(stats)
+        let mut frame = self.begin_frame(
+            camera,
+            color,
+            &FrameSettings {
+                clear_color: Some(settings.background),
+                alpha: AlphaMode::Straight,
+            },
+        )?;
+        frame.draw(
+            mesh,
+            &SurfaceStyle {
+                shading: Shading::Headlight(settings.material),
+                cull: settings.cull,
+                two_sided: false,
+            },
+        );
+        Ok(frame.finish())
     }
 }
 
