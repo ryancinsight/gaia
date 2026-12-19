@@ -1,6 +1,7 @@
 use aequitas::systems::si::{quantities::Length, units::Millimeter};
 
 use super::*;
+use crate::domain::core::index::VertexId;
 use crate::domain::geometry::tpms::Gyroid;
 
 fn mm(value: f64) -> Length<f64> {

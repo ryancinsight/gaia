@@ -77,6 +77,10 @@ hashbrown = "0.17"
 # 3MF export
 consus-zip = { version = "0.5.0", git = "https://github.com/ryancinsight/consus.git" }
 
+# Grid geometry shared with the Cartesian solvers: the sampled-field frame
+# (shape, origin, spacing, direction cosines) of the iso-surface extractor.
+gaia-cartesian = { version = "0.4.0", path = "crates/gaia-cartesian" }
+
 # Logging
 tracing = "0.1"
 

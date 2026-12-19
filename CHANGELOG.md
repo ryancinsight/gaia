@@ -31,6 +31,31 @@
   crates that construct these parameters — including the TPMS primitives'
   callers and channel profiles — move to 0.10.0. Not published.
 
+- [major] `gaia-mesh` 0.10.0 changes three existing behaviours, so meshes
+  built by the same calls differ from 0.9:
+  - TPMS marching cubes winds faces toward increasing `F`, the direction of
+    the stored gradient normals, so `build_tpms_sphere` faces agree with
+    their vertex normals. `build_tpms_box` and `build_tpms_box_graded` now
+    return the solid `{F < iso} ∩ box` with outward faces and positive
+    signed volume. The winding of every TPMS mesh is reversed. Fixes #334.
+  - TPMS marching cubes shares crossing vertices by lattice edge and no
+    longer merges them with the 1e-4 spatial weld, so vertex counts change.
+    On grids commensurate with the TPMS period, such as the default
+    `TpmsParams`, the weld had collapsed coincident crossings into
+    repeated-index faces and non-manifold edges: 34% of the faces of the
+    default Schwarz P sphere. The box builders' per-cell edge cache could not
+    share a vertex across cells and also relied on that weld. Fixes the
+    collapse reported in #331. Grid nodes that lie exactly on the level set
+    still produce coincident vertex positions, but each one has its own id,
+    so the mesh stays manifold.
+  - `IndexedMesh::recompute_normals` skips degenerate faces, through the
+    same gate as `triangle_normal` (it used to add `+z` to each of their
+    vertices), and sets a vertex's normal whenever its summed weight is
+    non-zero and finite, where it used to keep the old normal below the
+    length tolerance. Area sums scale with the square of the mesh size and
+    angle sums of sliver corners can be tiny, so small meshes no longer keep
+    stale normals.
+
 - [major] `gaia-mesh` 0.9.0 moves its public provider identities to
   Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
   `RealField`, quality thresholds take Aequitas quantities and welding and
@@ -64,6 +89,12 @@
   `f64::max(-0.0, 0.0)`, whose zero sign IEEE 754 leaves open, so Rust 1.95
   (the declared MSRV) returned `-0.0`. Fixes #377.
 
+- [patch] `gaia-mesh` 0.10.0: rows 202 and 203 of the marching-cubes
+  `TRI_TABLE` now match the canonical Lorensen–Cline/Bourke table. The old
+  rows left cracks and inconsistently oriented edges wherever those two
+  corner configurations occurred. A randomized test now covers all 256
+  configurations and requires a closed, consistently oriented surface.
+
 ### Added
 
 - [minor] `gaia-mesh` software renderer: Phong-family lighting and
@@ -93,6 +124,52 @@
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
   read-only flat slices and a transactional streaming builder for mesh import.
   Empty rows, duplicates and ordering are preserved.
+
+- [minor] `gaia-mesh` 0.10.0 adds `domain::geometry::isosurface`, which holds
+  the one marching-cubes implementation for gaia and the stack.
+  `marching_cubes::<S, R>(&SampledField<S>, &IsoSurfaceOptions)` extracts
+  an `IndexedMesh<R>` from a borrowed scalar grid. The grid is placed by a
+  `gaia_cartesian::OrthonormalGridFrame` (origin, per-axis spacing,
+  direction cosines, including mirrored frames) and laid out x-fastest,
+  x-slowest or with arbitrary strides. Values may be `f32`, `f64` or 8-, 16-
+  or 32-bit integers, and the code is monomorphised for each type. The
+  iso-value is an `f64` for every value type, so an integer label map is
+  thresholded between its levels (`0.5` between labels `0` and `1`) and no
+  crossing lands on a node. Each crossed grid edge gives exactly one
+  vertex, shared by edge key through a two-slab cache, with no weld
+  tolerance and no per-cell allocation. Faces point from the chosen
+  `Interior` (above or below the iso-value) to the exterior. Vertex normals can be zero, the outward field gradient, or
+  recomputed from the faces. The extractor replaces the copies in
+  ritk-filter (`MarchingCubesFilter`) and kwavers (`IsosurfaceExtractor`).
+  A test checks it against a port of the ritk-filter output. `gaia-mesh`
+  now depends on `gaia-cartesian` 0.4.
+
+- [minor] `IndexedMesh::smooth_laplacian` and `IndexedMesh::smooth_taubin`
+  smooth vertex positions with the umbrella operator. `LaplacianSmoothing`
+  defaults to the ritk-vtk `SmoothFilter` behaviour: 20 steps at λ = 0.5,
+  every vertex free. `TaubinSmoothing` applies Taubin's volume-preserving
+  λ|μ filter, with μ derived from λ and the pass-band frequency. Boundary
+  vertices can be free, fixed or slid along the boundary. Feature edges
+  above a dihedral angle become creases, and crease corners stay fixed.
+  The adjacency is built once in CSR form and the steps are double-buffered.
+
+- [minor] `IndexedMesh::recompute_normals_weighted(NormalWeighting)` adds
+  area weighting (the ritk-vtk `ComputeNormalsFilter` behaviour) and
+  angle weighting (Thürmer & Wüthrich) to the existing uniform average.
+  Angle weighting does not depend on how the surface is triangulated.
+  Faces are skipped through the same degeneracy gate as `triangle_normal`,
+  now exposed as `geometry::normal::triangle_cross`.
+
+- [minor] `VertexPool::insert_unique_deferred` and
+  `IndexedMesh::add_vertex_unique_deferred` append a vertex without a
+  spatial-hash insert, for producers whose sharing is exact by
+  construction. A later weld hashes the pending vertices first, in index
+  order, so it welds exactly as if they had been hashed on insertion.
+  Marching cubes appends this way, and smoothing drops the hash instead of
+  rebuilding it. With the TPMS samplers now writing their z-slices in place
+  in parallel, a 256³ `f32` sphere field extracts in 152 ms instead of
+  275 ms with 13 MB less peak memory, and a resolution-256 gyroid sphere
+  builds in 0.42 s instead of 1.55 s with 125 to 150 MB less peak memory.
 
 - [minor] `gaia-cartesian` 0.1.8 adds allocation-free owning node-anchored
   and midpoint-centered Cartesian grids with Aequitas-typed lengths and
@@ -143,6 +220,11 @@
   face crossings without storing a mesh.
 
 ### Changed
+
+- [patch] The TPMS sphere and box builders run on the shared
+  marching-cubes engine. The edge-vertex cache now holds two node slabs,
+  `5·n²` slots, instead of every edge in the grid, `3·n·(n+1)²` slots. The
+  box builders' per-cell `HashMap` is gone.
 
 - [patch] SDF volume meshing compacts snapped seeds in place, shares one
   link buffer across welding cells and sizes the tetrahedralizer from the

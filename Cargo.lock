@@ -465,6 +465,7 @@ dependencies = [
  "consus-zip",
  "criterion",
  "eunomia",
+ "gaia-cartesian",
  "geometry-predicates",
  "hashbrown",
  "leto",

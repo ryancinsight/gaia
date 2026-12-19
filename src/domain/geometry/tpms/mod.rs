@@ -26,7 +26,8 @@
 //! ```text
 //! tpms/
 //! ├── mod.rs              ← this file: Tpms trait + TpmsParams + build_tpms_sphere()
-//! ├── marching_cubes.rs   ← single copy of EDGE_TABLE, TRI_TABLE, extract()
+//! ├── marching_cubes.rs   ← TPMS sampling + extract(); tables and cell loop live in
+//! │                         geometry::isosurface (one copy, shared with sampled grids)
 //! ├── gyroid.rs           ← Gyroid: F = sin(kx)cos(ky)+…
 //! ├── schwarz_p.rs        ← SchwarzP: F = cos(kx)+cos(ky)+cos(kz)
 //! ├── schwarz_d.rs        ← SchwarzD: F = sin(kx)sin(ky)sin(kz)+…

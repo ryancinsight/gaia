@@ -18,17 +18,31 @@ pub fn triangle_normal<T: Scalar>(
     b: &Point3<T>,
     c: &Point3<T>,
 ) -> Option<Vector3<T>> {
-    let ab = b - a;
-    let ac = c - a;
-    let cross = ab.cross(ac);
+    triangle_cross(a, b, c).map(|(cross, len)| cross / len)
+}
+
+/// The cross product `(b − a) × (c − a)` of a triangle and its length (twice
+/// the area), or `None` if the triangle is degenerate.
+///
+/// The one degeneracy gate for triangle normals: [`triangle_normal`] and
+/// vertex-normal recomputation both use it, so a face is either degenerate
+/// everywhere or nowhere. A face is degenerate when twice its area is below
+/// [`Scalar::tolerance`] read as an area — the historical numeric threshold;
+/// squaring the length tolerance would change which faces are degenerate
+/// (#267).
+#[inline]
+#[must_use]
+pub fn triangle_cross<T: Scalar>(
+    a: &Point3<T>,
+    b: &Point3<T>,
+    c: &Point3<T>,
+) -> Option<(Vector3<T>, T)> {
+    let cross = (b - a).cross(c - a);
     let len = cross.norm();
-    // `len` is a cross-product magnitude (area). The gate keeps the historical
-    // numeric threshold; squaring the length tolerance would change which
-    // faces are degenerate (#267).
     if Area::from_base(len) < Area::from_base(T::tolerance().into_base()) {
         return None;
     }
-    Some(cross / len)
+    Some((cross, len))
 }
 
 /// Area-weighted normal of a triangle (magnitude = 2 × area).

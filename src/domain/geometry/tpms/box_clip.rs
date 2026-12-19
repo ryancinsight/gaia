@@ -17,22 +17,11 @@ use aequitas::systems::si::{quantities::Length, units::Millimeter};
 use eunomia::FloatElement;
 
 use crate::domain::geometry::primitives::PrimitiveError;
-use crate::domain::geometry::tpms::marching_cubes;
 use crate::domain::geometry::tpms::{kernel_wavenumber, millimetres, Tpms, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 
-use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
-use hashbrown::HashMap;
-use moirai::ParallelSlice;
-
-#[inline]
-fn triangle_edge_index(edge: i8) -> usize {
-    usize::from(
-        u8::try_from(edge)
-            .expect("TRI_TABLE emits non-negative edge indices while the sentinel guard is active"),
-    )
-}
+use crate::domain::geometry::isosurface::{march, Interior, Lattice};
 
 /// Evaluate the signed-distance field of the clipping box at one world-space sample point.
 fn box_sdf(wx: f64, wy: f64, wz: f64, bounds: [f64; 6]) -> f64 {
@@ -73,31 +62,28 @@ fn sample_box_field<S: Tpms + Send + Sync>(
 ) -> Vec<f64> {
     let [x0, y0, z0, ..] = bounds;
 
-    // Each iz-slice is independent: write to field[iz*gs*gs .. (iz+1)*gs*gs].
-    let iz_indices: Vec<usize> = (0..gs).collect();
-    let slices: Vec<Box<[f64]>> = iz_indices.par().map_collect(|&iz| {
-        let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
-        let mut slice = vec![0.0_f64; gs * gs];
-        for iy in 0..gs {
-            let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
-            for ix in 0..gs {
-                let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
-                let tpms_val = surface.field_mm(wx, wy, wz, k) - iso;
-                slice[iy * gs + ix] = tpms_val.max(box_sdf(wx, wy, wz, bounds));
+    // Each iz-slice is an independent chunk of the one field buffer, written
+    // in place in parallel, so the field is allocated once and never copied.
+    let mut field = vec![0.0_f64; gs * gs * gs];
+    moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
+        &mut field,
+        gs * gs,
+        |iz, slice| {
+            let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
+            for (iy, row) in slice.chunks_exact_mut(gs).enumerate() {
+                let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
+                for (ix, value) in row.iter_mut().enumerate() {
+                    let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
+                    let tpms_val = surface.field_mm(wx, wy, wz, k) - iso;
+                    *value = tpms_val.max(box_sdf(wx, wy, wz, bounds));
+                }
             }
-        }
-        slice.into_boxed_slice()
-    });
-
-    // Concatenate slices in iz order into the full field buffer.
-    let mut field = Vec::with_capacity(gs * gs * gs);
-    for slice in slices {
-        field.extend_from_slice(&slice);
-    }
+        },
+    );
     field
 }
 
-/// Choose an inward-pointing box-wall normal when the interpolated vertex lies on the box boundary.
+/// Choose the outward box-wall normal when the interpolated vertex lies on the box boundary.
 fn box_boundary_normal(
     wx: f64,
     wy: f64,
@@ -136,29 +122,40 @@ fn box_boundary_normal(
     }
 }
 
-/// Interpolate one marching-cubes edge crossing and add the resulting vertex to the mesh.
-fn interpolate_box_vertex(
+/// March the padded `gs³` box field and append the clipped surface to `mesh`.
+///
+/// Node `(ix, iy, iz)` sits at `bounds.min + (index − 1) · spacing`, one
+/// padding layer outside the box on each side. The filled phase is
+/// `max(F − iso, box_sdf) < 0`; faces point out of it, toward increasing `F`
+/// on the TPMS sheet and out of the box on the walls (gaia#334). Normals are
+/// the outward wall normal on the box boundary and `gradient_at` elsewhere.
+fn march_box(
     mesh: &mut IndexedMesh,
-    a: (usize, usize, usize),
-    b: (usize, usize, usize),
-    edge_values: (f64, f64),
+    field: &[f64],
+    gs: usize,
     spacing: (f64, f64, f64),
     bounds: [f64; 6],
-    gradient_at: impl Fn(f64, f64, f64) -> Vector3r,
-) -> VertexId {
+    mut gradient_at: impl FnMut(f64, f64, f64) -> Vector3r,
+) {
     let [x0, y0, z0, ..] = bounds;
-    let (va, vb) = edge_values;
     let (dx, dy, dz) = spacing;
-    let t = if (vb - va).abs() > 1e-15 {
-        (-va / (vb - va)).clamp(0.0, 1.0)
-    } else {
-        0.5
-    };
-    let wx = x0 + (f64::from_count(a.0) * (1.0 - t) + f64::from_count(b.0) * t - 1.0) * dx;
-    let wy = y0 + (f64::from_count(a.1) * (1.0 - t) + f64::from_count(b.1) * t - 1.0) * dy;
-    let wz = z0 + (f64::from_count(a.2) * (1.0 - t) + f64::from_count(b.2) * t - 1.0) * dz;
-    let normal = box_boundary_normal(wx, wy, wz, bounds, gradient_at(wx, wy, wz));
-    mesh.add_vertex(Point3r::new(wx, wy, wz), normal)
+    let lattice = Lattice::new_unchecked(field, [gs; 3], [1, gs, gs * gs]);
+    march(
+        &lattice,
+        0.0,
+        Interior::Below,
+        false,
+        mesh,
+        |crossing| {
+            let [ix, iy, iz] = crossing.index_position();
+            let wx = x0 + (ix - 1.0) * dx;
+            let wy = y0 + (iy - 1.0) * dy;
+            let wz = z0 + (iz - 1.0) * dz;
+            let normal = box_boundary_normal(wx, wy, wz, bounds, gradient_at(wx, wy, wz));
+            (Point3r::new(wx, wy, wz), normal)
+        },
+        |_, _| true,
+    );
 }
 
 // ── Parameters ────────────────────────────────────────────────────────────────
@@ -274,78 +271,10 @@ pub fn build_tpms_box<S: Tpms>(
 
     // Pre-sample field on padded grid.
     let field = sample_box_field(surface, bounds, params.iso_value, k, gs, dx, dy, dz);
-    let idx = |ix: usize, iy: usize, iz: usize| iz * gs * gs + iy * gs + ix;
-
     let mut mesh = IndexedMesh::new();
-    let mut cache: HashMap<(usize, usize, usize, usize), VertexId> =
-        HashMap::with_capacity(gs * gs * 3);
-
-    for iz in 0..(gs - 1) {
-        for iy in 0..(gs - 1) {
-            for ix in 0..(gs - 1) {
-                // Corner field values and sign configuration.
-                let mut cube_vals = [0.0_f64; 8];
-                let mut cube_cfg: usize = 0;
-                for (ci, &(cdx, cdy, cdz)) in marching_cubes::CORNERS.iter().enumerate() {
-                    let v = field[idx(ix + cdx, iy + cdy, iz + cdz)];
-                    cube_vals[ci] = v;
-                    if v < 0.0 {
-                        cube_cfg |= 1 << ci;
-                    }
-                }
-
-                let emask = marching_cubes::EDGE_TABLE[cube_cfg];
-                if emask == 0 {
-                    continue;
-                }
-
-                // Resolve or create vertex for each intersected edge.
-                let mut edge_vids: [Option<VertexId>; 12] = [None; 12];
-                for (ei, &[ca, cb]) in marching_cubes::EDGES.iter().enumerate() {
-                    if emask & (1 << ei) == 0 {
-                        continue;
-                    }
-                    let vid = *cache.entry((ix, iy, iz, ei)).or_insert_with(|| {
-                        let a = (
-                            ix + marching_cubes::CORNERS[ca].0,
-                            iy + marching_cubes::CORNERS[ca].1,
-                            iz + marching_cubes::CORNERS[ca].2,
-                        );
-                        let b = (
-                            ix + marching_cubes::CORNERS[cb].0,
-                            iy + marching_cubes::CORNERS[cb].1,
-                            iz + marching_cubes::CORNERS[cb].2,
-                        );
-                        interpolate_box_vertex(
-                            &mut mesh,
-                            a,
-                            b,
-                            (cube_vals[ca], cube_vals[cb]),
-                            (dx, dy, dz),
-                            bounds,
-                            |wx, wy, wz| surface.gradient_mm(wx, wy, wz, k),
-                        )
-                    });
-                    edge_vids[ei] = Some(vid);
-                }
-
-                // Emit triangles
-                let tri_row = &marching_cubes::TRI_TABLE[cube_cfg];
-                let mut ti = 0;
-                while ti + 2 < 16 && tri_row[ti] >= 0 {
-                    let e0 = triangle_edge_index(tri_row[ti]);
-                    let e1 = triangle_edge_index(tri_row[ti + 1]);
-                    let e2 = triangle_edge_index(tri_row[ti + 2]);
-                    if let (Some(v0), Some(v1), Some(v2)) =
-                        (edge_vids[e0], edge_vids[e1], edge_vids[e2])
-                    {
-                        mesh.add_face(v0, v1, v2);
-                    }
-                    ti += 3;
-                }
-            }
-        }
-    }
+    march_box(&mut mesh, &field, gs, (dx, dy, dz), bounds, |wx, wy, wz| {
+        surface.gradient_mm(wx, wy, wz, k)
+    });
 
     Ok(mesh)
 }
@@ -440,79 +369,21 @@ pub fn build_tpms_box_graded<S: Tpms>(
     }
 
     let mut mesh = IndexedMesh::new();
-    let mut cache: HashMap<(usize, usize, usize, usize), VertexId> =
-        HashMap::with_capacity(gs * gs * 3);
     let period_error: Cell<Option<PrimitiveError>> = Cell::new(None);
-
-    for iz in 0..(gs - 1) {
-        for iy in 0..(gs - 1) {
-            for ix in 0..(gs - 1) {
-                let mut cube_vals = [0.0_f64; 8];
-                let mut cube_cfg: usize = 0;
-                for (ci, &(cdx, cdy, cdz)) in marching_cubes::CORNERS.iter().enumerate() {
-                    let v = field[idx(ix + cdx, iy + cdy, iz + cdz)];
-                    cube_vals[ci] = v;
-                    if v < 0.0 {
-                        cube_cfg |= 1 << ci;
-                    }
-                }
-
-                let emask = marching_cubes::EDGE_TABLE[cube_cfg];
-                if emask == 0 {
-                    continue;
-                }
-
-                let mut edge_vids: [Option<VertexId>; 12] = [None; 12];
-                for (ei, &[ca, cb]) in marching_cubes::EDGES.iter().enumerate() {
-                    if emask & (1 << ei) == 0 {
-                        continue;
-                    }
-                    let vid = *cache.entry((ix, iy, iz, ei)).or_insert_with(|| {
-                        let a = (
-                            ix + marching_cubes::CORNERS[ca].0,
-                            iy + marching_cubes::CORNERS[ca].1,
-                            iz + marching_cubes::CORNERS[ca].2,
-                        );
-                        let b = (
-                            ix + marching_cubes::CORNERS[cb].0,
-                            iy + marching_cubes::CORNERS[cb].1,
-                            iz + marching_cubes::CORNERS[cb].2,
-                        );
-                        interpolate_box_vertex(
-                            &mut mesh,
-                            a,
-                            b,
-                            (cube_vals[ca], cube_vals[cb]),
-                            (dx, dy, dz),
-                            bounds,
-                            |wx, wy, wz| match kernel_k_at(&period_fn, wx, wy, wz) {
-                                Ok(local_k) => surface.gradient_mm(wx, wy, wz, local_k),
-                                Err(err) => {
-                                    period_error.set(Some(err));
-                                    Vector3r::y()
-                                }
-                            },
-                        )
-                    });
-                    edge_vids[ei] = Some(vid);
-                }
-
-                let tri_row = &marching_cubes::TRI_TABLE[cube_cfg];
-                let mut ti = 0;
-                while ti + 2 < 16 && tri_row[ti] >= 0 {
-                    let e0 = triangle_edge_index(tri_row[ti]);
-                    let e1 = triangle_edge_index(tri_row[ti + 1]);
-                    let e2 = triangle_edge_index(tri_row[ti + 2]);
-                    if let (Some(v0), Some(v1), Some(v2)) =
-                        (edge_vids[e0], edge_vids[e1], edge_vids[e2])
-                    {
-                        mesh.add_face(v0, v1, v2);
-                    }
-                    ti += 3;
-                }
+    march_box(
+        &mut mesh,
+        &field,
+        gs,
+        (dx, dy, dz),
+        bounds,
+        |wx, wy, wz| match kernel_k_at(&period_fn, wx, wy, wz) {
+            Ok(local_k) => surface.gradient_mm(wx, wy, wz, local_k),
+            Err(err) => {
+                period_error.set(Some(err));
+                Vector3r::y()
             }
-        }
-    }
+        },
+    );
     if let Some(err) = period_error.into_inner() {
         return Err(err);
     }

@@ -272,6 +272,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gaia-cartesian"
+version = "0.4.0"
+dependencies = [
+ "aequitas",
+ "eunomia",
+]
+
+[[package]]
 name = "gaia-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -286,6 +294,7 @@ dependencies = [
  "aequitas",
  "consus-zip",
  "eunomia",
+ "gaia-cartesian",
  "geometry-predicates",
  "hashbrown",
  "leto",
