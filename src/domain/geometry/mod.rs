@@ -12,7 +12,7 @@ pub mod ray;
 
 pub use aabb::Aabb;
 pub use direction_set::UnitSphereDirectionSet;
-pub use normal::{triangle_area_normal, triangle_centroid, triangle_normal};
+pub use normal::{triangle_area_normal, triangle_centroid, triangle_cross, triangle_normal};
 pub use plane::Plane;
 pub use polyline::{Polyline, PolylineError};
 pub use predicates::Orientation;

@@ -77,18 +77,22 @@
 
 ### Fixed
 
+- [patch] `gaia-cartesian` crossings that start exactly on a cell face
+  report a distance of `+0.0` on every supported toolchain. The clamp used
+  `f64::max(-0.0, 0.0)`, whose zero sign IEEE 754 leaves open, so Rust 1.95
+  (the declared MSRV) returned `-0.0`. Fixes #377.
+
 - [patch] `gaia-mesh` 0.10.0: rows 202 and 203 of the marching-cubes
   `TRI_TABLE` now match the canonical Lorensen–Cline/Bourke table. The old
   rows left cracks and inconsistently oriented edges wherever those two
   corner configurations occurred. A randomized test now covers all 256
   configurations and requires a closed, consistently oriented surface.
 
-- [patch] `gaia-cartesian` crossings that start exactly on a cell face
-  report a distance of `+0.0` on every supported toolchain. The clamp used
-  `f64::max(-0.0, 0.0)`, whose zero sign IEEE 754 leaves open, so Rust 1.95
-  (the declared MSRV) returned `-0.0`. Fixes #377.
-
 ### Added
+
+- [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
+  read-only flat slices and a transactional streaming builder for mesh import.
+  Empty rows, duplicates and ordering are preserved.
 
 - [minor] `gaia-mesh` 0.10.0 adds `domain::geometry::isosurface`, which holds
   the one marching-cubes implementation for gaia and the stack.
@@ -100,11 +104,10 @@
   or 32-bit integers, and the code is monomorphised for each type. The
   iso-value is an `f64` for every value type, so an integer label map is
   thresholded between its levels (`0.5` between labels `0` and `1`) and no
-  crossing lands on a node. Each
-  crossed grid edge gives exactly one vertex, shared by edge key through a
-  two-slab cache, with no weld tolerance and no per-cell allocation. Faces
-  point from the chosen `Interior` (above or below the iso-value) to the
-  exterior. Vertex normals can be zero, the outward field gradient, or
+  crossing lands on a node. Each crossed grid edge gives exactly one
+  vertex, shared by edge key through a two-slab cache, with no weld
+  tolerance and no per-cell allocation. Faces point from the chosen
+  `Interior` (above or below the iso-value) to the exterior. Vertex normals can be zero, the outward field gradient, or
   recomputed from the faces. The extractor replaces the copies in
   ritk-filter (`MarchingCubesFilter`) and kwavers (`IsosurfaceExtractor`).
   A test checks it against a port of the ritk-filter output. `gaia-mesh`
@@ -123,10 +126,19 @@
   area weighting (the ritk-vtk `ComputeNormalsFilter` behaviour) and
   angle weighting (Thürmer & Wüthrich) to the existing uniform average.
   Angle weighting does not depend on how the surface is triangulated.
+  Faces are skipped through the same degeneracy gate as `triangle_normal`,
+  now exposed as `geometry::normal::triangle_cross`.
 
-- [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
-  read-only flat slices and a transactional streaming builder for mesh import.
-  Empty rows, duplicates and ordering are preserved.
+- [minor] `VertexPool::insert_unique_deferred` and
+  `IndexedMesh::add_vertex_unique_deferred` append a vertex without a
+  spatial-hash insert, for producers whose sharing is exact by
+  construction. A later weld hashes the pending vertices first, in index
+  order, so it welds exactly as if they had been hashed on insertion.
+  Marching cubes appends this way, and smoothing drops the hash instead of
+  rebuilding it. With the TPMS samplers now writing their z-slices in place
+  in parallel, a 256³ `f32` sphere field extracts in 152 ms instead of
+  275 ms with 13 MB less peak memory, and a resolution-256 gyroid sphere
+  builds in 0.42 s instead of 1.55 s with 125 to 150 MB less peak memory.
 
 - [minor] `gaia-cartesian` 0.1.8 adds allocation-free owning node-anchored
   and midpoint-centered Cartesian grids with Aequitas-typed lengths and
