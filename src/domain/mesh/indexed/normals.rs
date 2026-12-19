@@ -3,6 +3,7 @@
 use super::IndexedMesh;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Scalar;
+use crate::domain::geometry::normal::triangle_cross;
 use leto::geometry::Vector3;
 
 /// How the normals of the faces around a vertex combine into its normal.
@@ -48,9 +49,12 @@ impl<T: Scalar> IndexedMesh<T> {
 
     /// Recompute all vertex normals from face geometry with the given weighting.
     ///
-    /// Degenerate faces (twice the area below [`Scalar::tolerance`]) contribute
-    /// nothing. A vertex whose weighted sum vanishes — no incident face, or
-    /// contributions that cancel — keeps its stored normal.
+    /// Degenerate faces (twice the area below [`Scalar::tolerance`], the gate
+    /// of [`triangle_normal`](crate::domain::geometry::normal::triangle_normal))
+    /// contribute nothing. A vertex whose weighted sum is exactly zero or not
+    /// finite — no incident face, or contributions that cancel — keeps its
+    /// stored normal. The test is scale-free: any non-zero sum has a
+    /// direction, however small the mesh or its angles.
     ///
     /// # Example
     ///
@@ -69,18 +73,15 @@ impl<T: Scalar> IndexedMesh<T> {
     /// ```
     pub fn recompute_normals_weighted(&mut self, weighting: NormalWeighting) {
         let mut sums: Vec<Vector3<T>> = vec![Vector3::<T>::zeros(); self.vertices.len()];
-        let tolerance = T::tolerance().into_base();
 
         for face in self.faces.iter() {
             let [ia, ib, ic] = face.vertices;
             let a = *self.vertices.position(ia);
             let b = *self.vertices.position(ib);
             let c = *self.vertices.position(ic);
-            let cross = (b - a).cross(c - a);
-            let twice_area = cross.norm();
-            if twice_area < tolerance {
+            let Some((cross, twice_area)) = triangle_cross(&a, &b, &c) else {
                 continue;
-            }
+            };
             match weighting {
                 NormalWeighting::Uniform => {
                     let unit = cross / twice_area;
@@ -108,9 +109,10 @@ impl<T: Scalar> IndexedMesh<T> {
             }
         }
 
+        let zero = <T as eunomia::NumericElement>::ZERO;
         for (i, sum) in sums.iter().enumerate() {
             let len = sum.norm();
-            if len > tolerance {
+            if len > zero && <T as eunomia::NumericElement>::is_finite(len) {
                 self.vertices
                     .set_normal(VertexId::from_usize(i), *sum / len);
             }

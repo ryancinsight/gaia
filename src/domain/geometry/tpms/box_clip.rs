@@ -22,7 +22,6 @@ use crate::domain::mesh::IndexedMesh;
 
 use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::isosurface::{march, Interior, Lattice};
-use moirai::ParallelSlice;
 
 /// Evaluate the signed-distance field of the clipping box at one world-space sample point.
 fn box_sdf(wx: f64, wy: f64, wz: f64, bounds: [f64; 6]) -> f64 {
@@ -63,27 +62,24 @@ fn sample_box_field<S: Tpms + Send + Sync>(
 ) -> Vec<f64> {
     let [x0, y0, z0, ..] = bounds;
 
-    // Each iz-slice is independent: write to field[iz*gs*gs .. (iz+1)*gs*gs].
-    let iz_indices: Vec<usize> = (0..gs).collect();
-    let slices: Vec<Box<[f64]>> = iz_indices.par().map_collect(|&iz| {
-        let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
-        let mut slice = vec![0.0_f64; gs * gs];
-        for iy in 0..gs {
-            let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
-            for ix in 0..gs {
-                let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
-                let tpms_val = surface.field_mm(wx, wy, wz, k) - iso;
-                slice[iy * gs + ix] = tpms_val.max(box_sdf(wx, wy, wz, bounds));
+    // Each iz-slice is an independent chunk of the one field buffer, written
+    // in place in parallel, so the field is allocated once and never copied.
+    let mut field = vec![0.0_f64; gs * gs * gs];
+    moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
+        &mut field,
+        gs * gs,
+        |iz, slice| {
+            let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
+            for (iy, row) in slice.chunks_exact_mut(gs).enumerate() {
+                let wy = y0 + (f64::from_count(iy) - 1.0) * dy;
+                for (ix, value) in row.iter_mut().enumerate() {
+                    let wx = x0 + (f64::from_count(ix) - 1.0) * dx;
+                    let tpms_val = surface.field_mm(wx, wy, wz, k) - iso;
+                    *value = tpms_val.max(box_sdf(wx, wy, wz, bounds));
+                }
             }
-        }
-        slice.into_boxed_slice()
-    });
-
-    // Concatenate slices in iz order into the full field buffer.
-    let mut field = Vec::with_capacity(gs * gs * gs);
-    for slice in slices {
-        field.extend_from_slice(&slice);
-    }
+        },
+    );
     field
 }
 

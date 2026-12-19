@@ -161,8 +161,8 @@ fn matches_the_retired_ritk_filter_output() {
         );
         let f = frame([nx, ny, nz], origin, spacing, direction);
         let field = SampledField::x_fastest(&data, f).expect("layout");
-        let mesh =
-            marching_cubes::<f32, f64>(&field, &IsoSurfaceOptions::new(iso)).expect("extract");
+        let mesh = marching_cubes::<f32, f64>(&field, &IsoSurfaceOptions::new(f64::from(iso)))
+            .expect("extract");
         let got = face_points(&mesh);
         assert!(!want.is_empty());
         assert_eq!(got.len(), want.len(), "triangle count");

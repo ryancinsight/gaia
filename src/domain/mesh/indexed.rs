@@ -206,6 +206,24 @@ impl<T: Scalar> IndexedMesh<T> {
         self.vertices.insert_unique(position, normal)
     }
 
+    /// Append a vertex that receives a fresh [`VertexId`] without entering
+    /// the vertex pool's spatial hash.
+    ///
+    /// For producers whose vertex sharing is exact by construction, such as
+    /// the marching-cubes edge cache: they never weld, so they skip the hash
+    /// insert. A later [`Self::add_vertex`] hashes the pending vertices first
+    /// and welds exactly as if they had been added with
+    /// [`Self::add_vertex_unique`] (see
+    /// [`VertexPool::insert_unique_deferred`](crate::infrastructure::storage::VertexPool::insert_unique_deferred)).
+    pub fn add_vertex_unique_deferred(
+        &mut self,
+        position: Point3<T>,
+        normal: Vector3<T>,
+    ) -> VertexId {
+        self.edges = None;
+        self.vertices.insert_unique_deferred(position, normal)
+    }
+
     /// Insert a vertex by position only (zero normal).
     pub fn add_vertex_pos(&mut self, position: Point3<T>) -> VertexId {
         self.edges = None;

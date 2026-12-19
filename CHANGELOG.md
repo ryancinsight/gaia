@@ -31,6 +31,31 @@
   crates that construct these parameters — including the TPMS primitives'
   callers and channel profiles — move to 0.10.0. Not published.
 
+- [major] `gaia-mesh` 0.10.0 changes three existing behaviours, so meshes
+  built by the same calls differ from 0.9:
+  - TPMS marching cubes winds faces toward increasing `F`, the direction of
+    the stored gradient normals, so `build_tpms_sphere` faces agree with
+    their vertex normals. `build_tpms_box` and `build_tpms_box_graded` now
+    return the solid `{F < iso} ∩ box` with outward faces and positive
+    signed volume. The winding of every TPMS mesh is reversed. Fixes #334.
+  - TPMS marching cubes shares crossing vertices by lattice edge and no
+    longer merges them with the 1e-4 spatial weld, so vertex counts change.
+    On grids commensurate with the TPMS period, such as the default
+    `TpmsParams`, the weld had collapsed coincident crossings into
+    repeated-index faces and non-manifold edges: 34% of the faces of the
+    default Schwarz P sphere. The box builders' per-cell edge cache could not
+    share a vertex across cells and also relied on that weld. Fixes the
+    collapse reported in #331. Grid nodes that lie exactly on the level set
+    still produce coincident vertex positions, but each one has its own id,
+    so the mesh stays manifold.
+  - `IndexedMesh::recompute_normals` skips degenerate faces, through the
+    same gate as `triangle_normal` (it used to add `+z` to each of their
+    vertices), and sets a vertex's normal whenever its summed weight is
+    non-zero and finite, where it used to keep the old normal below the
+    length tolerance. Area sums scale with the square of the mesh size and
+    angle sums of sliver corners can be tiny, so small meshes no longer keep
+    stale normals.
+
 - [major] `gaia-mesh` 0.9.0 moves its public provider identities to
   Eunomia 0.13, Aequitas 0.11 and Leto 0.53. `Scalar` extends Eunomia's
   `RealField`, quality thresholds take Aequitas quantities and welding and
@@ -52,30 +77,11 @@
 
 ### Fixed
 
-- [patch] `gaia-mesh` 0.10.1: rows 202 and 203 of the marching-cubes
+- [patch] `gaia-mesh` 0.10.0: rows 202 and 203 of the marching-cubes
   `TRI_TABLE` now match the canonical Lorensen–Cline/Bourke table. The old
   rows left cracks and inconsistently oriented edges wherever those two
   corner configurations occurred. A randomized test now covers all 256
   configurations and requires a closed, consistently oriented surface.
-
-- [patch] TPMS marching cubes winds faces toward increasing `F`, the
-  direction of the stored gradient normals, so `build_tpms_sphere` faces
-  agree with their vertex normals. `build_tpms_box` and
-  `build_tpms_box_graded` now return the solid `{F < iso} ∩ box` with outward
-  faces and positive signed volume. Fixes #334.
-
-- [patch] TPMS marching cubes shares crossing vertices by lattice edge and
-  stops merging them with the 1e-4 spatial weld. On grids commensurate with
-  the TPMS period, such as the default `TpmsParams`, the weld had collapsed
-  coincident crossings into repeated-index faces and non-manifold edges. On
-  the default Schwarz P sphere, 34% of faces were affected. The box builders'
-  per-cell edge cache could not share a vertex across cells and also relied
-  on that weld. Fixes the collapse reported in #331. Grid nodes that lie
-  exactly on the level set still produce coincident vertex positions, but
-  each one has its own id, so the mesh stays manifold.
-
-- [patch] `IndexedMesh::recompute_normals` skips degenerate faces. It used
-  to add `+z` to each of their vertices.
 
 - [patch] `gaia-cartesian` crossings that start exactly on a cell face
   report a distance of `+0.0` on every supported toolchain. The clamp used
@@ -84,14 +90,17 @@
 
 ### Added
 
-- [minor] `gaia-mesh` 0.10.1 adds `domain::geometry::isosurface`, which holds
+- [minor] `gaia-mesh` 0.10.0 adds `domain::geometry::isosurface`, which holds
   the one marching-cubes implementation for gaia and the stack.
-  `marching_cubes::<S, R>(&SampledField<S>, &IsoSurfaceOptions<S>)` extracts
+  `marching_cubes::<S, R>(&SampledField<S>, &IsoSurfaceOptions)` extracts
   an `IndexedMesh<R>` from a borrowed scalar grid. The grid is placed by a
   `gaia_cartesian::OrthonormalGridFrame` (origin, per-axis spacing,
   direction cosines, including mirrored frames) and laid out x-fastest,
   x-slowest or with arbitrary strides. Values may be `f32`, `f64` or 8-, 16-
-  or 32-bit integers, and the code is monomorphised for each type. Each
+  or 32-bit integers, and the code is monomorphised for each type. The
+  iso-value is an `f64` for every value type, so an integer label map is
+  thresholded between its levels (`0.5` between labels `0` and `1`) and no
+  crossing lands on a node. Each
   crossed grid edge gives exactly one vertex, shared by edge key through a
   two-slab cache, with no weld tolerance and no per-cell allocation. Faces
   point from the chosen `Interior` (above or below the iso-value) to the

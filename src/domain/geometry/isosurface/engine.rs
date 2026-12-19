@@ -198,28 +198,68 @@ impl SlabEdgeCache {
 
 /// Run marching cubes over `lattice` and append the surface to `mesh`.
 ///
-/// * `iso` — the iso-value; a node is interior iff it lies strictly on the
-///   `interior` side of it. Incomparable values (NaN) are exterior.
+/// * `iso` — the iso-value; a node is interior iff its value, widened to
+///   `f64`, lies strictly on the `interior` side of it. Incomparable values
+///   (NaN) are exterior. A real-valued `iso` lets an integer label map be
+///   thresholded between two levels, so no crossing lands on a node.
 /// * `mirrored` — the caller's index-to-world map reverses orientation.
 /// * `place` — maps a [`Crossing`] to the vertex position and normal. Called
 ///   exactly once per crossed lattice edge, in a deterministic order.
 /// * `keep` — decides whether a triangle (already wound outward) is emitted.
 ///
-/// New vertices are inserted with [`IndexedMesh::add_vertex_unique`]: sharing
-/// is exact and keyed by lattice edge, never by a distance tolerance.
+/// New vertices are appended with
+/// [`IndexedMesh::add_vertex_unique_deferred`]: sharing is exact and keyed by
+/// lattice edge, never by a distance tolerance, so the vertex pool's spatial
+/// hash is not built unless a later caller welds into the mesh.
 ///
 /// Lattices with fewer than two nodes on any axis contain no cell and leave
 /// `mesh` unchanged.
 pub(crate) fn march<S, R, P, K>(
     lattice: &Lattice<'_, S>,
-    iso: S,
+    iso: f64,
     interior: Interior,
+    mirrored: bool,
+    mesh: &mut IndexedMesh<R>,
+    place: P,
+    keep: K,
+) where
+    S: Copy + Into<f64>,
+    R: Scalar,
+    P: FnMut(&Crossing) -> (Point3<R>, Vector3<R>),
+    K: FnMut(&IndexedMesh<R>, [VertexId; 3]) -> bool,
+{
+    // One cell loop per side, so classification is a single comparison with
+    // no per-corner branch on `interior`.
+    match interior {
+        Interior::Above => {
+            march_side::<S, R, P, K, true>(lattice, iso, mirrored, mesh, place, keep);
+        }
+        Interior::Below => {
+            march_side::<S, R, P, K, false>(lattice, iso, mirrored, mesh, place, keep);
+        }
+    }
+}
+
+/// Whether `v` lies strictly on the interior side of `iso`: above it when
+/// `ABOVE`, below it otherwise. NaN is on neither side.
+#[inline]
+fn inside<const ABOVE: bool>(v: f64, iso: f64) -> bool {
+    if ABOVE {
+        v > iso
+    } else {
+        v < iso
+    }
+}
+
+fn march_side<S, R, P, K, const ABOVE: bool>(
+    lattice: &Lattice<'_, S>,
+    iso: f64,
     mirrored: bool,
     mesh: &mut IndexedMesh<R>,
     mut place: P,
     mut keep: K,
 ) where
-    S: Copy + PartialOrd + Into<f64>,
+    S: Copy + Into<f64>,
     R: Scalar,
     P: FnMut(&Crossing) -> (Point3<R>, Vector3<R>),
     K: FnMut(&IndexedMesh<R>, [VertexId; 3]) -> bool,
@@ -228,24 +268,19 @@ pub(crate) fn march<S, R, P, K>(
     if nx < 2 || ny < 2 || nz < 2 {
         return;
     }
-    let inside = |v: S| match interior {
-        Interior::Above => v > iso,
-        Interior::Below => v < iso,
-    };
-    let iso_f64: f64 = iso.into();
     let mut cache = SlabEdgeCache::new(nx, ny);
 
     for k in 0..nz - 1 {
         for j in 0..ny - 1 {
             for i in 0..nx - 1 {
-                let mut values = [iso; 8];
+                let mut values = [0.0_f64; 8];
                 let mut config = 0_usize;
                 for (corner, offset) in CORNER_OFFSET.iter().enumerate() {
-                    let v = lattice.at(i + offset[0], j + offset[1], k + offset[2]);
+                    let v: f64 = lattice
+                        .at(i + offset[0], j + offset[1], k + offset[2])
+                        .into();
                     values[corner] = v;
-                    if inside(v) {
-                        config |= 1 << corner;
-                    }
+                    config |= usize::from(inside::<ABOVE>(v, iso)) << corner;
                 }
                 let mask = EDGE_TABLE[config];
                 if mask == 0 {
@@ -263,9 +298,7 @@ pub(crate) fn march<S, R, P, K>(
                         continue;
                     }
                     let (lo, hi, axis) = EDGE_SPAN[edge];
-                    let lo_value: f64 = values[lo].into();
-                    let hi_value: f64 = values[hi].into();
-                    let t = crossing_fraction(iso_f64, lo_value, hi_value);
+                    let t = crossing_fraction(iso, values[lo], values[hi]);
                     let offset = CORNER_OFFSET[lo];
                     let crossing = Crossing {
                         node: [i + offset[0], j + offset[1], k + offset[2]],
@@ -274,7 +307,7 @@ pub(crate) fn march<S, R, P, K>(
                         lower_inside: config & (1 << lo) != 0,
                     };
                     let (position, normal) = place(&crossing);
-                    let vid = mesh.add_vertex_unique(position, normal);
+                    let vid = mesh.add_vertex_unique_deferred(position, normal);
                     // A raw id equal to the sentinel is left uncached; a second
                     // request for the same edge then reaches the vertex pool,
                     // whose `u32` index space is already exhausted and panics.

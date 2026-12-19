@@ -226,6 +226,13 @@ pub struct VertexPool<T: Scalar = f64> {
     vertices: Vec<VertexData<T>>,
     /// Spatial hash: grid cell → list of vertex indices in that cell.
     spatial_hash: HashMap<CellKey, CellIndices>,
+    /// Vertices `..hashed` are in `spatial_hash`. Later ones were appended
+    /// without a weld ([`Self::insert_unique_deferred`], or any insertion
+    /// after one) and enter the hash, in index order, the next time
+    /// [`Self::insert_or_weld`] looks something up. The deferred order is the
+    /// eager order, so a cell's index list, and with it every weld, is the
+    /// same as if each vertex had been hashed on insertion.
+    hashed: usize,
     /// Inverse of the quantization cell size (1 / `cell_size`).
     inv_cell_size: T,
     /// When `Some(tol_sq)`, `insert_or_weld` performs a distance check in the
@@ -239,6 +246,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::new(),
             spatial_hash: HashMap::new(),
+            hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: None,
         }
@@ -253,6 +261,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::new(),
             spatial_hash: HashMap::new(),
+            hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: Some(tolerance * tolerance),
         }
@@ -263,6 +272,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::with_capacity(capacity),
             spatial_hash: HashMap::with_capacity(capacity),
+            hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: None,
         }
@@ -273,6 +283,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::with_capacity(capacity),
             spatial_hash: HashMap::with_capacity(capacity),
+            hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: Some(tolerance * tolerance),
         }
@@ -344,6 +355,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::new(),
             spatial_hash: HashMap::new(),
+            hashed: 0,
             inv_cell_size: self.inv_cell_size,
             tolerance_sq: self.tolerance_sq,
         }
@@ -356,6 +368,7 @@ impl<T: Scalar> VertexPool<T> {
         Self {
             vertices: Vec::with_capacity(capacity),
             spatial_hash: HashMap::with_capacity(capacity),
+            hashed: 0,
             inv_cell_size: self.inv_cell_size,
             tolerance_sq: self.tolerance_sq,
         }
@@ -384,6 +397,7 @@ impl<T: Scalar> VertexPool<T> {
     /// 27 neighbouring cells and returns the closest existing vertex whose
     /// distance-squared is ≤ `tol_sq`. If none found, inserts a new vertex.
     pub fn insert_or_weld(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
+        self.sync_spatial_hash();
         let key = CellKey::from_point(&position, self.inv_cell_size);
 
         if let Some(tol_sq) = self.tolerance_sq {
@@ -424,23 +438,72 @@ impl<T: Scalar> VertexPool<T> {
         // No match — insert new vertex.
         let idx = VertexId::raw_from_usize(self.vertices.len());
         self.vertices.push(VertexData::new(position, normal));
-        self.spatial_hash
-            .entry(key)
-            .and_modify(|indices| indices.push(idx))
-            .or_insert(CellIndices::One(idx));
+        self.hash_vertex(key, idx);
+        self.hashed = self.vertices.len();
         VertexId::new(idx)
     }
 
     /// Insert a vertex **without** deduplication (forced insert).
+    ///
+    /// The vertex is hashed at once, so a later weld finds it at this
+    /// position, unless deferred vertices are already pending; it then
+    /// queues behind them (see [`Self::insert_unique_deferred`]).
     pub fn insert_unique(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         let idx = VertexId::raw_from_usize(self.vertices.len());
         let key = CellKey::from_point(&position, self.inv_cell_size);
         self.vertices.push(VertexData::new(position, normal));
+        if self.hashed + 1 == self.vertices.len() {
+            self.hash_vertex(key, idx);
+            self.hashed = self.vertices.len();
+        }
+        VertexId::new(idx)
+    }
+
+    /// Append a vertex **without** deduplication and without touching the
+    /// spatial hash.
+    ///
+    /// For bulk producers whose sharing is exact by construction — the
+    /// marching-cubes edge cache, a mesh read from an indexed file — and that
+    /// never weld: they pay only the push. Should a weld into the pool follow
+    /// ([`Self::insert_or_weld`]), the pending vertices are hashed first, in
+    /// index order, at their positions at that time, so the weld sees every
+    /// vertex exactly as eager hashing would have placed it.
+    pub fn insert_unique_deferred(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
+        let idx = VertexId::raw_from_usize(self.vertices.len());
+        self.vertices.push(VertexData::new(position, normal));
+        VertexId::new(idx)
+    }
+
+    /// Add `idx` to the index list of cell `key`.
+    #[inline]
+    fn hash_vertex(&mut self, key: CellKey, idx: u32) {
         self.spatial_hash
             .entry(key)
             .and_modify(|indices| indices.push(idx))
             .or_insert(CellIndices::One(idx));
-        VertexId::new(idx)
+    }
+
+    /// Hash every vertex appended since the hash was last complete.
+    fn sync_spatial_hash(&mut self) {
+        let len = self.vertices.len();
+        if self.hashed == len {
+            return;
+        }
+        if self.spatial_hash.is_empty() {
+            self.spatial_hash.reserve(len - self.hashed);
+        }
+        for index in self.hashed..len {
+            let key = CellKey::from_point(&self.vertices[index].position, self.inv_cell_size);
+            self.hash_vertex(key, VertexId::raw_from_usize(index));
+        }
+        self.hashed = len;
+    }
+
+    /// Drop the spatial hash after every position moved; it is rebuilt from
+    /// the current positions by the next weld, if one ever comes.
+    pub(crate) fn invalidate_spatial_hash(&mut self) {
+        self.spatial_hash.clear();
+        self.hashed = 0;
     }
 
     /// Get vertex data by ID.
@@ -518,16 +581,8 @@ impl<T: Scalar> VertexPool<T> {
 
     /// Rebuild the spatial hash after bulk position updates.
     pub(crate) fn rebuild_spatial_hash(&mut self) {
-        self.spatial_hash.clear();
-        let vertex_count = self.vertices.len();
-        for index in 0..vertex_count {
-            let key = CellKey::from_point(&self.vertices[index].position, self.inv_cell_size);
-            let raw = VertexId::raw_from_usize(index);
-            self.spatial_hash
-                .entry(key)
-                .and_modify(|indices| indices.push(raw))
-                .or_insert(CellIndices::One(raw));
-        }
+        self.invalidate_spatial_hash();
+        self.sync_spatial_hash();
     }
 
     /// Rescale the spatial index when every stored position is multiplied by
@@ -544,6 +599,7 @@ impl<T: Scalar> VertexPool<T> {
     pub fn clear(&mut self) {
         self.vertices.clear();
         self.spatial_hash.clear();
+        self.hashed = 0;
     }
 }
 
@@ -552,3 +608,6 @@ impl<T: Scalar> Default for VertexPool<T> {
         Self::default_millifluidic()
     }
 }
+
+#[cfg(test)]
+mod tests;

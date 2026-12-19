@@ -192,8 +192,7 @@ impl<T: Scalar> IndexedMesh<T> {
             return Ok(());
         }
         let adjacency = SmoothingAdjacency::build(self, params.boundary, feature, edge);
-        let factors = core::iter::repeat_n(lambda, params.iterations);
-        self.relax(&adjacency, factors);
+        self.relax(&adjacency, &[lambda], params.iterations);
         Ok(())
     }
 
@@ -222,35 +221,58 @@ impl<T: Scalar> IndexedMesh<T> {
         }
         let adjacency = SmoothingAdjacency::build(self, params.boundary, feature, edge);
         let (lambda, mu) = (params.lambda, params.mu());
-        let factors = (0..params.iterations).flat_map(|_| [lambda, mu]);
-        self.relax(&adjacency, factors);
+        self.relax(&adjacency, &[lambda, mu], params.iterations);
         Ok(())
     }
 
-    /// Apply one umbrella step per factor, double-buffered.
-    fn relax(&mut self, adjacency: &SmoothingAdjacency, factors: impl Iterator<Item = T>) {
+    /// Apply `iterations` rounds of one umbrella step per factor in
+    /// `factors`, double-buffered.
+    ///
+    /// Each step moves a vertex by `factor / degree` times the sum of its
+    /// neighbour offsets. That weight is computed once per vertex and factor
+    /// before the first step, with the same division a step would do, so the
+    /// loop multiplies only and the result is bit-identical to dividing every
+    /// step.
+    fn relax(&mut self, adjacency: &SmoothingAdjacency, factors: &[T], iterations: usize) {
+        let n = self.vertices.len();
+        let zero = <T as eunomia::NumericElement>::ZERO;
+        let weights: Vec<Vec<T>> = factors
+            .iter()
+            .map(|&factor| {
+                (0..n)
+                    .map(|v| match adjacency.neighbours(v).len() {
+                        0 => zero,
+                        degree => factor / T::from_usize(degree),
+                    })
+                    .collect()
+            })
+            .collect();
         let mut current: Vec<Point3<T>> = self.vertices.positions().copied().collect();
         let mut next = current.clone();
-        for factor in factors {
-            for (i, out) in next.iter_mut().enumerate() {
-                let p = current[i];
-                let neighbours = adjacency.neighbours(i);
-                if neighbours.is_empty() {
-                    *out = p;
-                    continue;
+        for _ in 0..iterations {
+            for weight in &weights {
+                for (i, out) in next.iter_mut().enumerate() {
+                    let p = current[i];
+                    let neighbours = adjacency.neighbours(i);
+                    if neighbours.is_empty() {
+                        *out = p;
+                        continue;
+                    }
+                    let mut sum = leto::geometry::Vector3::<T>::zeros();
+                    for &j in neighbours {
+                        sum += current[j as usize] - p;
+                    }
+                    *out = p + sum * weight[i];
                 }
-                let mut sum = leto::geometry::Vector3::<T>::zeros();
-                for &j in neighbours {
-                    sum += current[j as usize] - p;
-                }
-                *out = p + sum * (factor / T::from_usize(neighbours.len()));
+                core::mem::swap(&mut current, &mut next);
             }
-            core::mem::swap(&mut current, &mut next);
         }
         for (i, p) in current.into_iter().enumerate() {
             self.vertices.set_position(VertexId::from_usize(i), p);
         }
-        self.vertices.rebuild_spatial_hash();
+        // Every position moved: the weld index is rebuilt only if a later
+        // insertion welds into this mesh.
+        self.vertices.invalidate_spatial_hash();
     }
 }
 

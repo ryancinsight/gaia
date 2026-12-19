@@ -35,7 +35,6 @@ use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::isosurface::{march, Interior, Lattice};
 use crate::domain::mesh::IndexedMesh;
 use eunomia::FloatElement;
-use moirai::ParallelSlice;
 
 pub use crate::domain::geometry::isosurface::tables::{CORNERS, EDGES, EDGE_TABLE, TRI_TABLE};
 
@@ -130,24 +129,24 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
     let step = 2.0 * r / f64::from_count(n);
     let gs = n + 1;
 
-    // Pre-sample `F − iso` on the (n+1)³ node grid — each iz-slice is independent.
-    let iz_all: Vec<usize> = (0..=n).collect();
-    let field_slices: Vec<Box<[f64]>> = iz_all.par().map_collect(|&iz| {
-        let wz = -r + f64::from_count(iz) * step;
-        let mut slice = vec![0.0_f64; gs * gs];
-        for iy in 0..=n {
-            let wy = -r + f64::from_count(iy) * step;
-            for ix in 0..=n {
-                let wx = -r + f64::from_count(ix) * step;
-                slice[iy * gs + ix] = evaluator.field_mm(wx, wy, wz, k) - iso;
+    // Pre-sample `F − iso` on the (n+1)³ node grid. Each iz-slice is an
+    // independent chunk of the one field buffer, written in place in
+    // parallel, so the field is allocated once and never copied.
+    let mut field = vec![0.0_f64; gs * gs * gs];
+    moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
+        &mut field,
+        gs * gs,
+        |iz, slice| {
+            let wz = -r + f64::from_count(iz) * step;
+            for (iy, row) in slice.chunks_exact_mut(gs).enumerate() {
+                let wy = -r + f64::from_count(iy) * step;
+                for (ix, value) in row.iter_mut().enumerate() {
+                    let wx = -r + f64::from_count(ix) * step;
+                    *value = evaluator.field_mm(wx, wy, wz, k) - iso;
+                }
             }
-        }
-        slice.into_boxed_slice()
-    });
-    let mut field = Vec::with_capacity(gs * gs * gs);
-    for slice in field_slices {
-        field.extend_from_slice(&slice);
-    }
+        },
+    );
 
     // x-fastest layout: node (ix, iy, iz) is field[ix + gs·(iy + gs·iz)].
     let lattice = Lattice::new_unchecked(&field, [gs; 3], [1, gs, gs * gs]);

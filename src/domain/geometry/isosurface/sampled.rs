@@ -185,20 +185,28 @@ impl<'a, S: Copy> SampledField<'a, S> {
 }
 
 /// Parameters of [`marching_cubes`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct IsoSurfaceOptions<S> {
-    /// Level at which the surface is extracted.
-    pub iso_value: S,
+///
+/// The iso-value is an `f64` whatever the field's value type, because the
+/// level of a surface is a real number even when the samples are not: an
+/// integer label map is thresholded *between* two labels (`0.5` for the
+/// boundary of label `1` against background `0`), which puts every crossing
+/// at the midpoint of its edge. Thresholding at a label itself would put
+/// every crossing on a node, where several crossed edges share one position
+/// and their faces collapse to zero area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IsoSurfaceOptions {
+    /// Level at which the surface is extracted. Must be finite.
+    pub iso_value: f64,
     /// Which side of `iso_value` is enclosed.
     pub interior: Interior,
     /// Which vertex normals are stored.
     pub normals: VertexNormals,
 }
 
-impl<S> IsoSurfaceOptions<S> {
+impl IsoSurfaceOptions {
     /// Extract at `iso_value` with [`Interior::Above`] and gradient normals.
     #[must_use]
-    pub const fn new(iso_value: S) -> Self {
+    pub const fn new(iso_value: f64) -> Self {
         Self {
             iso_value,
             interior: Interior::Above,
@@ -223,10 +231,11 @@ impl<S> IsoSurfaceOptions<S> {
 
 /// Extract the iso-surface of a sampled field with marching cubes.
 ///
-/// `S` is the field's value type — any `Copy` type that orders against the
-/// iso-value and widens losslessly to `f64` (`f32`, `f64`, `u8`, `u16`, `u32`,
-/// `i8`, `i16`, `i32`) — and `R` the precision of the returned mesh. Both are
-/// monomorphised; classification compares `S` values directly, and
+/// `S` is the field's value type — any `Copy` type that widens losslessly to
+/// `f64` (`f32`, `f64`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32`) — and `R` the
+/// precision of the returned mesh. Both are monomorphised. Each sample is
+/// widened once and classified against the `f64` iso-value, so the widening
+/// is exact and an integer field can be thresholded between its levels;
 /// interpolation and placement run in `f64` before rounding to `R`.
 ///
 /// See the [module documentation](super) for the geometry, winding and
@@ -235,8 +244,7 @@ impl<S> IsoSurfaceOptions<S> {
 ///
 /// # Errors
 ///
-/// [`IsoSurfaceError::NonFiniteIsoValue`] when the iso-value widens to NaN
-/// or ±∞.
+/// [`IsoSurfaceError::NonFiniteIsoValue`] when the iso-value is NaN or ±∞.
 ///
 /// # Panics
 ///
@@ -244,13 +252,13 @@ impl<S> IsoSurfaceOptions<S> {
 /// vertex index space holds.
 pub fn marching_cubes<S, R>(
     field: &SampledField<'_, S>,
-    options: &IsoSurfaceOptions<S>,
+    options: &IsoSurfaceOptions,
 ) -> Result<IndexedMesh<R>, IsoSurfaceError>
 where
-    S: Copy + PartialOrd + Into<f64>,
+    S: Copy + Into<f64>,
     R: Scalar,
 {
-    let iso: f64 = options.iso_value.into();
+    let iso = options.iso_value;
     if !iso.is_finite() {
         return Err(IsoSurfaceError::NonFiniteIsoValue);
     }
@@ -265,7 +273,7 @@ where
     let mut mesh = IndexedMesh::<R>::new();
     march(
         &lattice,
-        options.iso_value,
+        iso,
         options.interior,
         placement.mirrored,
         &mut mesh,

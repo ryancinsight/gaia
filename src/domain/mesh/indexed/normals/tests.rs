@@ -106,3 +106,31 @@ fn degenerate_faces_and_isolated_vertices_keep_their_normals() {
         assert_eq!(normal(&mesh, a), keep);
     }
 }
+
+/// A non-degenerate face with a tiny corner angle still sets that corner's
+/// normal: the final test is scale-free, not the length tolerance.
+#[test]
+fn a_tiny_angle_sum_still_sets_the_normal() {
+    let mut mesh = IndexedMesh::new();
+    let stale = Vector3::new(0.0, 1.0, 0.0);
+    // Twice the area is 2e-9, just above the f64 degeneracy gate of 1e-9, and
+    // the angle at `a` is 2e-11 rad, below that gate read as a length.
+    let a = mesh.add_vertex_unique(Point3::new(0.0, 0.0, 0.0), stale);
+    let b = mesh.add_vertex_unique(Point3::new(10.0, 0.0, 0.0), stale);
+    let c = mesh.add_vertex_unique(Point3::new(10.0, 2e-10, 0.0), stale);
+    mesh.add_face(a, b, c);
+    for weighting in [
+        NormalWeighting::Uniform,
+        NormalWeighting::Area,
+        NormalWeighting::Angle,
+    ] {
+        mesh.recompute_normals_weighted(weighting);
+        for v in [a, b, c] {
+            assert_eq!(
+                normal(&mesh, v),
+                Vector3::new(0.0, 0.0, 1.0),
+                "{weighting:?}"
+            );
+        }
+    }
+}

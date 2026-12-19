@@ -327,7 +327,7 @@ where
 {
     let values: Vec<S> = sample(&ball.frame, |p| S::from(narrow(ball.field(p))));
     let field = SampledField::x_fastest(&values, ball.frame).expect("layout");
-    let options = IsoSurfaceOptions::new(S::from(0.0)).with_normals(normals);
+    let options = IsoSurfaceOptions::new(0.0).with_normals(normals);
     marching_cubes::<S, R>(&field, &options).expect("extract")
 }
 
@@ -424,18 +424,52 @@ fn integer_label_maps_extract_closed_surfaces() {
     let ball = Ball::new(IDENTITY);
     let labels: Vec<u8> = sample(&ball.frame, |p| u8::from(ball.field(p) > 0.0));
     let field = SampledField::x_fastest(&labels, ball.frame).expect("layout");
-    // Scaled u16 labels place the threshold half-way between the levels.
-    let wide: Vec<u16> = labels.iter().map(|&l| u16::from(l) * 2).collect();
+    let wide: Vec<u16> = labels.iter().map(|&l| u16::from(l)).collect();
     let wide_field = SampledField::x_fastest(&wide, ball.frame).expect("layout");
+    // The real-valued iso-value thresholds between the two levels, so the
+    // labels need no rescaling.
+    let options = IsoSurfaceOptions::new(0.5);
     for mesh in [
-        marching_cubes::<u8, f64>(&field, &IsoSurfaceOptions::new(0)).expect("extract"),
-        marching_cubes::<u16, f64>(&wide_field, &IsoSurfaceOptions::new(1)).expect("extract"),
+        marching_cubes::<u8, f64>(&field, &options).expect("extract"),
+        marching_cubes::<u16, f64>(&wide_field, &options).expect("extract"),
     ] {
         let (closed, chi) = topology(&mesh);
         assert!(closed);
         assert_eq!(chi, 2);
         assert!(signed_volume(&mesh, ball.centre) > 0.0);
     }
+}
+
+/// A `u8` label map thresholded at `0.5` puts every crossing at the midpoint
+/// of its edge, so no two vertices share a position and no face collapses
+/// (the label-map case of gaia#331).
+#[test]
+fn a_u8_label_map_at_half_has_no_zero_area_faces() {
+    let ball = Ball::new(ROTATION);
+    let labels: Vec<u8> = sample(&ball.frame, |p| u8::from(ball.field(p) > 0.0));
+    let field = SampledField::x_fastest(&labels, ball.frame).expect("layout");
+    let mesh = marching_cubes::<u8, f64>(&field, &IsoSurfaceOptions::new(0.5)).expect("extract");
+    assert!(mesh.face_count() > 0);
+    // Midpoint crossings sit at least half a pitch apart, so the smallest
+    // face spans at least a fixed fraction of a voxel face.
+    let pitch = ball.frame.spacing().map(|s| s.in_unit::<Millimeter>());
+    let min_pitch = pitch.iter().copied().fold(f64::INFINITY, f64::min);
+    for [a, b, c] in face_points(&mesh) {
+        let area = 0.5 * norm(cross(sub(b, a), sub(c, a)));
+        assert!(
+            area > 0.05 * min_pitch * min_pitch,
+            "face {a:?} {b:?} {c:?} has area {area}"
+        );
+    }
+    let mut positions: Vec<[u64; 3]> = mesh
+        .vertices
+        .iter()
+        .map(|(_, v)| to_f64(&v.position).map(f64::to_bits))
+        .collect();
+    let count = positions.len();
+    positions.sort_unstable();
+    positions.dedup();
+    assert_eq!(positions.len(), count, "two vertices share a position");
 }
 
 #[test]
