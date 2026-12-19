@@ -611,7 +611,7 @@ never in an optimization pass. The audit's finding still holds.
 - priority: verification
 - needs: GAIA-019
 - scope: `.github/workflows/ci.yml`, Cargo execution in
-  `scripts/float_cmp_budget.py`, and shared helpers in `scripts/lockfile.py`.
+  `scripts/float_cmp_budget.py`.
 - acceptance: the script reports the 44-emission inventory, checks the base
   ceiling and suppressions, and the hosted gate passes on its exact revision.
 - basis: `34f0229`
