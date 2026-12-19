@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.11.0]
+
+### Breaking
+
+- [major] The rasteriser's colour is Iris's shared `iris::color::Rgba8`
+  (iris-viz 0.2.6), the same type Métis's framebuffer uses, instead of a
+  Gaia-local copy. `Rgba8::new` is `Rgba8::rgba`, `packed()` is
+  `to_argb32()`, and `render::premultiply(c)` is `c.premultiplied()`, all
+  with identical arithmetic. The viewport default is `raster::color::DARK_GRAY`;
+  the unused `GRAY` and `LIGHT_GRAY` constants are removed.
+
+## [0.10.0]
+
 ### Breaking
 
 - [major] `gaia-cartesian` 0.4.0 types the Cartesian operation API.

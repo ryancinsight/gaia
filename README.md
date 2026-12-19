@@ -11,7 +11,7 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 
 ```toml
 [dependencies]
-gaia = { package = "gaia-mesh", version = "0.10.0" }
+gaia = { package = "gaia-mesh", version = "0.11.0" }
 ```
 
 Gaia 0.10 exposes geometry types from Leto 0.54 and requires

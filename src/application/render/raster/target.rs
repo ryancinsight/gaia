@@ -10,7 +10,7 @@
 //! Two layouts ship with the crate:
 //!
 //! - `[u32]` — `0xAARRGGBB`, row-major, top-down: the `metis-platform`
-//!   framebuffer word, as produced by [`Rgba8::packed`].
+//!   framebuffer word, as produced by [`Rgba8::to_argb32`].
 //! - [`RgbaBytes`] — four bytes per pixel in `R, G, B, A` order, the layout of
 //!   an RGBA8 image buffer (`ritk-snap`'s `RgbaImage`, a PNG encoder, a GPU
 //!   texture upload).
@@ -45,22 +45,9 @@ impl AlphaMode {
     pub fn apply(self, color: Rgba8) -> Rgba8 {
         match self {
             Self::Straight => color,
-            Self::Premultiplied => premultiply(color),
+            Self::Premultiplied => color.premultiplied(),
         }
     }
-}
-
-/// Multiply the colour channels by alpha, rounding to nearest.
-#[must_use]
-#[inline]
-pub fn premultiply(color: Rgba8) -> Rgba8 {
-    let alpha = u16::from(color.a);
-    // (c * a + 127) / 255 is round-to-nearest of c * a / 255 for 8-bit
-    // operands and never exceeds 255, so the conversion cannot fail.
-    let scale = |channel: u8| -> u8 {
-        u8::try_from((u16::from(channel) * alpha + 127) / 255).unwrap_or(u8::MAX)
-    };
-    Rgba8::new(scale(color.r), scale(color.g), scale(color.b), color.a)
 }
 
 /// A pixel buffer the renderer can write a frame into.
@@ -100,7 +87,7 @@ impl ColorTarget for [u32] {
 
     #[inline]
     fn encode(color: Rgba8, alpha: AlphaMode) -> u32 {
-        alpha.apply(color).packed()
+        alpha.apply(color).to_argb32()
     }
 
     fn fill(&mut self, count: usize, pixel: u32) {
@@ -169,23 +156,23 @@ mod tests {
     #[test]
     fn premultiplication_rounds_to_nearest_and_keeps_extremes() {
         assert_eq!(
-            premultiply(Rgba8::new(255, 128, 0, 255)),
-            Rgba8::new(255, 128, 0, 255)
+            Rgba8::rgba(255, 128, 0, 255).premultiplied(),
+            Rgba8::rgba(255, 128, 0, 255)
         );
         assert_eq!(
-            premultiply(Rgba8::new(255, 128, 1, 0)),
-            Rgba8::new(0, 0, 0, 0)
+            Rgba8::rgba(255, 128, 1, 0).premultiplied(),
+            Rgba8::rgba(0, 0, 0, 0)
         );
         // 200 * 128 / 255 = 100.39 -> 100; 255 * 128 / 255 = 128.
         assert_eq!(
-            premultiply(Rgba8::new(200, 255, 3, 128)),
-            Rgba8::new(100, 128, 2, 128)
+            Rgba8::rgba(200, 255, 3, 128).premultiplied(),
+            Rgba8::rgba(100, 128, 2, 128)
         );
     }
 
     #[test]
     fn both_layouts_store_the_same_colour() {
-        let c = Rgba8::new(10, 20, 30, 128);
+        let c = Rgba8::rgba(10, 20, 30, 128);
         assert_eq!(<[u32]>::encode(c, AlphaMode::Straight), 0x800A_141E);
         assert_eq!(RgbaBytes::encode(c, AlphaMode::Straight), [10, 20, 30, 128]);
         assert_eq!(

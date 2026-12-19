@@ -368,7 +368,7 @@ fn the_byte_target_and_alpha_modes_agree_with_the_word_target() {
         frame.draw(&sphere, &style);
         for (word, px) in words.iter().zip(bytes.chunks_exact(4)) {
             let [a, r, g, b] = word.to_be_bytes();
-            let want = mode.apply(Rgba8::new(r, g, b, a));
+            let want = mode.apply(Rgba8::rgba(r, g, b, a));
             assert_eq!(px, [want.r, want.g, want.b, want.a]);
         }
     }

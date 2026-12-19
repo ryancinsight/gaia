@@ -109,4 +109,4 @@ pub use settings::{CullMode, Material, RenderSettings};
 pub use source::{SoupPosition, SourceTriangle, TriangleSoup, TriangleSoupError, TriangleSource};
 pub use stats::RenderStats;
 pub use style::{Shading, SurfaceStyle};
-pub use target::{premultiply, AlphaMode, ColorTarget, RgbaBytes};
+pub use target::{AlphaMode, ColorTarget, RgbaBytes};

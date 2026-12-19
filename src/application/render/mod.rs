@@ -22,7 +22,7 @@
 //! 2. mouse and keyboard events, mapped onto the camera's semantic operations,
 //! 3. a present call.
 //!
-//! [`Rgba8::packed`] and [`Renderer::render`] agree with the host framebuffer
+//! [`Rgba8::to_argb32`] and [`Renderer::render`] agree with the host framebuffer
 //! used by `metis-platform` (`0xAARRGGBB`, row-major, top-down), so the handoff
 //! is a copy with no swizzle. Keeping that agreement here rather than in the
 //! host means the renderer can be exercised headlessly in this crate's tests.
@@ -87,10 +87,10 @@ pub mod view;
 
 pub use camera::{OrbitCamera, DEFAULT_FOV_Y};
 pub use raster::{
-    premultiply, AlphaMode, ColorTarget, CullMode, DirectionalLight, Frame, FrameSettings,
-    Interpolation, Material, PhongMaterial, RenderError, RenderSettings, RenderStats, Renderer,
-    Rgb, Rgba8, RgbaBytes, Shading, SoupPosition, SourceTriangle, SpecularModel, SurfaceStyle,
-    TriangleSoup, TriangleSoupError, TriangleSource, MAX_PIXELS,
+    AlphaMode, ColorTarget, CullMode, DirectionalLight, Frame, FrameSettings, Interpolation,
+    Material, PhongMaterial, RenderError, RenderSettings, RenderStats, Renderer, Rgb, Rgba8,
+    RgbaBytes, Shading, SoupPosition, SourceTriangle, SpecularModel, SurfaceStyle, TriangleSoup,
+    TriangleSoupError, TriangleSource, MAX_PIXELS,
 };
 pub use transform::Mat4;
 pub use view::{LookAtCamera, RenderView};
