@@ -41,6 +41,7 @@ pub enum AlphaMode {
 impl AlphaMode {
     /// Apply this convention to a straight-alpha colour.
     #[must_use]
+    #[inline]
     pub fn apply(self, color: Rgba8) -> Rgba8 {
         match self {
             Self::Straight => color,
@@ -51,6 +52,7 @@ impl AlphaMode {
 
 /// Multiply the colour channels by alpha, rounding to nearest.
 #[must_use]
+#[inline]
 pub fn premultiply(color: Rgba8) -> Rgba8 {
     let alpha = u16::from(color.a);
     // (c * a + 127) / 255 is round-to-nearest of c * a / 255 for 8-bit
@@ -76,7 +78,10 @@ pub trait ColorTarget {
     /// Encode a straight-alpha colour into a stored pixel under `alpha`.
     ///
     /// Called once per flat-shaded face and once per fragment for
-    /// interpolated shading, never per pixel of a fill.
+    /// interpolated shading, never per pixel of a fill. A draw passes the
+    /// same `alpha` for every call, as a constant of the face loop it was
+    /// compiled into, so an `#[inline]` implementation that matches on it has
+    /// the match folded away.
     fn encode(color: Rgba8, alpha: AlphaMode) -> Self::Pixel;
 
     /// Set the first `count` pixels to `pixel`.
@@ -93,6 +98,7 @@ impl ColorTarget for [u32] {
         self.len()
     }
 
+    #[inline]
     fn encode(color: Rgba8, alpha: AlphaMode) -> u32 {
         alpha.apply(color).packed()
     }
@@ -140,6 +146,7 @@ impl ColorTarget for RgbaBytes<'_> {
         self.pixels.len()
     }
 
+    #[inline]
     fn encode(color: Rgba8, alpha: AlphaMode) -> [u8; 4] {
         let c = alpha.apply(color);
         [c.r, c.g, c.b, c.a]

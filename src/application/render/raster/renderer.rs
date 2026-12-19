@@ -7,6 +7,7 @@ use super::super::camera::OrbitCamera;
 use super::super::view::RenderView;
 use super::error::RenderError;
 use super::frame::{Frame, FrameSettings, ViewState};
+use super::lighting::Rgb;
 use super::settings::RenderSettings;
 use super::stats::RenderStats;
 use super::style::{Shading, SurfaceStyle};
@@ -15,7 +16,8 @@ use super::MAX_PIXELS;
 
 /// Rasterises meshes into a caller-owned colour target.
 ///
-/// Owns only the depth buffer. [`Self::render`] is the one-mesh headlight
+/// Owns only the depth buffer and a per-vertex lighting cache that is reused
+/// across draws. [`Self::render`] is the one-mesh headlight
 /// path; [`Self::begin_frame`] is the general one: lit or headlight shading,
 /// any number of meshes per depth buffer, any [`ColorTarget`] layout.
 #[derive(Debug, Clone)]
@@ -23,6 +25,9 @@ pub struct Renderer {
     width: u32,
     height: u32,
     depth: Vec<Real>,
+    /// Per-vertex colours of a Gouraud draw, kept so later draws reuse the
+    /// allocation.
+    vertex_colors: Vec<Rgb>,
 }
 
 impl Renderer {
@@ -38,6 +43,7 @@ impl Renderer {
             width: 0,
             height: 0,
             depth: Vec::new(),
+            vertex_colors: Vec::new(),
         };
         renderer.resize(width, height)?;
         Ok(renderer)
@@ -113,6 +119,7 @@ impl Renderer {
                 height,
                 depth: &mut self.depth[..0],
                 target,
+                vertex_colors: &mut self.vertex_colors,
                 view: None,
                 alpha: settings.alpha,
                 stats: RenderStats::default(),
@@ -142,6 +149,7 @@ impl Renderer {
             height,
             depth,
             target,
+            vertex_colors: &mut self.vertex_colors,
             view: Some(ViewState {
                 eye: view.eye(),
                 forward: view.forward(),

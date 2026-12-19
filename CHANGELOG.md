@@ -81,7 +81,14 @@
   an `IndexedMesh` or borrowed slices (`TriangleSoup`) through
   `TriangleSource`. `LookAtCamera` adds an explicit eye/target/up camera next
   to `OrbitCamera`, both behind the sealed `RenderView` trait.
-  `Renderer::render` keeps its signature and output.
+  `Renderer::render` keeps its signature and output. Each draw resolves its
+  alpha convention, shading model and interpolation once into a face loop
+  compiled for that combination (`TriangleSource::visit_triangles` takes the
+  normals flag as a const parameter), and Gouraud lights each shared vertex
+  once per draw into a cache the renderer reuses, instead of once per
+  incident face. On a 160k-face sphere at 1024x768 the headlight render is
+  about 8% faster than 0.9 and Gouraud about 1.8x faster than lighting
+  every corner per face, with identical pixels.
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
   read-only flat slices and a transactional streaming builder for mesh import.

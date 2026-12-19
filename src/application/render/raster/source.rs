@@ -16,6 +16,14 @@ use crate::domain::mesh::indexed::IndexedMesh;
 /// One triangle as the renderer reads it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SourceTriangle {
+    /// The three corners' vertex indices, below
+    /// [`TriangleSource::vertex_count`].
+    ///
+    /// A draw that lights vertices (Gouraud) uses them as cache keys, so a
+    /// vertex shared by several faces is lit once per draw. A source without
+    /// shared vertices may number every corner on its own; an index at or past
+    /// the vertex count is lit per face instead of cached.
+    pub vertices: [usize; 3],
     /// The three corners, in winding order. Counter-clockwise seen from the
     /// front.
     pub positions: [Point3r; 3],
@@ -27,27 +35,38 @@ pub struct SourceTriangle {
 
 /// A collection of triangles the renderer can draw.
 pub trait TriangleSource {
+    /// How many vertices the triangles index into: one past the largest
+    /// [`SourceTriangle::vertices`] entry a cache needs to hold.
+    fn vertex_count(&self) -> usize;
+
     /// Call `visit` once per triangle, in order.
     ///
-    /// `with_normals` says whether the draw reads vertex normals. When it is
+    /// `WITH_NORMALS` says whether the draw reads vertex normals. When it is
     /// `false` a source should leave [`SourceTriangle::normals`] as `None` and
-    /// skip reading them, so flat shading does not pay for normal loads.
-    fn visit_triangles<F: FnMut(&SourceTriangle)>(&self, with_normals: bool, visit: F);
+    /// skip reading them, so flat shading does not pay for normal loads. It is
+    /// a const parameter so each case compiles to its own loop with no
+    /// per-face test.
+    fn visit_triangles<const WITH_NORMALS: bool, F: FnMut(&SourceTriangle)>(&self, visit: F);
 }
 
 impl TriangleSource for IndexedMesh<Real> {
+    fn vertex_count(&self) -> usize {
+        self.vertices.len()
+    }
+
     /// Vertex normals are read from the vertex pool; a vertex added by
     /// position only carries a zero normal and so uses the face normal.
-    fn visit_triangles<F: FnMut(&SourceTriangle)>(&self, with_normals: bool, mut visit: F) {
+    fn visit_triangles<const WITH_NORMALS: bool, F: FnMut(&SourceTriangle)>(&self, mut visit: F) {
         for face in self.faces.as_slice() {
             let [a, b, c] = face.vertices;
             visit(&SourceTriangle {
+                vertices: [a.as_usize(), b.as_usize(), c.as_usize()],
                 positions: [
                     *self.vertices.position(a),
                     *self.vertices.position(b),
                     *self.vertices.position(c),
                 ],
-                normals: with_normals.then(|| {
+                normals: WITH_NORMALS.then(|| {
                     [
                         *self.vertices.normal(a),
                         *self.vertices.normal(b),
@@ -205,8 +224,12 @@ fn slot(index: u32) -> usize {
 }
 
 impl<P: SoupPosition, N: SoupPosition> TriangleSource for TriangleSoup<'_, P, N> {
-    fn visit_triangles<F: FnMut(&SourceTriangle)>(&self, with_normals: bool, mut visit: F) {
-        let normals = self.normals.filter(|_| with_normals);
+    fn vertex_count(&self) -> usize {
+        self.positions.len()
+    }
+
+    fn visit_triangles<const WITH_NORMALS: bool, F: FnMut(&SourceTriangle)>(&self, mut visit: F) {
+        let normals = self.normals.filter(|_| WITH_NORMALS);
         for corners in self.triangles {
             let [a, b, c] = corners.map(slot);
             let position = |i: usize| {
@@ -214,6 +237,7 @@ impl<P: SoupPosition, N: SoupPosition> TriangleSource for TriangleSoup<'_, P, N>
                 Point3r::new(v.x, v.y, v.z)
             };
             visit(&SourceTriangle {
+                vertices: [a, b, c],
                 positions: [position(a), position(b), position(c)],
                 normals: normals.map(|normals| {
                     [
@@ -261,8 +285,10 @@ mod tests {
             .and_then(|s| s.with_normals(&normals))
             .expect("valid soup");
         let mut seen = Vec::new();
-        soup.visit_triangles(true, |t| seen.push(*t));
+        soup.visit_triangles::<true, _>(|t| seen.push(*t));
         assert_eq!(seen.len(), 2);
+        assert_eq!(seen[1].vertices, [2, 1, 0]);
+        assert_eq!(soup.vertex_count(), 3);
         assert_eq!(seen[1].positions[0], Point3r::new(0.0, 1.0, 0.5));
         assert_eq!(
             seen[0].normals.expect("normals")[2],

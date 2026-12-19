@@ -9,7 +9,7 @@ use super::frame::FrameSettings;
 use super::lighting::{DirectionalLight, Interpolation, PhongMaterial, SpecularModel};
 use super::renderer::Renderer;
 use super::settings::CullMode;
-use super::source::TriangleSoup;
+use super::source::{SourceTriangle, TriangleSoup, TriangleSource};
 use super::style::SurfaceStyle;
 use super::target::{AlphaMode, RgbaBytes};
 use super::tests_support::{
@@ -423,4 +423,67 @@ fn a_triangle_soup_matches_the_indexed_mesh_and_frames_can_draw_over() {
         let want = if *m == 0 { 0xFF11_2233 } else { *m };
         assert_eq!(*o, want);
     }
+}
+
+/// The same mesh with its vertex sharing hidden: no corner index is below the
+/// vertex count, so a Gouraud draw lights every corner per face.
+struct Unshared<'m>(&'m IndexedMesh<Real>);
+
+impl TriangleSource for Unshared<'_> {
+    fn vertex_count(&self) -> usize {
+        0
+    }
+
+    fn visit_triangles<const WITH_NORMALS: bool, F: FnMut(&SourceTriangle)>(&self, visit: F) {
+        self.0.visit_triangles::<WITH_NORMALS, _>(visit);
+    }
+}
+
+/// Lighting each vertex once per draw is an exact cache: outside and inside
+/// a two-sided sphere (where every visible face is a reversed back face), the
+/// cached draw writes the same pixels and counts as lighting every corner of
+/// every face, and a renderer reused for a smaller mesh keeps no stale entry.
+#[test]
+fn gouraud_vertex_lighting_is_cached_exactly() {
+    let sphere = uv_sphere(24, 48);
+    let lights = [
+        DirectionalLight::headlight(camera().forward()).expect("light"),
+        DirectionalLight::new(Vector3r::new(0.3, 1.0, 0.6), [0.9, 0.6, 0.4]).expect("light"),
+    ];
+    let style = SurfaceStyle::lit(PhongMaterial::default(), &lights)
+        .with_interpolation(Interpolation::Gouraud)
+        .double_sided();
+    let inside = LookAtCamera::new(
+        Point3r::new(0.3, 0.1, 0.0),
+        Point3r::new(-1.0, 0.0, 0.2),
+        Vector3r::new(0.0, 0.0, 1.0),
+    )
+    .with_clip_planes(0.01, 10.0);
+    let mut renderer = Renderer::new(SIZE, SIZE).expect("viewport");
+    let mut draw = |view: &LookAtCamera, mesh: &dyn Fn(&mut super::frame::Frame<'_, [u32]>)| {
+        let mut color = vec![0_u32; PIXELS];
+        let mut frame = renderer
+            .begin_frame(view, color.as_mut_slice(), &FrameSettings::default())
+            .expect("frame");
+        mesh(&mut frame);
+        let stats = frame.finish();
+        (color, stats)
+    };
+    for view in [camera(), inside] {
+        let cached = draw(&view, &|f| {
+            f.draw(&sphere, &style);
+        });
+        let per_face = draw(&view, &|f| {
+            f.draw(&Unshared(&sphere), &style);
+        });
+        assert!(cached.1.fragments_passed > 0);
+        assert_eq!(cached, per_face);
+    }
+    // A smaller mesh after a larger one: the reused cache must start unlit.
+    let small = uv_sphere(6, 12);
+    let reused = draw(&camera(), &|f| {
+        f.draw(&small, &style);
+    });
+    let fresh = render_from(&camera(), &small, &style);
+    assert_eq!(reused.0, fresh);
 }
