@@ -1,0 +1,405 @@
+//! Marching cubes over a borrowed, sampled scalar grid.
+
+use aequitas::systems::si::units::Millimeter;
+use gaia_cartesian::OrthonormalGridFrame;
+use leto::geometry::{Point3, Vector3};
+
+use super::engine::{march, Crossing, Lattice};
+use super::{Interior, VertexNormals};
+use crate::domain::core::scalar::Scalar;
+use crate::domain::mesh::IndexedMesh;
+
+/// Why a sampled field or an extraction request was rejected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum IsoSurfaceError {
+    /// The value slice does not hold exactly one value per grid node.
+    #[error("field holds {actual} values but the frame has {expected} nodes")]
+    LengthMismatch {
+        /// Node count of the frame.
+        expected: usize,
+        /// Length of the value slice.
+        actual: usize,
+    },
+    /// A stride is zero on an axis with more than one node, or the strided
+    /// layout reaches past the end of the value slice.
+    #[error("strides do not address every node inside the value slice")]
+    InvalidStrides,
+    /// The iso-value is NaN or infinite.
+    #[error("iso-value must be finite")]
+    NonFiniteIsoValue,
+}
+
+/// A scalar field sampled at the nodes of an oriented Cartesian grid.
+///
+/// The field borrows its values; nothing is copied. Index axis `c` has
+/// `frame.shape()[c]` nodes, pitch `frame.spacing()[c]`, world direction
+/// column `c` of `frame.direction()`, and memory stride `strides()[c]`, so
+/// node `(i, j, k)` is `values[i·s₀ + j·s₁ + k·s₂]`.
+///
+/// # Example
+///
+/// ```
+/// use aequitas::systems::si::{quantities::Length, units::Millimeter};
+/// use gaia::domain::geometry::isosurface::{
+///     marching_cubes, IsoSurfaceOptions, OrthonormalGridFrame, SampledField,
+/// };
+/// use gaia_cartesian::{AxisSpacing, WorldPosition};
+///
+/// let mm = Length::<f64>::from_unit::<Millimeter>;
+/// let frame = OrthonormalGridFrame::try_new(
+///     [2, 2, 2],
+///     [mm(0.0); 3].map(WorldPosition::from_length),
+///     [mm(1.0); 3].map(AxisSpacing::from_length),
+///     [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+/// )
+/// .unwrap();
+/// // One bright corner: a single triangle cutting off node (0, 0, 0).
+/// let values = [1.0_f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+/// let field = SampledField::x_fastest(&values, frame).unwrap();
+/// let mesh = marching_cubes::<f32, f64>(&field, &IsoSurfaceOptions::new(0.5)).unwrap();
+/// assert_eq!((mesh.vertex_count(), mesh.face_count()), (3, 1));
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct SampledField<'a, S> {
+    values: &'a [S],
+    frame: OrthonormalGridFrame<f64, 3>,
+    strides: [usize; 3],
+}
+
+impl<'a, S: Copy> SampledField<'a, S> {
+    /// Values stored with index axis 0 varying fastest (`i + nx·(j + ny·k)`):
+    /// VTK image data, ITK/ritk images with axes reversed into `(x, y, z)`
+    /// order, Fortran-order arrays.
+    ///
+    /// # Errors
+    ///
+    /// [`IsoSurfaceError::LengthMismatch`] unless `values` holds exactly one
+    /// value per node.
+    pub fn x_fastest(
+        values: &'a [S],
+        frame: OrthonormalGridFrame<f64, 3>,
+    ) -> Result<Self, IsoSurfaceError> {
+        let [nx, ny, _] = *frame.shape();
+        Self::exact(values, frame, [1, nx, nx * ny])
+    }
+
+    /// Values stored with index axis 0 varying slowest (`k + nz·(j + ny·i)`):
+    /// C-order `[nx][ny][nz]` arrays such as `leto::Array3` and `NumPy`
+    /// defaults.
+    ///
+    /// # Errors
+    ///
+    /// [`IsoSurfaceError::LengthMismatch`] unless `values` holds exactly one
+    /// value per node.
+    pub fn x_slowest(
+        values: &'a [S],
+        frame: OrthonormalGridFrame<f64, 3>,
+    ) -> Result<Self, IsoSurfaceError> {
+        let [_, ny, nz] = *frame.shape();
+        Self::exact(values, frame, [ny * nz, nz, 1])
+    }
+
+    /// Values at arbitrary element strides, e.g. a view into a larger array
+    /// or one component of an interleaved vector field.
+    ///
+    /// # Errors
+    ///
+    /// [`IsoSurfaceError::InvalidStrides`] when an axis with more than one
+    /// node has stride zero or the last node lies past the end of `values`.
+    pub fn with_strides(
+        values: &'a [S],
+        frame: OrthonormalGridFrame<f64, 3>,
+        strides: [usize; 3],
+    ) -> Result<Self, IsoSurfaceError> {
+        let shape = *frame.shape();
+        let mut last = 0_usize;
+        for (&n, &stride) in shape.iter().zip(&strides) {
+            if n > 1 && stride == 0 {
+                return Err(IsoSurfaceError::InvalidStrides);
+            }
+            last = (n - 1)
+                .checked_mul(stride)
+                .and_then(|reach| last.checked_add(reach))
+                .ok_or(IsoSurfaceError::InvalidStrides)?;
+        }
+        if last >= values.len() {
+            return Err(IsoSurfaceError::InvalidStrides);
+        }
+        Ok(Self {
+            values,
+            frame,
+            strides,
+        })
+    }
+
+    fn exact(
+        values: &'a [S],
+        frame: OrthonormalGridFrame<f64, 3>,
+        strides: [usize; 3],
+    ) -> Result<Self, IsoSurfaceError> {
+        if values.len() != frame.value_count() {
+            return Err(IsoSurfaceError::LengthMismatch {
+                expected: frame.value_count(),
+                actual: values.len(),
+            });
+        }
+        Ok(Self {
+            values,
+            frame,
+            strides,
+        })
+    }
+
+    /// The borrowed node values.
+    #[must_use]
+    pub const fn values(&self) -> &'a [S] {
+        self.values
+    }
+
+    /// The grid geometry.
+    #[must_use]
+    pub const fn frame(&self) -> &OrthonormalGridFrame<f64, 3> {
+        &self.frame
+    }
+
+    /// Element stride of each index axis.
+    #[must_use]
+    pub const fn strides(&self) -> [usize; 3] {
+        self.strides
+    }
+
+    /// The value at node `[i, j, k]`, or `None` outside the grid.
+    #[must_use]
+    pub fn value(&self, node: [usize; 3]) -> Option<S> {
+        let shape = self.frame.shape();
+        if node.iter().zip(shape).any(|(&i, &n)| i >= n) {
+            return None;
+        }
+        Some(self.lattice().at(node[0], node[1], node[2]))
+    }
+
+    fn lattice(&self) -> Lattice<'a, S> {
+        // The constructors checked that every node lies inside `values`.
+        Lattice::new_unchecked(self.values, *self.frame.shape(), self.strides)
+    }
+}
+
+/// Parameters of [`marching_cubes`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct IsoSurfaceOptions<S> {
+    /// Level at which the surface is extracted.
+    pub iso_value: S,
+    /// Which side of `iso_value` is enclosed.
+    pub interior: Interior,
+    /// Which vertex normals are stored.
+    pub normals: VertexNormals,
+}
+
+impl<S> IsoSurfaceOptions<S> {
+    /// Extract at `iso_value` with [`Interior::Above`] and gradient normals.
+    #[must_use]
+    pub const fn new(iso_value: S) -> Self {
+        Self {
+            iso_value,
+            interior: Interior::Above,
+            normals: VertexNormals::Gradient,
+        }
+    }
+
+    /// Set the enclosed side.
+    #[must_use]
+    pub const fn with_interior(mut self, interior: Interior) -> Self {
+        self.interior = interior;
+        self
+    }
+
+    /// Set the vertex normals.
+    #[must_use]
+    pub const fn with_normals(mut self, normals: VertexNormals) -> Self {
+        self.normals = normals;
+        self
+    }
+}
+
+/// Extract the iso-surface of a sampled field with marching cubes.
+///
+/// `S` is the field's value type — any `Copy` type that orders against the
+/// iso-value and widens losslessly to `f64` (`f32`, `f64`, `u8`, `u16`, `u32`,
+/// `i8`, `i16`, `i32`) — and `R` the precision of the returned mesh. Both are
+/// monomorphised; classification compares `S` values directly, and
+/// interpolation and placement run in `f64` before rounding to `R`.
+///
+/// See the [module documentation](super) for the geometry, winding and
+/// sharing guarantees. A grid with fewer than two nodes on an axis, or with
+/// no crossing, yields an empty mesh.
+///
+/// # Errors
+///
+/// [`IsoSurfaceError::NonFiniteIsoValue`] when the iso-value widens to NaN
+/// or ±∞.
+///
+/// # Panics
+///
+/// Panics if the surface needs more vertices than [`IndexedMesh`]'s `u32`
+/// vertex index space holds.
+pub fn marching_cubes<S, R>(
+    field: &SampledField<'_, S>,
+    options: &IsoSurfaceOptions<S>,
+) -> Result<IndexedMesh<R>, IsoSurfaceError>
+where
+    S: Copy + PartialOrd + Into<f64>,
+    R: Scalar,
+{
+    let iso: f64 = options.iso_value.into();
+    if !iso.is_finite() {
+        return Err(IsoSurfaceError::NonFiniteIsoValue);
+    }
+    let placement = Placement::new(field.frame());
+    let lattice = field.lattice();
+    let gradient_sign = match options.interior {
+        Interior::Above => -1.0,
+        Interior::Below => 1.0,
+    };
+    let with_gradient = options.normals == VertexNormals::Gradient;
+
+    let mut mesh = IndexedMesh::<R>::new();
+    march(
+        &lattice,
+        options.iso_value,
+        options.interior,
+        placement.mirrored,
+        &mut mesh,
+        |crossing: &Crossing| {
+            let world = placement.point(crossing.index_position());
+            let normal = if with_gradient {
+                placement.outward_normal(&lattice, crossing, gradient_sign)
+            } else {
+                [0.0; 3]
+            };
+            (
+                Point3::new(
+                    <R as Scalar>::from_f64(world[0]),
+                    <R as Scalar>::from_f64(world[1]),
+                    <R as Scalar>::from_f64(world[2]),
+                ),
+                Vector3::new(
+                    <R as Scalar>::from_f64(normal[0]),
+                    <R as Scalar>::from_f64(normal[1]),
+                    <R as Scalar>::from_f64(normal[2]),
+                ),
+            )
+        },
+        |_, _| true,
+    );
+    if let VertexNormals::Faces(weighting) = options.normals {
+        mesh.recompute_normals_weighted(weighting);
+    }
+    Ok(mesh)
+}
+
+/// The frame's index-to-world map in millimetres, prepared once.
+struct Placement {
+    origin: [f64; 3],
+    /// `linear[r][c] = direction[r][c] · spacing[c]`.
+    linear: [[f64; 3]; 3],
+    direction: [[f64; 3]; 3],
+    spacing: [f64; 3],
+    mirrored: bool,
+}
+
+impl Placement {
+    fn new(frame: &OrthonormalGridFrame<f64, 3>) -> Self {
+        let origin = frame.origin().map(|x| x.in_unit::<Millimeter>());
+        let spacing = frame.spacing().map(|s| s.in_unit::<Millimeter>());
+        let direction = *frame.direction();
+        let linear = direction.map(|row| {
+            [
+                row[0] * spacing[0],
+                row[1] * spacing[1],
+                row[2] * spacing[2],
+            ]
+        });
+        let d = direction;
+        let det = d[0][0] * (d[1][1] * d[2][2] - d[1][2] * d[2][1])
+            - d[0][1] * (d[1][0] * d[2][2] - d[1][2] * d[2][0])
+            + d[0][2] * (d[1][0] * d[2][1] - d[1][1] * d[2][0]);
+        Self {
+            origin,
+            linear,
+            direction,
+            spacing,
+            mirrored: det < 0.0,
+        }
+    }
+
+    /// `origin + D · (spacing ⊙ index)`. Zero coefficients contribute exact
+    /// zeros, so an identity direction reproduces `origin + spacing · index`
+    /// bit for bit.
+    #[inline]
+    fn point(&self, index: [f64; 3]) -> [f64; 3] {
+        let l = &self.linear;
+        core::array::from_fn(|r| {
+            self.origin[r] + (l[r][0] * index[0] + l[r][1] * index[1] + l[r][2] * index[2])
+        })
+    }
+
+    /// The field gradient at the crossing, mapped to world space, normalised
+    /// and multiplied by `sign`; the outward edge direction when the gradient
+    /// vanishes.
+    fn outward_normal<S>(
+        &self,
+        lattice: &Lattice<'_, S>,
+        crossing: &Crossing,
+        sign: f64,
+    ) -> [f64; 3]
+    where
+        S: Copy + Into<f64>,
+    {
+        let mut upper = crossing.node;
+        upper[crossing.axis] += 1;
+        let g0 = index_gradient(lattice, crossing.node);
+        let g1 = index_gradient(lattice, upper);
+        let t = crossing.t;
+        let local: [f64; 3] =
+            core::array::from_fn(|c| (g0[c] + (g1[c] - g0[c]) * t) / self.spacing[c]);
+        let d = &self.direction;
+        let world: [f64; 3] =
+            core::array::from_fn(|r| d[r][0] * local[0] + d[r][1] * local[1] + d[r][2] * local[2]);
+        let norm = (world[0] * world[0] + world[1] * world[1] + world[2] * world[2]).sqrt();
+        if norm > 0.0 && norm.is_finite() {
+            return world.map(|g| sign * g / norm);
+        }
+        // Degenerate gradient: the edge itself runs from the interior to the
+        // exterior endpoint, which is an outward direction.
+        let along = if crossing.lower_inside { 1.0 } else { -1.0 };
+        core::array::from_fn(|r| along * d[r][crossing.axis])
+    }
+}
+
+/// Finite-difference gradient at a node in index units: central inside the
+/// grid, one-sided on its boundary, zero along an axis with a single node.
+fn index_gradient<S: Copy + Into<f64>>(lattice: &Lattice<'_, S>, node: [usize; 3]) -> [f64; 3] {
+    let dims = lattice.dims();
+    let value = |n: [usize; 3]| -> f64 { lattice.at(n[0], n[1], n[2]).into() };
+    core::array::from_fn(|axis| {
+        let n = dims[axis];
+        let i = node[axis];
+        if n < 2 {
+            return 0.0;
+        }
+        let mut lo = node;
+        let mut hi = node;
+        let half = if i == 0 {
+            hi[axis] = 1;
+            1.0
+        } else if i == n - 1 {
+            lo[axis] = n - 2;
+            1.0
+        } else {
+            lo[axis] = i - 1;
+            hi[axis] = i + 1;
+            0.5
+        };
+        (value(hi) - value(lo)) * half
+    })
+}

@@ -373,8 +373,11 @@ mod components;
 mod measure;
 mod normals;
 mod orient;
+pub mod smooth;
 
 pub use builder::MeshBuilder;
+pub use normals::NormalWeighting;
+pub use smooth::{BoundaryConstraint, LaplacianSmoothing, SmoothingError, TaubinSmoothing};
 
 impl<T: Scalar> Default for IndexedMesh<T> {
     fn default() -> Self {

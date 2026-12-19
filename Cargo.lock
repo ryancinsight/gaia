@@ -459,12 +459,13 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "aequitas",
  "consus-zip",
  "criterion",
  "eunomia",
+ "gaia-cartesian",
  "geometry-predicates",
  "hashbrown",
  "leto",

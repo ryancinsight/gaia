@@ -11,5 +11,8 @@ pub mod indexed;
 pub mod tetrahedral;
 
 pub use halfedge::{with_mesh, HalfEdgeMesh};
-pub use indexed::{IndexedMesh, MeshBuilder};
+pub use indexed::{
+    BoundaryConstraint, IndexedMesh, LaplacianSmoothing, MeshBuilder, NormalWeighting,
+    SmoothingError, TaubinSmoothing,
+};
 pub use tetrahedral::TetrahedralMeshBuilder;

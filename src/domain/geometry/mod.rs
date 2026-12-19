@@ -2,6 +2,7 @@
 
 pub mod aabb;
 pub mod direction_set;
+pub mod isosurface;
 pub mod measure;
 pub mod normal;
 pub mod plane;
