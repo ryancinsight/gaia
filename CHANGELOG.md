@@ -52,12 +52,36 @@
 
 ### Fixed
 
+- [patch] `gaia-mesh` back-face culling in the software renderer tests the
+  eye against each face's plane (`n · (eye − a) > 0`) instead of the face
+  normal against the view axis. Under the perspective projection the old
+  test dropped visible off-axis faces of closed meshes, 16% of an off-axis
+  cube's footprint in the reported case. Images of on-axis scenes are
+  unchanged. Fixes #327.
+
 - [patch] `gaia-cartesian` crossings that start exactly on a cell face
   report a distance of `+0.0` on every supported toolchain. The clamp used
   `f64::max(-0.0, 0.0)`, whose zero sign IEEE 754 leaves open, so Rust 1.95
   (the declared MSRV) returned `-0.0`. Fixes #377.
 
 ### Added
+
+- [minor] `gaia-mesh` software renderer: Phong-family lighting and
+  multi-mesh frames. `Renderer::begin_frame` returns a `Frame` whose depth
+  buffer every `Frame::draw` shares, so several meshes occlude each other in
+  one image, optionally drawn over an uncleared target. `SurfaceStyle` picks
+  per draw between the existing headlight flat shading and `Shading::Lit`: a
+  `PhongMaterial` (per-channel ambient, diffuse and specular, shininess,
+  opacity) under any number of `DirectionalLight`s, with Blinn-Phong (default)
+  or classic Phong specular, evaluated per triangle, per vertex (Gouraud) or
+  per pixel with perspective-correct interpolated vertex normals (default).
+  `SurfaceStyle::double_sided` draws open surfaces with the side facing the
+  eye lit. Frames write `0xAARRGGBB` words or RGBA bytes (`RgbaBytes`), in
+  straight or premultiplied alpha, through the `ColorTarget` trait, and read
+  an `IndexedMesh` or borrowed slices (`TriangleSoup`) through
+  `TriangleSource`. `LookAtCamera` adds an explicit eye/target/up camera next
+  to `OrbitCamera`, both behind the sealed `RenderView` trait.
+  `Renderer::render` keeps its signature and output.
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
   read-only flat slices and a transactional streaming builder for mesh import.

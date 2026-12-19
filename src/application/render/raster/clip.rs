@@ -4,32 +4,60 @@ use crate::domain::core::scalar::Real;
 
 use super::super::transform::{lerp4, Vec4};
 
+/// A clip-space vertex and the `N` values it carries for interpolation.
+///
+/// `N` is fixed per shading mode — none for flat shading, a colour for
+/// per-vertex lighting, a position and a normal for per-pixel lighting — so
+/// each mode is monomorphised with exactly the state it interpolates and a
+/// clipped polygon stays on the stack.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ClipVertex<const N: usize> {
+    pub(super) position: Vec4,
+    pub(super) varyings: [Real; N],
+}
+
 /// Clip a triangle against the near plane `w >= near` in clip space.
 ///
 /// Sutherland-Hodgman over a single plane. A triangle clipped by one plane has
 /// at most four sides, so the output is a fixed array plus a count and this
-/// allocates nothing.
-pub(super) fn clip_against_near_plane(triangle: &[Vec4; 3], near: Real) -> ([Vec4; 4], usize) {
-    let mut out = [Vec4::zeros(); 4];
+/// allocates nothing. Varyings are interpolated with the same parameter as the
+/// position: clip coordinates are a linear map of homogeneous world
+/// coordinates, so the parameter that places the new vertex on the clipped
+/// edge places its world-space attributes on the same edge.
+pub(super) fn clip_against_near_plane<const N: usize>(
+    triangle: &[ClipVertex<N>; 3],
+    near: Real,
+) -> ([ClipVertex<N>; 4], usize) {
+    let mut out = [ClipVertex {
+        position: Vec4::zeros(),
+        varyings: [0.0; N],
+    }; 4];
     let mut count = 0;
     for i in 0..3 {
         let current = triangle[i];
         let next = triangle[(i + 1) % 3];
-        let current_inside = current[3] >= near;
-        let next_inside = next[3] >= near;
+        let current_inside = current.position[3] >= near;
+        let next_inside = next.position[3] >= near;
         if current_inside {
             out[count] = current;
             count += 1;
         }
         if current_inside != next_inside {
-            let denom = next[3] - current[3];
+            let denom = next.position[3] - current.position[3];
             // The two `w` values straddle `near`, so the denominator is
             // non-zero for finite input. Guard anyway: a non-finite `w` would
             // otherwise produce a NaN vertex that propagates through the whole
             // fan without ever failing a comparison.
             if denom != 0.0 && denom.is_finite() {
-                let t = (near - current[3]) / denom;
-                out[count] = lerp4(&current, &next, t);
+                let t = (near - current.position[3]) / denom;
+                let mut varyings = current.varyings;
+                for (v, n) in varyings.iter_mut().zip(next.varyings) {
+                    *v += (n - *v) * t;
+                }
+                out[count] = ClipVertex {
+                    position: lerp4(&current.position, &next.position, t),
+                    varyings,
+                };
                 count += 1;
             }
         }

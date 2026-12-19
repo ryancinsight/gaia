@@ -27,12 +27,14 @@ pub type Mat4 = FixedMatrix<Real, 4, 4>;
 pub type Vec4 = FixedVector<Real, 4>;
 
 /// Lift a position into homogeneous coordinates with `w = 1`.
+#[inline]
 #[must_use]
 pub fn to_homogeneous(p: &Point3r) -> Vec4 {
     Vec4::new([p.x, p.y, p.z, 1.0])
 }
 
 /// Apply `m` to a homogeneous vector.
+#[inline]
 #[must_use]
 pub fn transform(m: &Mat4, v: &Vec4) -> Vec4 {
     *m * *v

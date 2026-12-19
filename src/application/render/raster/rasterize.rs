@@ -3,31 +3,51 @@
 use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
 
-use super::super::transform::Vec4;
+use super::clip::ClipVertex;
+use super::target::ColorTarget;
 
-/// A screen-space vertex: pixel position plus the depth key.
+/// A screen-space vertex: pixel position, the depth key, and the values it
+/// carries for interpolation.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct ScreenVertex {
+pub(super) struct ScreenVertex<const N: usize> {
     pub(super) x: Real,
     pub(super) y: Real,
     pub(super) inv_w: Real,
+    pub(super) varyings: [Real; N],
+}
+
+/// Interpolate the varyings of `v` with perspective-correct `weights`.
+#[inline]
+pub(super) fn interpolate<const N: usize>(
+    v: &[ScreenVertex<N>; 3],
+    weights: [Real; 3],
+) -> [Real; N] {
+    let mut out = [0.0; N];
+    for (k, slot) in out.iter_mut().enumerate() {
+        *slot = weights[0] * v[0].varyings[k]
+            + weights[1] * v[1].varyings[k]
+            + weights[2] * v[2].varyings[k];
+    }
+    out
 }
 
 /// Perspective-divide and map three clip-space vertices to the viewport.
 ///
 /// Returns `None` if any vertex has a non-positive or non-finite `w`, which
 /// cannot happen after near-plane clipping but would otherwise divide by zero.
-pub(super) fn screen_triangle(
-    clip: [Vec4; 3],
+pub(super) fn screen_triangle<const N: usize>(
+    clip: [ClipVertex<N>; 3],
     width: u32,
     height: u32,
-) -> Option<[ScreenVertex; 3]> {
+) -> Option<[ScreenVertex<N>; 3]> {
     let mut out = [ScreenVertex {
         x: 0.0,
         y: 0.0,
         inv_w: 0.0,
+        varyings: [0.0; N],
     }; 3];
-    for (slot, v) in out.iter_mut().zip(clip.iter()) {
+    for (slot, vertex) in out.iter_mut().zip(clip.iter()) {
+        let v = &vertex.position;
         let w = v[3];
         if !w.is_finite() || w <= 0.0 {
             return None;
@@ -43,13 +63,14 @@ pub(super) fn screen_triangle(
         // nowhere else.
         slot.y = (1.0 - ndc_y) * 0.5 * Real::from(height);
         slot.inv_w = inv_w;
+        slot.varyings = vertex.varyings;
     }
     Some(out)
 }
 
 /// Twice the signed area of the triangle `(a, b, p)`, in screen coordinates.
 #[inline]
-fn edge(a: &ScreenVertex, b: &ScreenVertex, px: Real, py: Real) -> Real {
+fn edge<const N: usize>(a: &ScreenVertex<N>, b: &ScreenVertex<N>, px: Real, py: Real) -> Real {
     (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
 }
 
@@ -63,6 +84,12 @@ fn floor_pixel_coord(value: Real) -> i64 {
 
 /// Fill a triangle, testing and updating the depth buffer.
 ///
+/// `shade` is called once per fragment that passes the depth test, with the
+/// triangle (in the rasteriser's winding) and that fragment's
+/// perspective-correct barycentric weights; it returns the stored pixel. A
+/// flat-shaded draw passes a closure that ignores both and returns a
+/// precomputed pixel, which monomorphises to the plain fill.
+///
 /// Returns the number of pixels that passed the depth test. A half-space test
 /// with a consistent winding gives every pixel exactly one owning triangle per
 /// surface, so adjacent triangles neither seam nor double-shade; a pixel whose
@@ -73,14 +100,21 @@ fn floor_pixel_coord(value: Real) -> i64 {
     clippy::similar_names,
     reason = "standard min/max screen-coordinate naming in raster bounds"
 )]
-pub(super) fn rasterize(
-    mut v: [ScreenVertex; 3],
-    color: u32,
+// Kept out of line: the pixel loop is the hot path, and inlining it into the
+// per-face shading dispatch costs it registers for no saving per call.
+#[inline(never)]
+pub(super) fn rasterize<T, F, const N: usize>(
+    mut v: [ScreenVertex<N>; 3],
     width: u32,
     height: u32,
-    pixels: &mut [u32],
+    target: &mut T,
     depth: &mut [Real],
-) -> usize {
+    mut shade: F,
+) -> usize
+where
+    T: ColorTarget + ?Sized,
+    F: FnMut(&[ScreenVertex<N>; 3], [Real; 3]) -> T::Pixel,
+{
     let mut area = edge(&v[0], &v[1], v[2].x, v[2].y);
     if area == 0.0 || !area.is_finite() {
         return 0;
@@ -147,7 +181,15 @@ pub(super) fn rasterize(
                 continue;
             }
             depth[index] = inv_w;
-            pixels[index] = color;
+            // Screen-space weights are w_i / area; dividing each `1/w_i`-scaled
+            // weight by the interpolated `1/w` makes them perspective-correct.
+            let correction = 1.0 / (inv_w * area);
+            let weights = [
+                w0 * v[0].inv_w * correction,
+                w1 * v[1].inv_w * correction,
+                w2 * v[2].inv_w * correction,
+            ];
+            target.put(index, shade(&v, weights));
             written += 1;
         }
     }
