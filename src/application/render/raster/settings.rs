@@ -83,7 +83,7 @@ pub struct RenderSettings {
 impl Default for RenderSettings {
     fn default() -> Self {
         Self {
-            background: Rgba8::DARK_GRAY,
+            background: super::color::DARK_GRAY,
             material: Material::surface(),
             cull: CullMode::Back,
         }

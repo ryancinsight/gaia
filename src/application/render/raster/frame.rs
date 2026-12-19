@@ -36,7 +36,7 @@ impl Default for FrameSettings {
     /// to nothing where no surface is drawn.
     fn default() -> Self {
         Self {
-            clear_color: Some(Rgba8::new(0, 0, 0, 0)),
+            clear_color: Some(Rgba8::rgba(0, 0, 0, 0)),
             alpha: AlphaMode::Straight,
         }
     }

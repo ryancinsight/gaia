@@ -225,7 +225,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12f4f8f581d6b2b831ab7b3df301391efeab795c5436c176f13851893a1eb785"
 dependencies = [
  "bytemuck",
+ "eunomia-derive",
  "libm",
+]
+
+[[package]]
+name = "eunomia-derive"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4c0baccb8bedf25deccfd8c2a51f6f87ec266f5e055d37d151c23507d9f0f963"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -292,7 +304,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "aequitas",
  "consus-zip",
@@ -300,6 +312,7 @@ dependencies = [
  "gaia-cartesian",
  "geometry-predicates",
  "hashbrown",
+ "iris-viz",
  "leto",
  "melinoe",
  "mnemosyne-memory",
@@ -379,6 +392,16 @@ name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
+
+[[package]]
+name = "iris-viz"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17574b80f137aa4bcdf15bff67bed3ec3ac6bbfdc70c8d46e582897807ea73ee"
+dependencies = [
+ "aequitas",
+ "eunomia",
+]
 
 [[package]]
 name = "itoa"

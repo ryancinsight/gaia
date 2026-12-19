@@ -78,7 +78,7 @@ pub(super) fn assert_coverage_agrees(
     background: Rgba8,
     stats: RenderStats,
 ) {
-    let background = background.packed();
+    let background = background.to_argb32();
     let covered = color.iter().filter(|&&p| p != background).count();
     let with_depth = renderer.depth().iter().filter(|&&d| d > 0.0).count();
     assert_eq!(

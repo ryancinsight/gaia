@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-19
+
+### Breaking
+
+- [major] The rasteriser's colour is Iris's shared `iris::color::Rgba8`
+  (iris-viz 0.2.7), the same type Métis's framebuffer uses, instead of a
+  Gaia-local copy. `Rgba8::new` is `Rgba8::rgba`, `packed()` is
+  `to_argb32()`, and `render::premultiply(c)` is `c.premultiplied()`, all
+  with identical arithmetic. The viewport default is `raster::color::DARK_GRAY`;
+  the unused `GRAY` and `LIGHT_GRAY` constants are removed.
+
+## [0.10.0] - 2026-12-19
+
+This section also still holds entries from 0.8.1 to 0.9.0 that were
+recorded under one unreleased heading before they were published; each
+names its version.
+
 ### Breaking
 
 - [major] `gaia-cartesian` 0.4.0 types the Cartesian operation API.
@@ -29,7 +46,7 @@
   numeric gates are unchanged for values that round-trip through the
   millimetre unit, including the default 5 mm / 2.5 mm TPMS. Downstream
   crates that construct these parameters — including the TPMS primitives'
-  callers and channel profiles — move to 0.10.0. Not published.
+  callers and channel profiles — move to 0.10.0.
 
 - [major] `gaia-mesh` 0.10.0 changes three existing behaviours, so meshes
   built by the same calls differ from 0.9:

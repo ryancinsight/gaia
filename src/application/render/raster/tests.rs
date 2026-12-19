@@ -228,7 +228,7 @@ fn geometry_behind_the_camera_is_clipped_away() {
     assert_eq!(stats.fragments_passed, 0);
     assert!(color
         .iter()
-        .all(|&p| p == RenderSettings::default().background.packed()));
+        .all(|&p| p == RenderSettings::default().background.to_argb32()));
 }
 
 /// Geometry outside the frustum but in front of the camera must also draw
@@ -388,7 +388,7 @@ fn culling_an_off_axis_closed_mesh_keeps_every_visible_face() {
         )
         .expect("render");
 
-    let background = RenderSettings::default().background.packed();
+    let background = RenderSettings::default().background.to_argb32();
     let covered = |c: &[u32]| c.iter().filter(|&&p| p != background).count();
     assert_eq!(
         covered(&culled_color),

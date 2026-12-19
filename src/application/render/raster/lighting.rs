@@ -302,7 +302,7 @@ pub fn unit_to_u8(value: Real) -> u8 {
 /// Quantise a lit colour and an alpha into an [`Rgba8`].
 #[must_use]
 pub fn rgb_to_rgba8(rgb: Rgb, alpha: u8) -> Rgba8 {
-    Rgba8::new(
+    Rgba8::rgba(
         unit_to_u8(rgb[0]),
         unit_to_u8(rgb[1]),
         unit_to_u8(rgb[2]),
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn base_colour_derivation_and_quantisation() {
-        let m = PhongMaterial::from_base_color(Rgba8::new(255, 0, 51, 128), 0.2, 0.6, 0.3, 16.0);
+        let m = PhongMaterial::from_base_color(Rgba8::rgba(255, 0, 51, 128), 0.2, 0.6, 0.3, 16.0);
         assert_eq!(m.ambient, [0.2, 0.0, 0.2 * 0.2]);
         assert_eq!(m.specular, [0.3; 3]);
         assert_eq!(m.alpha(), 128);

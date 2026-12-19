@@ -98,7 +98,7 @@ mod tests {
             cam
         };
         let settings = RenderSettings::default();
-        let background = settings.background.packed();
+        let background = settings.background.to_argb32();
         let mut renderer = Renderer::new(120, 90).expect("viewport");
 
         let mut clipped_color = vec![0_u32; 120 * 90];
