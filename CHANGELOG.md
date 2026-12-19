@@ -87,7 +87,7 @@
   normals flag as a const parameter), and Gouraud lights each shared vertex
   once per draw into a cache the renderer reuses, instead of once per
   incident face. On a 160k-face sphere at 1024x768 the headlight render is
-  about 8% faster than 0.9 and Gouraud about 1.8x faster than lighting
+  about 8% faster than before these frames and Gouraud about 1.8x faster than lighting
   every corner per face, with identical pixels.
 
 - [minor] `gaia-mesh` 0.8.4 exposes checked packed-row construction,
