@@ -9,10 +9,11 @@ dependency to a local working tree. Cargo discovers that config by walking up
 from the *current directory*, so any `cargo` command run from inside the stack
 picks it up -- including anything that rewrites the lock.
 
-A lock written with the overlay active has every `source = "git+..."` line
-**stripped**, because those dependencies resolved to local paths rather than to
-git. Committing it replaces all 87 git sources with nothing. CI has no overlay,
-so it re-resolves, and every `--locked` job fails with
+A lock written with the overlay active has the `source = ...` line of every
+first-party dependency **stripped**, because those dependencies resolved to
+local paths rather than to git or the registry. Committing it leaves packages
+such as `leto` or `moirai-runtime` with no source at all. CI has no overlay, so
+it re-resolves, and every `--locked` job fails with
 
     error: cannot update the lock file ... because --locked was passed
 
@@ -42,19 +43,59 @@ discovery.
 from __future__ import annotations
 
 import argparse
-import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 LOCKFILE = REPOSITORY / "Cargo.lock"
 MANIFEST = REPOSITORY / "Cargo.toml"
 
-# Any first-party dependency resolves through one of these. A lock with none of
-# them has been flattened by the overlay.
-FIRST_PARTY_SOURCE = re.compile(r'^source = "git\+https://github\.com/ryancinsight/', re.M)
+
+
+def local_package_names() -> set[str]:
+    """Names of the packages this workspace builds from its own tree.
+
+    These are the only packages a correct lock records without a `source`.
+    Read from the manifests rather than from `cargo metadata` so the staged
+    check stays a text scan.
+    """
+    manifest = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
+    names = set()
+    if "package" in manifest:
+        names.add(manifest["package"]["name"])
+    for pattern in manifest.get("workspace", {}).get("members", []):
+        for member in REPOSITORY.glob(pattern):
+            member_manifest = member / "Cargo.toml"
+            if member_manifest.is_file():
+                package = tomllib.loads(member_manifest.read_text(encoding="utf-8"))
+                names.add(package["package"]["name"])
+    return names
+
+
+def flattened_packages(lock_text: str) -> list[str]:
+    """Packages the lock resolves to a local path outside this workspace.
+
+    Every dependency CI resolves carries a `source`: the crates.io registry
+    or a git URL. A dependency with none was resolved to a local directory,
+    which only the Atlas overlay does. Counting git sources instead would
+    reject a lock whose first-party providers all come from crates.io.
+    """
+    local = local_package_names()
+    lock = tomllib.loads(lock_text)
+    return sorted(
+        f"{package['name']} {package['version']}"
+        for package in lock.get("package", [])
+        if "source" not in package and package["name"] not in local
+    )
+
+
+def describe_flattened(packages: list[str]) -> str:
+    shown = ", ".join(packages[:8])
+    more = f" and {len(packages) - 8} more" if len(packages) > 8 else ""
+    return f"{shown}{more}"
 
 
 def run_outside_the_overlay(arguments: list[str]) -> subprocess.CompletedProcess[str]:
@@ -86,13 +127,14 @@ def check() -> int:
         print(f"error: {LOCKFILE} does not exist", file=sys.stderr)
         return 1
 
-    sources = len(FIRST_PARTY_SOURCE.findall(LOCKFILE.read_text(encoding="utf-8")))
-    if sources == 0:
+    flattened = flattened_packages(LOCKFILE.read_text(encoding="utf-8"))
+    if flattened:
         print(
-            "error: Cargo.lock contains no first-party git sources.\n"
+            "error: Cargo.lock resolves dependencies outside this workspace to\n"
+            f"local paths: {describe_flattened(flattened)}.\n"
             "\n"
             "It was regenerated with the Atlas stack overlay active, which\n"
-            "resolves those dependencies to local paths and drops their git\n"
+            "resolves those dependencies to local paths and drops their\n"
             "sources. CI has no overlay and will fail every --locked job.\n"
             "\n"
             "Fix: scripts/lockfile.py --regenerate",
@@ -106,10 +148,10 @@ def check() -> int:
     if completed.returncode != 0:
         print(
             f"error: the committed Cargo.lock does not resolve under --locked "
-            f"({sources} first-party git sources present, so it is stale rather "
-            f"than flattened).\n"
+            f"(every dependency has a source, so it is stale rather than "
+            f"flattened).\n"
             f"\n"
-            f"The pinned first-party revisions no longer satisfy the manifests'\n"
+            f"The pinned versions or revisions no longer satisfy the manifests'\n"
             f"version requirements, so cargo must re-resolve and --locked\n"
             f"refuses. This is what blocks the benchmark baseline alignment.\n"
             f"\n"
@@ -120,7 +162,7 @@ def check() -> int:
         )
         return 1
 
-    print(f"Cargo.lock resolves under --locked; {sources} first-party git sources.")
+    print("Cargo.lock resolves under --locked; every dependency has a source.")
     return 0
 
 
@@ -129,8 +171,8 @@ def check_staged() -> int:
 
     Deliberately does not run cargo. A pre-commit hook has to be fast enough that
     nobody reaches for `--no-verify`, and the flattened lock has an unmistakable
-    signature -- zero first-party git sources -- that a text scan settles
-    instantly. Staleness, the other failure `--check` detects, needs real
+    signature -- a dependency outside the workspace with no `source` -- that a
+    text scan settles instantly. Staleness, the other failure `--check` detects, needs real
     resolution and stays a pre-push concern.
 
     Checking the *staged blob* rather than the working file is the point: the
@@ -157,15 +199,17 @@ def check_staged() -> int:
     if blob.returncode != 0:
         return 0
 
-    if len(FIRST_PARTY_SOURCE.findall(blob.stdout)) > 0:
+    flattened = flattened_packages(blob.stdout)
+    if not flattened:
         return 0
 
     print(
-        "error: the staged Cargo.lock contains no first-party git sources.\n"
+        "error: the staged Cargo.lock resolves dependencies outside this\n"
+        f"workspace to local paths: {describe_flattened(flattened)}.\n"
         "\n"
         "A cargo command run against a tree under the Atlas stack root rewrote\n"
         "it with the overlay active, which resolves those dependencies to local\n"
-        "paths and drops their git sources. Committing it now is what turns a\n"
+        "paths and drops their sources. Committing it now is what turns a\n"
         "working branch into one that can never be pushed.\n"
         "\n"
         "Fix: scripts/lockfile.py --regenerate, then stage the result.\n"
