@@ -170,15 +170,18 @@ impl<T: Scalar> NurbsSurface<T> {
         let (u_start, v_start) = (su - self.degree_u, sv - self.degree_v);
         let mut ds_du = Vector3::<T>::zeros();
         let mut ds_dv = Vector3::<T>::zeros();
-        for (dimension, (u_partial, v_partial)) in
-            ds_du.data.iter_mut().zip(ds_dv.data.iter_mut()).enumerate()
+        for (dimension, (u_partial, v_partial)) in ds_du
+            .as_array_mut()
+            .iter_mut()
+            .zip(ds_dv.as_array_mut().iter_mut())
+            .enumerate()
         {
             let u_terms = bv.iter().copied().enumerate().flat_map(|(k, nv)| {
                 dbu.iter().copied().enumerate().filter_map(move |(j, dnu)| {
                     (dnu.abs() > zero && nv.abs() > zero).then_some((
                         [dnu, nv, self.weights.get(v_start + k, u_start + j)],
-                        self.control_grid.get(v_start + k, u_start + j).coords.data[dimension],
-                        s.data[dimension],
+                        self.control_grid.get(v_start + k, u_start + j).as_array()[dimension],
+                        s.as_array()[dimension],
                     ))
                 })
             });
@@ -188,14 +191,14 @@ impl<T: Scalar> NurbsSurface<T> {
                 dbv.iter().copied().enumerate().filter_map(move |(k, dnv)| {
                     (nu.abs() > zero && dnv.abs() > zero).then_some((
                         [nu, dnv, self.weights.get(v_start + k, u_start + j)],
-                        self.control_grid.get(v_start + k, u_start + j).coords.data[dimension],
-                        s.data[dimension],
+                        self.control_grid.get(v_start + k, u_start + j).as_array()[dimension],
+                        s.as_array()[dimension],
                     ))
                 })
             });
             *v_partial = scaled_rational_sum(v_terms, w, -exponent);
         }
-        (Point3::from(s), ds_du, ds_dv)
+        (Point3::from_coords(s), ds_du, ds_dv)
     }
 
     /// Unit surface normal at `(u, v)`.
@@ -255,7 +258,7 @@ impl<T: Scalar> NurbsSurface<T> {
         eval_basis_to_slice(su, u, self.degree_u, &self.knots_u, bu);
         eval_basis_to_slice(sv, v, self.degree_v, &self.knots_v, bv);
 
-        Point3::from(self.rational_value(su, sv, bu, bv).0)
+        Point3::from_coords(self.rational_value(su, sv, bu, bv).0)
     }
 
     fn rational_value(&self, su: usize, sv: usize, bu: &[T], bv: &[T]) -> (Vector3<T>, T, i32) {
@@ -265,12 +268,12 @@ impl<T: Scalar> NurbsSurface<T> {
             bu.iter().enumerate().filter_map(move |(j, &nu)| {
                 (nu.abs() > zero && nv.abs() > zero).then_some((
                     [nu, nv, self.weights.get(v_start + k, u_start + j)],
-                    self.control_grid.get(v_start + k, u_start + j).coords.data,
+                    *self.control_grid.get(v_start + k, u_start + j).as_array(),
                 ))
             })
         });
         let (point, denominator, exponent) =
-            rational_value(terms, self.control_grid.get(0, 0).coords.data);
+            rational_value(terms, *self.control_grid.get(0, 0).as_array());
         (Vector3::from(point), denominator, exponent)
     }
 }

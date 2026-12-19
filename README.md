@@ -14,10 +14,11 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 gaia = { package = "gaia-mesh", version = "0.10.0" }
 ```
 
-Gaia 0.9 exposes geometry types from Leto 0.53 and requires
+Gaia 0.10 exposes geometry types from Leto 0.54 and requires
 Aequitas 0.11 and Eunomia 0.13. Applications that pass points or vectors
-into Gaia need the same Leto version and source. Gaia 0.9 uses Moirai 0.12
-for scheduling and Consus 0.5 to write 3MF archives.
+into Gaia need the same Leto version. Gaia 0.10 uses Moirai 0.12.1 for
+scheduling and Consus 0.5 to write 3MF archives. Every provider resolves
+from crates.io.
 
 The crate has no cargo features: every format module and the moirai-backed
 concurrency are built unconditionally — moirai picks the concurrency method at

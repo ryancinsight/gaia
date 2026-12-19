@@ -121,10 +121,10 @@ impl<T: Scalar> BSplineSurface<T> {
         for (j, &nu) in bu.iter().enumerate() {
             for (k, &nv) in bv.iter().enumerate() {
                 // get(row, col) = get(v_idx, u_idx)
-                res += self.control_grid.get(sv - pv + k, su - pu + j).coords * (nu * nv);
+                res += *self.control_grid.get(sv - pv + k, su - pu + j).coords() * (nu * nv);
             }
         }
-        Point3::from(res)
+        Point3::from_coords(res)
     }
 
     /// Evaluate surface point and partial derivatives `(S, dS/du, dS/dv)`.
@@ -178,13 +178,13 @@ impl<T: Scalar> BSplineSurface<T> {
 
         for (j, (&nu, &dnu)) in bu.iter().zip(dbu.iter()).enumerate() {
             for (k, (&nv, &dnv)) in bv.iter().zip(dbv.iter()).enumerate() {
-                let pt = self.control_grid.get(sv - pv + k, su - pu + j).coords;
+                let pt = *self.control_grid.get(sv - pv + k, su - pu + j).coords();
                 s += pt * (nu * nv);
                 ds_du += pt * (dnu * nv);
                 ds_dv += pt * (nu * dnv);
             }
         }
-        (Point3::from(s), ds_du, ds_dv)
+        (Point3::from_coords(s), ds_du, ds_dv)
     }
 
     /// Unit surface normal at `(u, v)` = normalize(dS/du cross dS/dv).

@@ -59,22 +59,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut interior_volume = 0.0;
     for cell in mesh.cells() {
         if cell.vertex_ids.len() == 4 {
-            let a = mesh
+            let a = *mesh
                 .vertices
                 .position(VertexId::from_usize(cell.vertex_ids[0]))
-                .coords;
-            let b = mesh
+                .coords();
+            let b = *mesh
                 .vertices
                 .position(VertexId::from_usize(cell.vertex_ids[1]))
-                .coords;
-            let c = mesh
+                .coords();
+            let c = *mesh
                 .vertices
                 .position(VertexId::from_usize(cell.vertex_ids[2]))
-                .coords;
-            let d = mesh
+                .coords();
+            let d = *mesh
                 .vertices
                 .position(VertexId::from_usize(cell.vertex_ids[3]))
-                .coords;
+                .coords();
 
             // Volume = |(A - D) ⋅ ((B - D) × (C - D))| / 6.0
             let dot_val: f64 = (a - d).dot((b - d).cross(c - d));

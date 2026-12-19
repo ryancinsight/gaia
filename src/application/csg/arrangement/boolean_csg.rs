@@ -112,7 +112,7 @@ fn resolve_short_circuit_boolean(
         if let Some(basis) = crate::application::csg::coplanar::detect_flat_plane(mesh_faces, pool)
         {
             if let Some(ref ref_basis) = reference_basis {
-                let origin_diff = basis.origin.coords - ref_basis.origin.coords;
+                let origin_diff = basis.origin - ref_basis.origin;
                 let cross = basis.normal.cross(ref_basis.normal).norm();
                 let dot_offset = origin_diff.dot(ref_basis.normal).abs();
                 // cross threshold is scale-free (unit normals); dot_offset is

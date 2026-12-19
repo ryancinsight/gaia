@@ -5,9 +5,10 @@
     reason = "criterion_main! generates an undocumented public fn in this crate root"
 )]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
 use gaia::application::hierarchy::hex_to_tet::HexToTetConverter;
 use gaia::domain::grid::StructuredHexGridBuilder;
+use std::hint::black_box;
 
 fn bench_hex_to_tet_structured(c: &mut Criterion) {
     let mesh = StructuredHexGridBuilder::new(8, 8, 8).build();

@@ -221,6 +221,18 @@
 
 ### Changed
 
+- [major] `gaia-mesh` 0.10.0 resolves every provider from crates.io
+  instead of git: Leto 0.54.0, Melinoe 0.10.2, Consus ZIP 0.5.0, Mnemosyne
+  Memory 0.11 and Moirai Runtime 0.12.1. The git requirement on Leto
+  `^0.53.0` stopped resolving once Leto's main moved to 0.54, so the 0.10.0
+  release check failed and nothing published. Leto 0.54 is a public
+  provider: Gaia's points and vectors are Leto 0.54 types, whose storage is
+  private (`coords()`, `as_array()`) and which have no `From<Vector> for
+  Point` (`Point::from_coords`). Callers that pass points or vectors into
+  Gaia move to Leto 0.54. Rotations built with `UnitQuaternion::from_axis_angle`
+  take an Aequitas `Angle`. Meshing, quality and file format results are
+  unchanged: the migration reads and writes the same base-unit coordinates.
+
 - [patch] The TPMS sphere and box builders run on the shared
   marching-cubes engine. The edge-vertex cache now holds two node slabs,
   `5·n²` slots, instead of every edge in the grid, `3·n·(n+1)²` slots. The

@@ -2142,6 +2142,7 @@ mod tests {
         use crate::application::csg::boolean::csg_boolean_nary;
         use crate::application::csg::CsgNode;
         use crate::application::watertight::check::check_watertight;
+        use aequitas::systems::si::{quantities::Angle, units::Radian};
         use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
         let radius = 0.4;
@@ -2160,8 +2161,8 @@ mod tests {
             .build()
             .expect("cylinder");
             let rotation = UnitQuaternion::<f64>::from_axis_angle(
-                Vector3::z_axis(),
-                angle_deg.to_radians() - std::f64::consts::FRAC_PI_2,
+                Vector3::<f64>::z_axis(),
+                Angle::from_unit::<Radian>(angle_deg.to_radians() - std::f64::consts::FRAC_PI_2),
             );
             let m = CsgNode::Transform {
                 node: Box::new(CsgNode::Leaf(Box::new(raw))),
@@ -2200,6 +2201,7 @@ mod tests {
         use crate::application::csg::boolean::csg_boolean_nary;
         use crate::application::csg::CsgNode;
         use crate::application::watertight::check::check_watertight;
+        use aequitas::systems::si::{quantities::Angle, units::Radian};
         use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
         let radius = 0.4;
@@ -2216,8 +2218,8 @@ mod tests {
             .build()
             .expect("cross cylinder");
             let rotation = UnitQuaternion::<f64>::from_axis_angle(
-                Vector3::z_axis(),
-                angle_deg.to_radians() - std::f64::consts::FRAC_PI_2,
+                Vector3::<f64>::z_axis(),
+                Angle::from_unit::<Radian>(angle_deg.to_radians() - std::f64::consts::FRAC_PI_2),
             );
             let m = CsgNode::Transform {
                 node: Box::new(CsgNode::Leaf(Box::new(raw))),
@@ -2265,6 +2267,7 @@ mod tests {
         use crate::application::csg::boolean::csg_boolean_nary;
         use crate::application::csg::CsgNode;
         use crate::application::watertight::check::check_watertight;
+        use aequitas::systems::si::{quantities::Angle, units::Radian};
         use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
         let radius = 0.3;
@@ -2282,8 +2285,8 @@ mod tests {
             .build()
             .expect("star cylinder");
             let rotation = UnitQuaternion::<f64>::from_axis_angle(
-                Vector3::z_axis(),
-                angle_deg.to_radians() - std::f64::consts::FRAC_PI_2,
+                Vector3::<f64>::z_axis(),
+                Angle::from_unit::<Radian>(angle_deg.to_radians() - std::f64::consts::FRAC_PI_2),
             );
             let m = CsgNode::Transform {
                 node: Box::new(CsgNode::Leaf(Box::new(raw))),

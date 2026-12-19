@@ -83,7 +83,9 @@ pub fn face_skewness<T: Scalar>(
     let eps = <T as Scalar>::from_f64(1e-30);
 
     // Face centre = centroid of the triangle.
-    let fc = Point3::from((a.coords + b.coords + c.coords) / <T as FloatElement>::from_count(3));
+    let fc = Point3::from_coords(
+        (*a.coords() + *b.coords() + *c.coords()) / <T as FloatElement>::from_count(3),
+    );
 
     // Face normal (unnormalised; used for plane intersection).
     let n = (b - a).cross(c - a);
@@ -199,11 +201,11 @@ pub fn cell_centroid<T: Scalar>(cell_id: usize, mesh: &IndexedMesh<T>) -> Option
         let sum: leto::geometry::Vector3<T> = cell
             .vertex_ids
             .iter()
-            .map(|&vi| mesh.vertices.position(VertexId::from_usize(vi)).coords)
+            .map(|&vi| *mesh.vertices.position(VertexId::from_usize(vi)).coords())
             .fold(leto::geometry::Vector3::zeros(), |sum, position| {
                 sum + position
             });
-        return Some(Point3::from(
+        return Some(Point3::from_coords(
             sum / <T as FloatElement>::from_count(cell.vertex_ids.len()),
         ));
     }
@@ -215,7 +217,7 @@ pub fn cell_centroid<T: Scalar>(cell_id: usize, mesh: &IndexedMesh<T>) -> Option
     for &fi in &cell.faces {
         for &vi in &mesh.faces.get(FaceId::from_usize(fi)).vertices {
             if seen.insert(vi) {
-                sum += mesh.vertices.position(vi).coords;
+                sum += *mesh.vertices.position(vi).coords();
                 count += 1;
             }
         }
@@ -223,7 +225,9 @@ pub fn cell_centroid<T: Scalar>(cell_id: usize, mesh: &IndexedMesh<T>) -> Option
     if count == 0 {
         None
     } else {
-        Some(Point3::from(sum / <T as FloatElement>::from_count(count)))
+        Some(Point3::from_coords(
+            sum / <T as FloatElement>::from_count(count),
+        ))
     }
 }
 

@@ -104,7 +104,7 @@ impl<T: Scalar> PlaneBasis<T> {
         let inv_n = one / T::from_count(points.len());
         let mut sum = Vector3::new(zero, zero, zero);
         for p in points {
-            sum += p.coords;
+            sum += *p.coords();
         }
         let origin = Point3::new(sum.x * inv_n, sum.y * inv_n, sum.z * inv_n);
 

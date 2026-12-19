@@ -37,13 +37,13 @@ pub(super) fn tri_tri_intersects(ta: &[Point3r; 3], tb: &[Point3r; 3]) -> bool {
         // Degenerate `ta` has no plane, so nothing can straddle it.
         return false;
     }
-    let d1 = -n1.dot(ta[0].coords);
+    let d1 = -n1.dot(*ta[0].coords());
 
     // True signed distances of tb vertices to plane of ta (lengths).
     let db = [
-        (n1.dot(tb[0].coords) + d1) / n1_norm,
-        (n1.dot(tb[1].coords) + d1) / n1_norm,
-        (n1.dot(tb[2].coords) + d1) / n1_norm,
+        (n1.dot(*tb[0].coords()) + d1) / n1_norm,
+        (n1.dot(*tb[1].coords()) + d1) / n1_norm,
+        (n1.dot(*tb[2].coords()) + d1) / n1_norm,
     ];
     // All same strict sign → tb on one side → no intersection.
     if (db[0] > 0.0 && db[1] > 0.0 && db[2] > 0.0) || (db[0] < 0.0 && db[1] < 0.0 && db[2] < 0.0) {
@@ -56,13 +56,13 @@ pub(super) fn tri_tri_intersects(ta: &[Point3r; 3], tb: &[Point3r; 3]) -> bool {
     if n2_norm <= 0.0 {
         return false;
     }
-    let d2 = -n2.dot(tb[0].coords);
+    let d2 = -n2.dot(*tb[0].coords());
 
     // True signed distances of ta vertices to plane of tb (lengths).
     let da = [
-        (n2.dot(ta[0].coords) + d2) / n2_norm,
-        (n2.dot(ta[1].coords) + d2) / n2_norm,
-        (n2.dot(ta[2].coords) + d2) / n2_norm,
+        (n2.dot(*ta[0].coords()) + d2) / n2_norm,
+        (n2.dot(*ta[1].coords()) + d2) / n2_norm,
+        (n2.dot(*ta[2].coords()) + d2) / n2_norm,
     ];
     if (da[0] > 0.0 && da[1] > 0.0 && da[2] > 0.0) || (da[0] < 0.0 && da[1] < 0.0 && da[2] < 0.0) {
         return false;

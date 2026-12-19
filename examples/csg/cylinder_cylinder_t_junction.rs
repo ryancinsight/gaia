@@ -60,6 +60,8 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::{quantities::Angle, units::Radian};
+
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
 use gaia::application::csg::boolean::BooleanOp;
@@ -135,8 +137,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Rotate −90° about Z: +Y → +X (crossbar axis becomes +X).
         let rot = UnitQuaternion::<Real>::from_axis_angle(
-            Vector3::z_axis(),
-            -std::f64::consts::FRAC_PI_2, // +Y → +X
+            Vector3::<Real>::z_axis(),
+            Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2), // +Y → +X
         );
         // After rotation the cylinder is already centred at origin on the X axis.
         // Translate upward by +h/2 so the crossbar sits at the top of the stem.

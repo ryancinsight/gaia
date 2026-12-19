@@ -101,7 +101,7 @@ impl SoupPosition for [f64; 3] {
 impl SoupPosition for Point3r {
     #[inline]
     fn to_vector(self) -> Vector3r {
-        self.coords
+        *self.coords()
     }
 }
 

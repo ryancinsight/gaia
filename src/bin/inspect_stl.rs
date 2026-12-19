@@ -206,10 +206,10 @@ fn analyze_mesh(
         }
 
         // Signed volume contribution (Gauss divergence theorem).
-        stats.volume += p0.coords.dot(p1.coords.cross(p2.coords)) / 6.0;
+        stats.volume += p0.coords().dot(p1.coords().cross(*p2.coords())) / 6.0;
 
         // Centroid accumulation (weighted by area).
-        let fc = (p0.coords + p1.coords + p2.coords) / 3.0;
+        let fc = (*p0.coords() + *p1.coords() + *p2.coords()) / 3.0;
         centroid_sum += fc * area;
 
         // Aspect ratio: longest / shortest edge.
@@ -267,8 +267,8 @@ fn analyze_mesh(
         let p1 = *pool.position(v[1]);
         let p2 = *pool.position(v[2]);
         let geom_normal = (p1 - p0).cross(p2 - p0);
-        let face_centroid = (p0.coords + p1.coords + p2.coords) / 3.0;
-        let to_centroid = stats.centroid.coords - face_centroid;
+        let face_centroid = (*p0.coords() + *p1.coords() + *p2.coords()) / 3.0;
+        let to_centroid = *stats.centroid.coords() - face_centroid;
         // Inward facing: normal points toward mesh centroid.
         if geom_normal.dot(to_centroid) > 0.0 {
             stats.inward_facing_faces += 1;

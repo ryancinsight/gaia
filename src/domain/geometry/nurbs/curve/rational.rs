@@ -202,11 +202,11 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
                             <T as NumericElement>::ONE,
                             self.weights[start + j],
                         ],
-                        self.control_points[start + j].data[dimension],
-                        pt.data[dimension],
+                        self.control_points[start + j].as_array()[dimension],
+                        pt.as_array()[dimension],
                     ))
                 });
-            tan.data[dimension] = scaled_rational_sum(terms, w, -exponent);
+            tan.as_array_mut()[dimension] = scaled_rational_sum(terms, w, -exponent);
         }
         (pt, tan)
     }
@@ -224,10 +224,11 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
                         <T as NumericElement>::ONE,
                         self.weights[start + j],
                     ],
-                    self.control_points[start + j].data,
+                    *self.control_points[start + j].as_array(),
                 ))
             });
-        let (point, denominator, exponent) = rational_value(terms, self.control_points[start].data);
+        let (point, denominator, exponent) =
+            rational_value(terms, *self.control_points[start].as_array());
         (SVector::from(point), denominator, exponent)
     }
 

@@ -137,7 +137,7 @@ fn build(co: &Cuboctahedron) -> Result<IndexedMesh, PrimitiveError> {
 
     // Triangular faces
     for [ia, ib, ic] in TRI_FACES {
-        let centroid = (verts[ia].coords + verts[ib].coords + verts[ic].coords) / 3.0;
+        let centroid = (*verts[ia].coords() + *verts[ib].coords() + *verts[ic].coords()) / 3.0;
         let raw_n = triangle_normal(&verts[ia], &verts[ib], &verts[ic]);
         let n = match raw_n {
             Some(n) => {
@@ -163,7 +163,8 @@ fn build(co: &Cuboctahedron) -> Result<IndexedMesh, PrimitiveError> {
     // Square faces -- fan-triangulated from vertex 0 of each quad.
     for [ia, ib, ic, id] in QUAD_FACES {
         let centroid =
-            (verts[ia].coords + verts[ib].coords + verts[ic].coords + verts[id].coords) / 4.0;
+            (*verts[ia].coords() + *verts[ib].coords() + *verts[ic].coords() + *verts[id].coords())
+                / 4.0;
         // Triangle 1: ia, ib, ic
         {
             let raw_n = triangle_normal(&verts[ia], &verts[ib], &verts[ic]);

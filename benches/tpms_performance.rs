@@ -5,7 +5,8 @@
     reason = "criterion_main! generates an undocumented public fn in this crate root"
 )]
 
-use criterion::{black_box, criterion_group, criterion_main, Criterion};
+use criterion::{criterion_group, criterion_main, Criterion};
+use std::hint::black_box;
 
 use aequitas::systems::si::{quantities::Length, units::Millimeter};
 use gaia::domain::geometry::tpms::{build_tpms_sphere, Gyroid, TpmsParams};

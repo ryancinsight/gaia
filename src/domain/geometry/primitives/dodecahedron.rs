@@ -143,10 +143,10 @@ fn build(d: &Dodecahedron) -> Result<IndexedMesh, PrimitiveError> {
         // Face centroid — used to orient per-triangle normals outward.
         let centroid_coords: Vector3r = face_indices
             .iter()
-            .map(|&i| verts[i].coords)
+            .map(|&i| *verts[i].coords())
             .fold(Vector3r::zeros(), |acc, v| acc + v)
             / 5.0;
-        let centroid = Point3r::from(centroid_coords);
+        let centroid = Point3r::from_coords(centroid_coords);
 
         // Fan-triangulate from the first vertex of the face pentagon.
         let p0 = &verts[face_indices[0]];
@@ -157,7 +157,7 @@ fn build(d: &Dodecahedron) -> Result<IndexedMesh, PrimitiveError> {
             let n = match triangle_normal(p0, p1, p2) {
                 Some(n) => {
                     // Flip if pointing toward the centre rather than outward.
-                    if n.dot(centroid.coords) < 0.0 {
+                    if n.dot(*centroid.coords()) < 0.0 {
                         -n
                     } else {
                         n

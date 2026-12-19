@@ -171,6 +171,7 @@ fn symmetric_parallel_cylinders(segments: usize) -> (IndexedMesh, IndexedMesh) {
 
 fn planar_branch(angle_from_x: f64, radius: f64, height: f64, segments: usize) -> IndexedMesh {
     use crate::application::csg::CsgNode;
+    use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
     let raw = Cylinder {
@@ -182,8 +183,8 @@ fn planar_branch(angle_from_x: f64, radius: f64, height: f64, segments: usize) -
     .build()
     .expect("branch build");
     let rotation = UnitQuaternion::<f64>::from_axis_angle(
-        Vector3::z_axis(),
-        angle_from_x - std::f64::consts::FRAC_PI_2,
+        Vector3::<f64>::z_axis(),
+        Angle::from_unit::<Radian>(angle_from_x - std::f64::consts::FRAC_PI_2),
     );
     CsgNode::Transform {
         node: Box::new(CsgNode::Leaf(Box::new(raw))),
@@ -195,6 +196,7 @@ fn planar_branch(angle_from_x: f64, radius: f64, height: f64, segments: usize) -
 
 fn planar_trunk(radius: f64, height: f64, extension: f64, segments: usize) -> IndexedMesh {
     use crate::application::csg::CsgNode;
+    use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
     let raw = Cylinder {
@@ -205,8 +207,10 @@ fn planar_trunk(radius: f64, height: f64, extension: f64, segments: usize) -> In
     }
     .build()
     .expect("trunk build");
-    let rotation =
-        UnitQuaternion::<f64>::from_axis_angle(Vector3::z_axis(), -std::f64::consts::FRAC_PI_2);
+    let rotation = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
+        Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
+    );
     CsgNode::Transform {
         node: Box::new(CsgNode::Leaf(Box::new(raw))),
         iso: Isometry3::from_parts(Translation3::new(-height, 0.0, 0.0), rotation),
@@ -473,6 +477,7 @@ fn cylinder_difference_normals_check() {
     use crate::application::quality::normals::analyze_normals;
     use crate::domain::core::scalar::Point3r;
     use crate::domain::geometry::primitives::{Cylinder, PrimitiveMesh};
+    use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
     use std::f64::consts::FRAC_PI_2;
 
@@ -492,7 +497,10 @@ fn cylinder_difference_normals_check() {
         }
         .build()
         .unwrap();
-        let rot = UnitQuaternion::<f64>::from_axis_angle(Vector3::z_axis(), -FRAC_PI_2);
+        let rot = UnitQuaternion::<f64>::from_axis_angle(
+            Vector3::<f64>::z_axis(),
+            Angle::from_unit::<Radian>(-FRAC_PI_2),
+        );
         let iso = Isometry3::from_parts(Translation3::new(-H_TRUNK, 0.0, 0.0), rot);
         CsgNode::Transform {
             node: Box::new(CsgNode::Leaf(Box::new(raw))),
@@ -510,7 +518,10 @@ fn cylinder_difference_normals_check() {
         }
         .build()
         .unwrap();
-        let rot = UnitQuaternion::<f64>::from_axis_angle(Vector3::z_axis(), theta - FRAC_PI_2);
+        let rot = UnitQuaternion::<f64>::from_axis_angle(
+            Vector3::<f64>::z_axis(),
+            Angle::from_unit::<Radian>(theta - FRAC_PI_2),
+        );
         let iso = Isometry3::from_parts(Translation3::new(0.0, 0.0, 0.0), rot);
         CsgNode::Transform {
             node: Box::new(CsgNode::Leaf(Box::new(raw))),
@@ -528,7 +539,10 @@ fn cylinder_difference_normals_check() {
         }
         .build()
         .unwrap();
-        let rot = UnitQuaternion::<f64>::from_axis_angle(Vector3::z_axis(), -theta - FRAC_PI_2);
+        let rot = UnitQuaternion::<f64>::from_axis_angle(
+            Vector3::<f64>::z_axis(),
+            Angle::from_unit::<Radian>(-theta - FRAC_PI_2),
+        );
         let iso = Isometry3::from_parts(Translation3::new(0.0, 0.0, 0.0), rot);
         CsgNode::Transform {
             node: Box::new(CsgNode::Leaf(Box::new(raw))),
