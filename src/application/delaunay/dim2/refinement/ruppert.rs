@@ -382,16 +382,9 @@ impl RuppertRefiner {
     ///
     /// ## Metric-Weighted Quality
     ///
-    /// When `self.metric = Some(M)`, quality is measured in M-space.  The
-    /// Cholesky factor L of M (M = Lᵀ L) is applied to transform vertex
-    /// coordinates: `a' = L·a, b' = L·b, c' = L·c`.  The isotropic quality
-    /// of the transformed triangle `(a', b', c')` equals the metric-weighted
-    /// quality of the original triangle.
-    ///
-    /// **Theorem**: |e|_M = |L·e|₂ for any edge vector e.  Therefore the
-    /// metric circumradius `R_M` = `R_iso(La`, Lb, Lc) and the metric shortest
-    /// edge `l_min_M` = `l_min_iso(La`, Lb, Lc).  The ratio `R_M` / `l_min_M`
-    /// equals the metric-quality `ρ_M` of the triangle.  QED.
+    /// When a metric is set, the transpose of its lower Cholesky factor
+    /// maps the vertices into Euclidean coordinates with the metric edge
+    /// lengths. Measure circumradius, shortest edge, and area there.
     fn triangle_quality(&self, tri: &Triangle) -> TriangleQuality {
         let dt = self.cdt.triangulation();
         let a = dt.vertex(tri.vertices[0]);
@@ -565,6 +558,32 @@ mod tests {
         assert!(
             refiner.cdt().triangulation().interior_triangles().count() >= 2,
             "CDT must contain triangles after anisotropic refinement"
+        );
+    }
+
+    #[test]
+    fn anisotropic_quality_accepts_triangle_stretched_along_heading() {
+        let mut p = Pslg::new();
+        let a = p.add_vertex(0.0, 0.0);
+        let b = p.add_vertex(3.2, 2.4);
+        let c = p.add_vertex(-0.6, 0.8);
+        p.add_segment(a, b);
+        p.add_segment(b, c);
+        p.add_segment(c, a);
+        let metric = MetricTensor::anisotropic(3.0_f64.atan2(4.0), 4.0);
+        let refiner = RuppertRefiner::new(Cdt::from_pslg(&p)).with_metric(metric);
+        let (_, triangle) = refiner
+            .cdt()
+            .triangulation()
+            .interior_triangles()
+            .next()
+            .unwrap();
+        let quality = refiner.triangle_quality(triangle);
+        // Metric leg lengths are one. The hypotenuse is sqrt(2).
+        assert!(
+            (quality.radius_edge_ratio - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12,
+            "radius/shortest edge: {}",
+            quality.radius_edge_ratio
         );
     }
 
