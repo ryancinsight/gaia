@@ -16,22 +16,10 @@
 //!
 //! ## Algorithm (Metric-Weighted Quality Check)
 //!
-//! Given metric M with Cholesky factor L (M = Lᵀ L), the metric quality check
-//! transforms triangle vertices `a, b, c` to `a' = La, b' = Lb, c' = Lc` and
-//! computes the isotropic quality of `(a', b', c')`.  This is mathematically
-//! equivalent to measuring quality in M-space.
-//!
-//! ## Theorem (Metric-Ruppert Termination)
-//!
-//! **Statement**: Under a globally constant metric tensor M with `λ_min` > 0
-//! (positive definite), metric-weighted Ruppert's algorithm terminates with
-//! O(area / `h_min²`) triangles, where `h_min` = smallest metric-weighted local
-//! feature size.
-//!
-//! **Proof**: The Cholesky transform p' = L p is a linear bijection on ℝ². It
-//! maps the anisotropic problem in (ℝ², M) to the isotropic problem in (ℝ², I).
-//! Standard Ruppert's termination proof applies to the transformed problem; the
-//! bound translates back by the inverse transform.  QED.
+//! Given a lower Cholesky factor `M = L * L^T`, apply `L^T` to the triangle
+//! vertices before computing Euclidean quality. This gives metric-weighted
+//! lengths and quality. Placement and encroachment still use the original
+//! coordinates; this quality check is not a fully transformed Ruppert algorithm.
 //!
 //! ## References
 //!
@@ -97,14 +85,12 @@ impl MetricTensor {
     ///
     /// ## Definition
     ///
-    /// `M = Rθᵀ · diag(1, 1/α²) · Rθ`
-    ///
-    /// where `Rθ` is the rotation matrix by angle `θ`. This metric assigns
-    /// unit length to vectors of Euclidean length 1 in the `θ` direction, and
-    /// unit length to vectors of Euclidean length `α` perpendicular to `θ`.
-    ///
-    /// Effect: triangles are allowed to be `α` times longer along `θ` than
-    /// perpendicular to `θ` before being deemed "bad".
+    /// Write `M = R * diag(1/aspect_ratio^2, 1) * R^T`, where the first
+    /// column of `R` points along the heading. A vector of Euclidean length
+    /// `aspect_ratio` along that heading has unit metric length, as does
+    /// a Euclidean unit vector perpendicular to it.
+    /// Callers that compensated for the former perpendicular alignment
+    /// should remove their quarter-turn offset.
     ///
     /// ## Example
     ///
@@ -114,13 +100,12 @@ impl MetricTensor {
     pub fn anisotropic(theta: Real, aspect_ratio: Real) -> Self {
         let r = aspect_ratio.max(1.0);
         let (s, c) = theta.sin_cos();
-        // Eigen-decomposition:  M = Rᵀ Λ R  where  Λ = diag(1, 1/r²).
-        // Expanded: m00 = c²·1 + s²·(1/r²),  m01 = cs·(1 − 1/r²),  m11 = s²·1 + c²·(1/r²).
+        // Scale the heading, not its perpendicular, to permit longer edges along it.
         let inv_r_sq = 1.0 / (r * r);
         Self {
-            m00: c * c + s * s * inv_r_sq,
-            m01: c * s * (1.0 - inv_r_sq),
-            m11: s * s + c * c * inv_r_sq,
+            m00: c * c * inv_r_sq + s * s,
+            m01: c * s * (inv_r_sq - 1.0),
+            m11: s * s * inv_r_sq + c * c,
         }
     }
 
@@ -136,7 +121,7 @@ impl MetricTensor {
         q.max(0.0).sqrt()
     }
 
-    /// Cholesky factor L (lower-triangular) such that M = Lᵀ L.
+    /// Cholesky factor L (lower-triangular) such that `M = L * L^T`.
     ///
     /// Returns `[l00, l10, l11]` where:
     /// - `L = [[l00, 0], [l10, l11]]`
@@ -218,24 +203,25 @@ mod tests {
     }
 
     #[test]
-    fn anisotropic_x_aligned_compresses_y_by_ratio() {
-        // θ=0, ratio=4 → M = diag(1, 1/16); y-length scaled by 1/4.
+    fn anisotropic_x_aligned_scales_only_x() {
         let m = MetricTensor::anisotropic(0.0, 4.0);
-        assert!((m.m00 - 1.0).abs() < 1e-12, "m00 should be 1.0");
-        assert!(m.m01.abs() < 1e-12, "m01 should be 0.0");
-        assert!((m.m11 - 1.0 / 16.0).abs() < 1e-12, "m11 should be 1/16");
-        // y-direction: |[0, 4]|_M = sqrt(1/16 * 16) = 1
-        let ey = [0.0, 4.0];
-        assert!(
-            (m.length(&ey) - 1.0).abs() < 1e-10,
-            "y metric-length mismatch"
-        );
-        // x-direction: unchanged
-        let ex = [5.0, 0.0];
-        assert!(
-            (m.length(&ex) - 5.0).abs() < 1e-10,
-            "x metric-length mismatch"
-        );
+        assert!((m.length(&[4.0, 0.0]) - 1.0).abs() < 1e-12);
+        assert!((m.length(&[0.0, 1.0]) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn anisotropic_signed_heading_and_mixed_vector() {
+        // Build the reference frame from the 3-4-5 triangle, not the tensor.
+        for y in [-0.6_f64, 0.6] {
+            let u = [0.8_f64, y];
+            let v = [-y, 0.8];
+            let m = MetricTensor::anisotropic(y.atan2(u[0]), 4.0);
+            let along = [4.0 * u[0], 4.0 * u[1]];
+            let mixed = [along[0] + 2.0 * v[0], along[1] + 2.0 * v[1]];
+            assert!((m.length(&along) - 1.0).abs() < 1e-12);
+            assert!((m.length(&v) - 1.0).abs() < 1e-12);
+            assert!((m.length(&mixed) - 5.0_f64.sqrt()).abs() < 1e-12);
+        }
     }
 
     #[test]
@@ -266,7 +252,7 @@ mod tests {
             m11: 3.0,
         };
         let l = m.cholesky().expect("M is PD");
-        // Reconstruct Mᵀ = LᵀL: m00 = l00², m01 = l10·l00, m11 = l10² + l11²
+        // Reconstruct M = L * L^T: m00 = l00², m01 = l10·l00, m11 = l10² + l11²
         let rec_m00 = l[0] * l[0];
         let rec_m01 = l[1] * l[0];
         let rec_m11 = l[1] * l[1] + l[2] * l[2];
