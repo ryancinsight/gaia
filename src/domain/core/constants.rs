@@ -1,11 +1,12 @@
 //! Physical and geometric constants for millifluidic design.
 //!
 //! Length and angle defaults are aequitas quantities. Scales come from
-//! [`Millimeter`], [`Centimeter`] and [`Degree`]. Aequitas 0.11.0 has no
+//! [`Millimeter`], [`Centimeter`] and [`Degree`]. Aequitas 0.12.0 has no
 //! micrometre unit, so the deprecated [`UM`] factor is the only remaining
 //! raw scale.
 
 use aequitas::systems::si::{
+    dimensions,
     quantities::{Angle, Length},
     units::{Centimeter, Degree, Millimeter},
 };
@@ -27,50 +28,59 @@ pub const FRAC_PI_2: Real = std::f64::consts::FRAC_PI_2;
 // These aliases exist for one release. New code constructs a [`Length`] or
 // [`Angle`] with the aequitas unit.
 
+/// Metres per millimetre: the scale of [`Millimeter`] as a length unit.
+///
+/// Since aequitas 0.12.0 a metre-family unit is a unit of both `Length` and
+/// the affine `Position`, so its scale is read through the length impl.
+pub(crate) const MILLIMETRE_SCALE: Real = <Millimeter as LinearUnit<dimensions::Length>>::SCALE;
+
+/// Metres per centimetre: the scale of [`Centimeter`] as a length unit.
+const CENTIMETRE_SCALE: Real = <Centimeter as LinearUnit<dimensions::Length>>::SCALE;
+
 /// 1 mm in metres. Prefer [`Length::from_unit::<Millimeter>`].
 #[deprecated(since = "0.10.0", note = "use Length::from_unit::<Millimeter>")]
-pub const MM: Real = Millimeter::SCALE;
+pub const MM: Real = MILLIMETRE_SCALE;
 
 /// 1 µm in metres.
 ///
-/// Aequitas 0.11.0 defines [`Nanometer`](aequitas::systems::si::units::Nanometer)
+/// Aequitas 0.12.0 defines [`Nanometer`](aequitas::systems::si::units::Nanometer)
 /// and [`Millimeter`] but no micrometre. This raw scale stays only as a
 /// deprecated alias; gaia does not declare a local micrometre unit.
 #[deprecated(
     since = "0.10.0",
-    note = "aequitas 0.11.0 has no Micrometer; construct a Length in metres"
+    note = "aequitas 0.12.0 has no Micrometer; construct a Length in metres"
 )]
 pub const UM: Real = 1e-6;
 
 /// 1 cm in metres. Prefer [`Length::from_unit::<Centimeter>`].
 #[deprecated(since = "0.10.0", note = "use Length::from_unit::<Centimeter>")]
-pub const CM: Real = Centimeter::SCALE;
+pub const CM: Real = CENTIMETRE_SCALE;
 
 // ── Millifluidic defaults ─────────────────────────────────────
 
 /// Default channel diameter, 1 mm.
-pub const DEFAULT_CHANNEL_DIAMETER: Length<Real> = Length::from_base(Millimeter::SCALE);
+pub const DEFAULT_CHANNEL_DIAMETER: Length<Real> = Length::from_base(MILLIMETRE_SCALE);
 
 /// Default channel diameter in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_CHANNEL_DIAMETER")]
 pub const DEFAULT_CHANNEL_DIAMETER_MM: Real = 1.0;
 
 /// Default substrate height, 10 mm.
-pub const DEFAULT_SUBSTRATE_HEIGHT: Length<Real> = Length::from_base(10.0 * Millimeter::SCALE);
+pub const DEFAULT_SUBSTRATE_HEIGHT: Length<Real> = Length::from_base(10.0 * MILLIMETRE_SCALE);
 
 /// Default substrate height in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_SUBSTRATE_HEIGHT")]
 pub const DEFAULT_SUBSTRATE_HEIGHT_MM: Real = 10.0;
 
 /// Default wall thickness, 2 mm.
-pub const DEFAULT_WALL_THICKNESS: Length<Real> = Length::from_base(2.0 * Millimeter::SCALE);
+pub const DEFAULT_WALL_THICKNESS: Length<Real> = Length::from_base(2.0 * MILLIMETRE_SCALE);
 
 /// Default wall thickness in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_WALL_THICKNESS")]
 pub const DEFAULT_WALL_THICKNESS_MM: Real = 2.0;
 
 /// Minimum segment length before it is collapsed, 0.001 mm.
-pub const MIN_SEGMENT_LENGTH: Length<Real> = Length::from_base(1e-3 * Millimeter::SCALE);
+pub const MIN_SEGMENT_LENGTH: Length<Real> = Length::from_base(1e-3 * MILLIMETRE_SCALE);
 
 /// Minimum segment length in millimetres.
 #[deprecated(since = "0.10.0", note = "use MIN_SEGMENT_LENGTH")]
@@ -113,7 +123,7 @@ pub const DEFAULT_MAX_SKEWNESS: Real = 0.8;
 pub const DEFAULT_MIN_EDGE_RATIO: Real = 0.1;
 
 /// Default channel radius, half of [`DEFAULT_CHANNEL_DIAMETER`].
-pub const DEFAULT_CHANNEL_RADIUS: Length<Real> = Length::from_base(0.5 * Millimeter::SCALE);
+pub const DEFAULT_CHANNEL_RADIUS: Length<Real> = Length::from_base(0.5 * MILLIMETRE_SCALE);
 
 // ── Aequitas-typed physical-quantity helpers ──────────────────────────────────
 //
@@ -131,7 +141,7 @@ pub fn length_m(metres: Real) -> Length<Real> {
 
 /// Construct a typed [`Length`] from a value in millimetres.
 ///
-/// The scale is [`Millimeter::SCALE`].
+/// The scale is [`Millimeter`]'s, 1 mm = 10⁻³ m.
 #[inline]
 #[must_use]
 pub fn length_mm(millimetres: Real) -> Length<Real> {
@@ -626,10 +636,10 @@ mod tests {
 
     #[test]
     fn typed_defaults_match_the_historical_raw_values() {
-        use aequitas::systems::si::units::{Centimeter, Degree, Millimeter};
+        use aequitas::systems::si::units::Degree;
 
-        assert_eq!(Millimeter::SCALE.to_bits(), 1e-3_f64.to_bits());
-        assert_eq!(Centimeter::SCALE.to_bits(), 1e-2_f64.to_bits());
+        assert_eq!(MILLIMETRE_SCALE.to_bits(), 1e-3_f64.to_bits());
+        assert_eq!(CENTIMETRE_SCALE.to_bits(), 1e-2_f64.to_bits());
         assert_eq!(
             DEFAULT_CHANNEL_DIAMETER.into_base().to_bits(),
             (1.0_f64 * 1e-3).to_bits()

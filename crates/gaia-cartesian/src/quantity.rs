@@ -1,7 +1,7 @@
 //! Roles for lengths that a caller could otherwise swap.
 //!
-//! A world position and an axis spacing are both [`Length`] values in aequitas
-//! 0.11.0. These newtypes keep that representation and make a positional swap
+//! A world position and an axis spacing are both stored as [`Length`] values.
+//! These newtypes keep that representation and make a positional swap
 //! fail to compile. Each is `repr(transparent)`, so an array of them has the
 //! layout of the underlying scalar array.
 
@@ -9,9 +9,9 @@ use aequitas::systems::si::quantities::Length;
 
 /// World coordinate of a sample, a grid origin, or a located point.
 ///
-/// TODO(aequitas#212): aequitas 0.11.0 has no affine position distinct from a
-/// displacement. [`Length`] is the closest typed form; this newtype records
-/// only the caller-facing role.
+/// TODO(aequitas#212): aequitas 0.12.0 adds `Position`, an affine length
+/// coordinate. This newtype still stores a [`Length`] and records only the
+/// caller-facing role until it moves to `Position`.
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldPosition<T>(Length<T>);
