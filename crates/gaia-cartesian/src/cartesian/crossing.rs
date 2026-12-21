@@ -12,7 +12,7 @@ pub struct FaceCrossing {
     /// is stored as a length of that parameter in metres. A non-unit direction
     /// keeps the same parameter the untyped kernel returned.
     pub distance: Length<f64>,
-    /// Rounded coordinate along the selected axis when the crossing is finite.
+    /// Rounded coordinate of the selected outgoing face along its axis.
     ///
     /// TODO(aequitas#212): this is an affine position along the axis.
     pub coordinate: WorldPosition<f64>,
@@ -23,9 +23,10 @@ pub struct FaceCrossing {
 /// First outgoing face for a finite point inside the supplied voxel or on
 /// its boundary, a finite nonzero direction, and positive finite spacings.
 ///
-/// Only zero direction components are parallel. Ties select x before y
-/// before z. The distance is the ray parameter and is in the grid's length
-/// unit for a unit direction. An unrepresentable distance returns infinity.
+/// Zero direction components are parallel and cannot win. Ties between
+/// computed outgoing distances, including overflow to positive infinity,
+/// select x before y before z. The distance is the ray parameter and is in
+/// the grid's length unit for a unit direction.
 #[inline]
 #[must_use]
 pub fn first_crossing(
@@ -69,14 +70,23 @@ pub(super) fn crossing_in_cell<const BOUNDED: bool>(
         };
         (distance, coordinate)
     });
-    let [(tx, x), (ty, y), (tz, z)] = candidates;
-    let (distance, coordinate, axis) = if tx <= ty && tx <= tz {
-        (tx, x, 0)
+    let [(tx, _), (ty, _), (tz, _)] = candidates;
+    let mut axis = if tx <= ty && tx <= tz {
+        0
     } else if ty <= tz {
-        (ty, y, 1)
+        1
     } else {
-        (tz, z, 2)
+        2
     };
+    // Parallel axes and overflowing outgoing distances both use infinity.
+    // Break that tie using only axes with an outgoing face.
+    if candidates[axis].0 == f64::INFINITY && dir[axis] == 0.0 {
+        axis = dir
+            .iter()
+            .position(|&component| component != 0.0)
+            .unwrap_or(axis);
+    }
+    let (distance, coordinate) = candidates[axis];
     FaceCrossing {
         // `f64::max(-0.0, 0.0)` may return either zero (IEEE 754 leaves the
         // sign unspecified), so clamp explicitly: on-face crossings are `+0.0`
