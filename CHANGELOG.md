@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+### Breaking
+
+- [major] `gaia-mesh` 0.12.0 and `gaia-cartesian` 0.5.0 move to Aequitas
+  0.12, Leto 0.55 and Eunomia 0.13.6. Aequitas `Length` appears in
+  `gaia-cartesian`'s `WorldPosition` and `AxisSpacing` and in `gaia-mesh`'s
+  constants, TPMS and quality APIs, and Leto points appear in the welding and
+  PSLG helpers, so callers move to Aequitas 0.12 and Leto 0.55 with these
+  releases. Meshing, quality and file-format results are unchanged.
+  Aequitas 0.12 makes a metre-family unit a unit of both `Length` and the
+  affine `Position`, so Gaia reads the millimetre and centimetre scales
+  through their length impl. The deprecated `MM` and `CM` aliases keep
+  their values. Positions are still `Length` values; moving them to
+  Aequitas `Position` (#212) is a later change. Mnemosyne Memory stays on
+  0.11 because Moirai Runtime 0.12.1, the newest release, requires it.
+  Iris 0.2.7 still requires Aequitas 0.11, so a graph with Gaia holds both
+  Aequitas lines until Iris publishes on 0.12; Gaia's API uses only Iris's
+  colour type, which carries no Aequitas type.
+
 ## [0.11.0] - 2026-12-19
 
 ### Breaking

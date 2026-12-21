@@ -62,15 +62,14 @@ pub use schwarz_d::SchwarzD;
 pub use schwarz_p::SchwarzP;
 pub use split_p::SplitP;
 
+use crate::domain::core::constants::MILLIMETRE_SCALE;
+use crate::domain::core::scalar::Vector3r;
+use crate::domain::geometry::primitives::PrimitiveError;
+use crate::domain::mesh::IndexedMesh;
 use aequitas::systems::si::{
     quantities::{AngularWavenumber, Length},
     units::Millimeter,
 };
-use aequitas::unit::LinearUnit;
-
-use crate::domain::core::scalar::Vector3r;
-use crate::domain::geometry::primitives::PrimitiveError;
-use crate::domain::mesh::IndexedMesh;
 
 /// Millimetre count of a length, the coordinate unit of the TPMS kernels.
 #[inline]
@@ -132,11 +131,11 @@ pub trait Tpms: KernelTpms {
     ///
     /// Positions are [`Length`] values.
     ///
-    /// TODO(aequitas#212): these are affine positions. `Length` is the closest
-    /// typed form in aequitas 0.11.0.
+    /// TODO(aequitas#212): these are affine positions. Aequitas 0.12.0 adds
+    /// `Position`; the argument stays a `Length` until Gaia's positions move to it.
     fn field(&self, position: [Length<f64>; 3], wavenumber: AngularWavenumber<f64>) -> f64 {
         let [x, y, z] = position.map(millimetres);
-        let k = wavenumber.into_base() * Millimeter::SCALE;
+        let k = wavenumber.into_base() * MILLIMETRE_SCALE;
         self.field_mm(x, y, z, k)
     }
 
@@ -145,7 +144,7 @@ pub trait Tpms: KernelTpms {
     /// Implementations fall back to `Vector3r::y()` when `|∇F| ≈ 0`.
     fn gradient(&self, position: [Length<f64>; 3], wavenumber: AngularWavenumber<f64>) -> Vector3r {
         let [x, y, z] = position.map(millimetres);
-        let k = wavenumber.into_base() * Millimeter::SCALE;
+        let k = wavenumber.into_base() * MILLIMETRE_SCALE;
         self.gradient_mm(x, y, z, k)
     }
 }

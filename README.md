@@ -11,13 +11,13 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 
 ```toml
 [dependencies]
-gaia = { package = "gaia-mesh", version = "0.11.0" }
+gaia = { package = "gaia-mesh", version = "0.12.0" }
 ```
 
-Gaia 0.11 exposes geometry types from Leto 0.54 and its render colour from
+Gaia 0.12 exposes geometry types from Leto 0.55 and its render colour from
 Iris 0.2 (`render::Rgba8` is `iris::color::Rgba8`), and requires
-Aequitas 0.11 and Eunomia 0.13. Applications that pass points or vectors
-into Gaia need the same Leto version. Gaia 0.11 uses Moirai 0.12.1 for
+Aequitas 0.12 and Eunomia 0.13.6. Applications that pass points or vectors
+into Gaia need the same Leto version. Gaia 0.12 uses Moirai 0.12.1 for
 scheduling and Consus 0.5 to write 3MF archives. Every provider resolves
 from crates.io.
 

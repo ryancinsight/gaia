@@ -58,3 +58,15 @@ published. Leto 0.54 makes `Point` and `Vector` storage private and removes
 `From<Vector> for Point`; Gaia reads coordinates through `coords()` and
 `as_array()` and builds positions with `Point::from_coords`, with the same
 arithmetic. Rotation angles are Aequitas `Angle` quantities in radians.
+
+## Aequitas 0.12 provider revision
+
+Gaia 0.12 and `gaia-cartesian` 0.5 carry Aequitas 0.12, Leto 0.55 and
+Eunomia 0.13.6, the cohort Leto 0.55 itself requires. Aequitas 0.12 adds the
+affine `Position`, and a metre-family unit is a unit of both `Length` and
+`Position`, so Gaia reads a unit's length scale through its `Length` impl.
+Gaia's positions stay `Length` values until they move to `Position`
+(aequitas#212). Iris 0.2.7 still requires Aequitas 0.11, so until Iris
+publishes on 0.12 every graph that includes Gaia holds both Aequitas lines.
+Gaia uses only Iris's colour type, which carries no Aequitas type, so the two
+lines do not meet in Gaia's API.

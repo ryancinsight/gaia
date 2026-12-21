@@ -167,11 +167,13 @@ fn march_box(
 pub struct TpmsBounds {
     /// Minimum corner.
     ///
-    /// TODO(aequitas#212): affine position. `Length` is the closest form in aequitas 0.11.0.
+    /// TODO(aequitas#212): affine position. Aequitas 0.12.0 adds `Position`; this field
+    /// stays a `Length` until Gaia's positions move to it.
     pub min: [Length<f64>; 3],
     /// Maximum corner.
     ///
-    /// TODO(aequitas#212): affine position. `Length` is the closest form in aequitas 0.11.0.
+    /// TODO(aequitas#212): affine position. Aequitas 0.12.0 adds `Position`; this field
+    /// stays a `Length` until Gaia's positions move to it.
     pub max: [Length<f64>; 3],
 }
 
