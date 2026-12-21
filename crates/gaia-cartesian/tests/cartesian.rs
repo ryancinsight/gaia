@@ -93,3 +93,27 @@ fn shallow_finite_directions_reach_thin_faces() {
         assert_eq!(actual.coordinate.base().to_bits(), face.to_bits());
     }
 }
+
+#[test]
+fn overflowed_crossings_never_select_a_parallel_axis() {
+    let grid = CartesianGrid::try_new([2; 3], [1.0; 3].map(step)).expect("valid grid");
+    let tiny = f64::from_bits(1);
+    // Each moving component travels half a cell; division overflows for tiny.
+    // Among equal moving distances Y wins over Z, and finite always wins.
+    for (dir, axis, face, distance) in [
+        ([0.0, tiny, -0.0], 1, 1.0_f64, f64::INFINITY),
+        ([-0.0, 0.0, -tiny], 2, 0.0, f64::INFINITY),
+        ([-0.0, -tiny, tiny], 1, 0.0, f64::INFINITY),
+        ([tiny, 1.0, -0.0], 1, 1.0, 0.5),
+    ] {
+        let pos = [0.5; 3].map(at);
+        for hit in [
+            grid.crossing(pos, dir, [0; 3]),
+            first_crossing(pos, dir, [0; 3], [1.0; 3].map(step)),
+        ] {
+            assert_eq!(hit.axis, axis, "direction {dir:?}");
+            assert_eq!(hit.coordinate.base().to_bits(), face.to_bits());
+            assert_eq!(hit.distance.into_base().to_bits(), distance.to_bits());
+        }
+    }
+}

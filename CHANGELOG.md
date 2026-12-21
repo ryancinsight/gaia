@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Cartesian face crossing no longer selects a parallel axis when all outgoing
+  ray parameters overflow. The selected outgoing face is returned with an
+  infinite distance.
+
 ## [0.12.0] - 2026-12-21
 
 ### Breaking
