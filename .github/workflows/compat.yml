@@ -1,0 +1,35 @@
+name: Gaia unit compatibility
+on:
+  push:
+    branches: [ci/397-aequitas-compat]
+permissions:
+  contents: read
+jobs:
+  constants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          path: gaia
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryancinsight/aequitas
+          ref: c1ac4d2c700f3764d28c078dbad472619ce3f29a
+          path: aequitas
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@a5f673d0ba8626c3977bb416a1612774bc82181b
+        with:
+          toolchain: 1.97.0
+          components: rustfmt, clippy
+      - name: Test the locked dependency and the proposed Aequitas provider
+        working-directory: gaia
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo test --locked -p gaia-mesh --lib domain::core::constants
+          config="patch.crates-io.aequitas.path=\"$GITHUB_WORKSPACE/aequitas\""
+          cargo tree --config "$config" -p gaia-mesh --depth 1 | grep -F "$GITHUB_WORKSPACE/aequitas"
+          cargo test --config "$config" -p gaia-mesh --lib domain::core::constants
+          cargo clippy --config "$config" --workspace --all-targets --all-features -- -D warnings
