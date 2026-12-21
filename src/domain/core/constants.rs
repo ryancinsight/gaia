@@ -634,8 +634,6 @@ mod tests {
 
     #[test]
     fn typed_defaults_match_the_historical_raw_values() {
-        use aequitas::systems::si::units::Degree;
-
         assert_eq!(MILLIMETRE_SCALE.to_bits(), 1e-3_f64.to_bits());
         assert_eq!(CENTIMETRE_SCALE.to_bits(), 1e-2_f64.to_bits());
         assert_eq!(
