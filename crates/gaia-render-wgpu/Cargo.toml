@@ -9,7 +9,7 @@ description = "WGPU 30 GPU mesh and overlay renderer for Gaia using a caller-sup
 
 [dependencies]
 bytemuck = "1"
-gaia-mesh = { path = "../.." }
+gaia = { package = "gaia-mesh", path = "../.." }
 wgpu = { version = "30.0.0", default-features = false, features = ["std", "wgsl"] }
 
 [lints.rust]
