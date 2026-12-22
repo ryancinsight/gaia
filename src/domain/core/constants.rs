@@ -30,8 +30,8 @@ pub const FRAC_PI_2: Real = std::f64::consts::FRAC_PI_2;
 
 /// Metres per millimetre: the scale of [`Millimeter`] as a length unit.
 ///
-/// Since aequitas 0.12.0 a metre-family unit is a unit of both `Length` and
-/// the affine `Position`, so its scale is read through the length impl.
+/// Keep the qualified spelling for Aequitas 0.12.0, where the same marker
+/// also implements the affine position reading and bare lookup is ambiguous.
 pub(crate) const MILLIMETRE_SCALE: Real = <Millimeter as LinearUnit<dimensions::Length>>::SCALE;
 
 /// Metres per centimetre: the scale of [`Centimeter`] as a length unit.
@@ -558,8 +558,6 @@ pub const MULTI_MESH_CONSOLIDATE_LEN: Real = 2e-4;
 
 #[cfg(test)]
 mod tests {
-    use aequitas::unit::LinearUnit;
-
     use super::*;
 
     /// Compared through a call so the check is not folded into an assertion on a
@@ -636,8 +634,6 @@ mod tests {
 
     #[test]
     fn typed_defaults_match_the_historical_raw_values() {
-        use aequitas::systems::si::units::Degree;
-
         assert_eq!(MILLIMETRE_SCALE.to_bits(), 1e-3_f64.to_bits());
         assert_eq!(CENTIMETRE_SCALE.to_bits(), 1e-2_f64.to_bits());
         assert_eq!(
@@ -674,7 +670,7 @@ mod tests {
         );
         assert_eq!(
             angle_deg(15.0).into_base().to_bits(),
-            (15.0_f64 * Degree::SCALE).to_bits()
+            (15.0_f64 * (PI / 180.0)).to_bits()
         );
         assert_eq!(default_channel_diameter(), DEFAULT_CHANNEL_DIAMETER);
     }
