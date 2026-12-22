@@ -35,7 +35,9 @@ pub use frame::{GridFrameError, OrthonormalGridFrame};
 pub use grid::{Centered, Grid, GridError, Node};
 pub use native_axis::{uniform_displacement, uniform_interval_spacing, uniform_position};
 pub use oriented::{
-    index_to_world, index_to_world_linear, invert_direction, world_to_index, world_to_index_linear,
+    index_to_world, index_to_world_linear, index_to_world_linear_raw, index_to_world_raw,
+    invert_direction, world_to_index, world_to_index_linear, world_to_index_linear_raw,
+    world_to_index_raw,
 };
 pub use quantity::{AxisSpacing, WorldPosition};
 pub use sampling::{CartesianSampling, CartesianSamplingError};

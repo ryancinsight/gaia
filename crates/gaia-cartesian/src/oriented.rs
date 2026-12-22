@@ -108,8 +108,11 @@ pub fn world_to_index_linear<T: FloatElement, const D: usize>(
         .map(|row| row.map(ReciprocalLength::from_base))
 }
 
+/// Index to world for validated grids in one shared native length unit.
+/// Preserve native units, including millimetres, without a round trip through metres.
 #[inline]
-pub(crate) fn index_to_world_raw<T: FloatElement, const D: usize>(
+#[must_use]
+pub fn index_to_world_raw<T: FloatElement, const D: usize>(
     index: [T; D],
     origin: [T; D],
     spacing: [T; D],
@@ -120,8 +123,11 @@ pub(crate) fn index_to_world_raw<T: FloatElement, const D: usize>(
     from_fn(|axis| origin[axis] + offset[axis])
 }
 
+/// World to index for validated grids in one shared native length unit.
+/// Preserve native units, including millimetres, without a round trip through metres.
 #[inline]
-pub(crate) fn world_to_index_raw<T: FloatElement, const D: usize>(
+#[must_use]
+pub fn world_to_index_raw<T: FloatElement, const D: usize>(
     point: [T; D],
     origin: [T; D],
     spacing: [T; D],
@@ -132,16 +138,22 @@ pub(crate) fn world_to_index_raw<T: FloatElement, const D: usize>(
     from_fn(|axis| rotated[axis] / spacing[axis])
 }
 
+/// Index to world linear for validated grids in one shared native length unit.
+/// Preserve native units, including millimetres, without a round trip through metres.
 #[inline]
-pub(crate) fn index_to_world_linear_raw<T: FloatElement, const D: usize>(
+#[must_use]
+pub fn index_to_world_linear_raw<T: FloatElement, const D: usize>(
     spacing: [T; D],
     direction: &[[T; D]; D],
 ) -> [[T; D]; D] {
     from_fn(|row| from_fn(|column| spacing[column] * direction[row][column]))
 }
 
+/// World to index linear for validated grids in one shared native length unit.
+/// Preserve native units, including millimetres, without a round trip through metres.
 #[inline]
-pub(crate) fn world_to_index_linear_raw<T: FloatElement, const D: usize>(
+#[must_use]
+pub fn world_to_index_linear_raw<T: FloatElement, const D: usize>(
     spacing: [T; D],
     inverse_direction: &[[T; D]; D],
 ) -> [[T; D]; D] {

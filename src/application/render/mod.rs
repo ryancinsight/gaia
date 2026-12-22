@@ -87,10 +87,11 @@ pub mod view;
 
 pub use camera::{OrbitCamera, DEFAULT_FOV_Y};
 pub use raster::{
-    AlphaMode, ColorTarget, CullMode, DirectionalLight, Frame, FrameSettings, Interpolation,
-    Material, PhongMaterial, RenderError, RenderSettings, RenderStats, Renderer, Rgb, Rgba8,
-    RgbaBytes, Shading, SoupPosition, SourceTriangle, SpecularModel, SurfaceStyle, TriangleSoup,
-    TriangleSoupError, TriangleSource, MAX_PIXELS,
+    pick_mesh, AlphaMode, ColorTarget, CullMode, DirectionalLight, DrawOptions, Frame,
+    FrameSettings, Interpolation, Material, PhongMaterial, PickHit, RenderError, RenderSettings,
+    RenderStats, Renderer, Rgb, Rgba8, RgbaBytes, Shading, ShadingMode, SoupPosition,
+    SourceTriangle, SpecularModel, SurfaceStyle, TriangleSoup, TriangleSoupError, TriangleSource,
+    MAX_PIXELS,
 };
 pub use transform::Mat4;
 pub use view::{LookAtCamera, RenderView};

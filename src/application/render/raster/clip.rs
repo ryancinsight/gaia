@@ -1,8 +1,112 @@
 //! Near-plane clipping, the stage that keeps the perspective divide safe.
 
-use crate::domain::core::scalar::Real;
+use crate::domain::core::scalar::{Real, Vector3r};
 
 use super::super::transform::{lerp4, Vec4};
+
+/// Clip a triangle and its per-vertex world normals against the near plane `w >= near`.
+pub(super) fn clip_triangle_with_normals(
+    triangle: &[Vec4; 3],
+    normals: &[Vector3r; 3],
+    near: Real,
+) -> ([Vec4; 4], [Vector3r; 4], usize) {
+    let mut out_pos = [Vec4::zeros(); 4];
+    let mut out_norm = [Vector3r::new(0.0, 0.0, 1.0); 4];
+    let mut count = 0;
+    for i in 0..3 {
+        let next_i = (i + 1) % 3;
+        let current = triangle[i];
+        let next = triangle[next_i];
+        let current_inside = current[3] >= near;
+        let next_inside = next[3] >= near;
+        if current_inside {
+            out_pos[count] = current;
+            out_norm[count] = normals[i];
+            count += 1;
+        }
+        if current_inside != next_inside {
+            let denom = next[3] - current[3];
+            if denom != 0.0 && denom.is_finite() {
+                let t = (near - current[3]) / denom;
+                out_pos[count] = lerp4(&current, &next, t);
+                out_norm[count] = normals[i] + (normals[next_i] - normals[i]) * t;
+                count += 1;
+            }
+        }
+    }
+    (out_pos, out_norm, count)
+}
+
+/// Clip a triangle, its per-vertex world normals, and its per-vertex RGB colors
+/// (each channel in `[0.0, 1.0]`) against the near plane `w >= near`.
+pub(super) fn clip_triangle_with_normals_and_colors(
+    triangle: &[Vec4; 3],
+    normals: &[Vector3r; 3],
+    colors: &[[Real; 3]; 3],
+    near: Real,
+) -> ([Vec4; 4], [Vector3r; 4], [[Real; 3]; 4], usize) {
+    let mut out_pos = [Vec4::zeros(); 4];
+    let mut out_norm = [Vector3r::new(0.0, 0.0, 1.0); 4];
+    let mut out_color = [[1.0; 3]; 4];
+    let mut count = 0;
+    for i in 0..3 {
+        let next_i = (i + 1) % 3;
+        let current = triangle[i];
+        let next = triangle[next_i];
+        let current_inside = current[3] >= near;
+        let next_inside = next[3] >= near;
+        if current_inside {
+            out_pos[count] = current;
+            out_norm[count] = normals[i];
+            out_color[count] = colors[i];
+            count += 1;
+        }
+        if current_inside != next_inside {
+            let denom = next[3] - current[3];
+            if denom != 0.0 && denom.is_finite() {
+                let t = (near - current[3]) / denom;
+                let c0 = colors[i];
+                let c1 = colors[next_i];
+                out_pos[count] = lerp4(&current, &next, t);
+                out_norm[count] = normals[i] + (normals[next_i] - normals[i]) * t;
+                out_color[count] = [
+                    c0[0] + (c1[0] - c0[0]) * t,
+                    c0[1] + (c1[1] - c0[1]) * t,
+                    c0[2] + (c1[2] - c0[2]) * t,
+                ];
+                count += 1;
+            }
+        }
+    }
+    (out_pos, out_norm, out_color, count)
+}
+
+/// Clip a line segment against the near plane `w >= near` in clip space.
+pub(super) fn clip_segment_against_near_plane(
+    a: Vec4,
+    b: Vec4,
+    near: Real,
+) -> Option<(Vec4, Vec4)> {
+    let a_in = a[3] >= near;
+    let b_in = b[3] >= near;
+    if a_in && b_in {
+        return Some((a, b));
+    }
+    if !a_in && !b_in {
+        return None;
+    }
+    let denom = b[3] - a[3];
+    if denom == 0.0 || !denom.is_finite() {
+        return None;
+    }
+    let t = (near - a[3]) / denom;
+    let hit = lerp4(&a, &b, t);
+    if a_in {
+        Some((a, hit))
+    } else {
+        Some((hit, b))
+    }
+}
 
 /// A clip-space vertex and the `N` values it carries for interpolation.
 ///
