@@ -208,6 +208,68 @@ impl OrbitCamera {
         Some(self.projection(aspect)? * self.view()?)
     }
 
+    /// Wrap and set the camera azimuth (`yaw`) and clamped elevation (`pitch`)
+    /// in radians. Non-finite inputs leave the angles unchanged.
+    pub fn set_angles(&mut self, yaw: Real, pitch: Real) {
+        if yaw.is_finite() {
+            self.yaw = wrap_angle(yaw);
+        }
+        if pitch.is_finite() {
+            self.pitch = pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        }
+    }
+
+    /// Set the point the camera looks at. Non-finite coordinates are ignored.
+    pub fn set_target(&mut self, target: Point3r) {
+        if target.x.is_finite() && target.y.is_finite() && target.z.is_finite() {
+            self.target = target;
+        }
+    }
+
+    /// Set the eye distance from the target, clamped into the usable range.
+    /// Non-finite or non-positive values are ignored.
+    pub fn set_distance(&mut self, distance: Real) {
+        if distance.is_finite() && distance > 0.0 {
+            self.distance = clamp_distance(distance);
+        }
+    }
+
+    /// Construct the world-space picking ray `(origin, unit_dir)` passing
+    /// through viewport pixel `(px, py)` (top-down coordinates matching
+    /// [`super::raster::Renderer`]).
+    ///
+    /// Returns `None` when the viewport is degenerate or the inputs are non-finite.
+    #[must_use]
+    pub fn pixel_ray(
+        &self,
+        px: Real,
+        py: Real,
+        width: u32,
+        height: u32,
+    ) -> Option<(Point3r, Vector3r)> {
+        if width == 0 || height == 0 || !px.is_finite() || !py.is_finite() {
+            return None;
+        }
+        let w = Real::from(width);
+        let h = Real::from(height);
+        let aspect = w / h;
+        let ndc_x = (2.0 * px / w) - 1.0;
+        let ndc_y = 1.0 - (2.0 * py / h);
+        let tan_half_y = (self.fov_y * 0.5).tan();
+        let tan_half_x = tan_half_y * aspect;
+        let forward = self.forward();
+        let right = self.right();
+        let up = self.up();
+        if !forward.x.is_finite() || !right.x.is_finite() || !up.x.is_finite() {
+            return None;
+        }
+        let dir = (forward + right * (ndc_x * tan_half_x) + up * (ndc_y * tan_half_y)).normalize();
+        if !dir.x.is_finite() || !dir.y.is_finite() || !dir.z.is_finite() {
+            return None;
+        }
+        Some((self.eye(), dir))
+    }
+
     /// Rotate the eye about the target.
     ///
     /// `delta_yaw` and `delta_pitch` are in radians. `pitch` is clamped; `yaw`

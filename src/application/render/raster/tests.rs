@@ -358,6 +358,259 @@ fn resizing_reallocates_depth_and_clears_it() {
     assert!(stats.fragments_passed > 0);
 }
 
+fn make_quad(x_depth: f64, half: f64) -> IndexedMesh<f64> {
+    let mut mesh = IndexedMesh::new();
+    let v0 = mesh.add_vertex_pos(Point3r::new(x_depth, -half, -half));
+    let v1 = mesh.add_vertex_pos(Point3r::new(x_depth, half, -half));
+    let v2 = mesh.add_vertex_pos(Point3r::new(x_depth, half, half));
+    let v3 = mesh.add_vertex_pos(Point3r::new(x_depth, -half, half));
+    mesh.add_face(v0, v1, v2);
+    mesh.add_face(v0, v2, v3);
+    mesh
+}
+
+#[test]
+fn multi_mesh_shares_depth_buffer_for_occlusion() {
+    let mut renderer = Renderer::new(120, 90).expect("viewport");
+    let mut color = vec![0_u32; 120 * 90];
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 8.0);
+    // Near red quad at x = +1.5 (closer to eye at +x), far blue quad at x = -1.5.
+    let near_quad = make_quad(1.5, 1.0);
+    let far_quad = make_quad(-1.5, 1.0);
+
+    renderer
+        .clear(&mut color, super::color::Rgba8::BLACK)
+        .expect("clear");
+    let far_opts = super::settings::DrawOptions::default()
+        .with_color(super::color::Rgba8::rgb(0, 0, 255))
+        .with_cull(CullMode::None);
+    let near_opts = super::settings::DrawOptions::default()
+        .with_color(super::color::Rgba8::rgb(255, 0, 0))
+        .with_cull(CullMode::None);
+
+    // Draw near first, then far — far must NOT overwrite near!
+    renderer
+        .draw_mesh(&near_quad, &cam, &mut color, &near_opts)
+        .expect("near");
+    renderer
+        .draw_mesh(&far_quad, &cam, &mut color, &far_opts)
+        .expect("far");
+
+    let center = color[45 * 120 + 60];
+    let r = (center >> 16) & 0xFF;
+    let b = center & 0xFF;
+    assert!(
+        r > b,
+        "near red quad must occlude far blue quad: 0x{center:08X}"
+    );
+}
+
+#[test]
+fn translucent_shell_blends_over_inner_mesh_without_depth_write() {
+    let mut renderer = Renderer::new(120, 90).expect("viewport");
+    let mut color = vec![0_u32; 120 * 90];
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 8.0);
+    let inner_red = make_quad(0.0, 1.0);
+    let shell_blue = make_quad(1.5, 1.5);
+    let front_green = make_quad(3.0, 0.2);
+
+    renderer
+        .clear(&mut color, super::color::Rgba8::BLACK)
+        .expect("clear");
+    renderer
+        .draw_mesh(
+            &inner_red,
+            &cam,
+            &mut color,
+            &super::settings::DrawOptions::default()
+                .with_color(super::color::Rgba8::rgb(255, 0, 0))
+                .with_cull(CullMode::None),
+        )
+        .expect("inner");
+    let depth_after_opaque = renderer.depth().to_vec();
+
+    renderer
+        .draw_mesh(
+            &shell_blue,
+            &cam,
+            &mut color,
+            &super::settings::DrawOptions::translucent(super::color::Rgba8::rgba(0, 0, 255, 128))
+                .with_cull(CullMode::None),
+        )
+        .expect("shell");
+    assert_eq!(
+        renderer.depth(),
+        depth_after_opaque.as_slice(),
+        "translucent pass must not write depth"
+    );
+
+    // Sample a pixel covered by both inner red and translucent blue shell (outside front green).
+    let blended = color[36 * 120 + 60];
+    let r = (blended >> 16) & 0xFF;
+    let b = blended & 0xFF;
+    assert!(
+        r > 30 && b > 30,
+        "expected blended red+blue pixel, got 0x{blended:08X}"
+    );
+
+    // Now draw an opaque green quad in front of the shell — depth test lets it win cleanly.
+    renderer
+        .draw_mesh(
+            &front_green,
+            &cam,
+            &mut color,
+            &super::settings::DrawOptions::default()
+                .with_color(super::color::Rgba8::rgb(0, 255, 0))
+                .with_cull(CullMode::None),
+        )
+        .expect("front");
+    let center = color[45 * 120 + 60];
+    let g = (center >> 8) & 0xFF;
+    assert!(
+        g > 150,
+        "front opaque green quad must occlude shell/inner: 0x{center:08X}"
+    );
+}
+
+#[test]
+fn smooth_shading_varies_across_curved_normals() {
+    use crate::domain::core::scalar::Vector3r;
+    let mut mesh = IndexedMesh::new();
+    let a = mesh.add_vertex(
+        Point3r::new(0.0, -1.0, -1.0),
+        Vector3r::new(0.5, -0.8, -0.2).normalize(),
+    );
+    let b = mesh.add_vertex(
+        Point3r::new(0.0, 1.0, -1.0),
+        Vector3r::new(1.0, 0.2, 0.0).normalize(),
+    );
+    let c = mesh.add_vertex(
+        Point3r::new(0.0, 0.0, 1.0),
+        Vector3r::new(0.3, 0.1, 0.95).normalize(),
+    );
+    mesh.add_face(a, b, c);
+
+    let mut renderer = Renderer::new(120, 90).expect("viewport");
+    let mut color = vec![0_u32; 120 * 90];
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 4.0);
+    let bg = super::color::Rgba8::BLACK;
+    renderer.clear(&mut color, bg).expect("clear");
+    renderer
+        .draw_mesh(
+            &mesh,
+            &cam,
+            &mut color,
+            &super::settings::DrawOptions::default()
+                .with_color(super::color::Rgba8::rgb(200, 220, 240))
+                .with_cull(CullMode::None)
+                .with_shading(super::settings::ShadingMode::Smooth),
+        )
+        .expect("smooth");
+
+    let mut unique = std::collections::HashSet::new();
+    let bg_word = bg.to_argb32();
+    for &px in &color {
+        if px != bg_word {
+            unique.insert(px);
+        }
+    }
+    assert!(
+        unique.len() > 8,
+        "smooth shading should produce a gradient, got {} unique shades",
+        unique.len()
+    );
+}
+
+#[test]
+fn line_and_point_overlays_respect_depth_occlusion() {
+    let mut renderer = Renderer::new(120, 90).expect("viewport");
+    let mut color = vec![0_u32; 120 * 90];
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 8.0);
+    let blocker = make_quad(1.5, 2.0);
+    renderer
+        .clear(&mut color, super::color::Rgba8::BLACK)
+        .expect("clear");
+    renderer
+        .draw_mesh(
+            &blocker,
+            &cam,
+            &mut color,
+            &super::settings::DrawOptions::default()
+                .with_color(super::color::Rgba8::rgb(40, 40, 40))
+                .with_cull(CullMode::None),
+        )
+        .expect("blocker");
+
+    // Line & point behind blocker (x = -1.0 < 1.5) must be occluded when depth_test = true.
+    let hidden_lines = renderer
+        .draw_lines(
+            &[(Point3r::new(-1.0, -0.5, 0.0), Point3r::new(-1.0, 0.5, 0.0))],
+            &cam,
+            &mut color,
+            super::color::Rgba8::rgb(0, 255, 255),
+            2,
+            true,
+        )
+        .expect("hidden line");
+    assert_eq!(hidden_lines, 0, "line behind blocker must be occluded");
+
+    let hidden_pts = renderer
+        .draw_points(
+            &[Point3r::new(-1.0, 0.0, 0.0)],
+            &cam,
+            &mut color,
+            super::color::Rgba8::WHITE,
+            Some(super::color::Rgba8::BLACK),
+            3,
+            true,
+        )
+        .expect("hidden pt");
+    assert_eq!(hidden_pts, 0, "point behind blocker must be occluded");
+
+    // Line & point in front of blocker (x = +2.5 > 1.5) must draw cleanly.
+    let vis_lines = renderer
+        .draw_lines(
+            &[(Point3r::new(2.5, -0.5, 0.0), Point3r::new(2.5, 0.5, 0.0))],
+            &cam,
+            &mut color,
+            super::color::Rgba8::rgb(0, 255, 255),
+            2,
+            true,
+        )
+        .expect("visible line");
+    assert!(vis_lines > 0);
+    let vis_pts = renderer
+        .draw_points(
+            &[Point3r::new(2.5, 0.0, 0.0)],
+            &cam,
+            &mut color,
+            super::color::Rgba8::WHITE,
+            Some(super::color::Rgba8::BLACK),
+            3,
+            true,
+        )
+        .expect("visible pt");
+    assert!(vis_pts > 0);
+}
+
+#[test]
+fn pick_mesh_hits_exact_surface_and_misses_background() {
+    let quad = make_quad(1.5, 1.0);
+    let cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 8.0);
+    let hit = super::renderer::pick_mesh(&quad, &cam, 60.0, 45.0, 120, 90)
+        .expect("center ray should hit quad");
+    assert!((hit.point.x - 1.5).abs() < 1.0e-6, "x={}", hit.point.x);
+    assert!(hit.point.y.abs() < 1.0e-6, "y={}", hit.point.y);
+    assert!(hit.point.z.abs() < 1.0e-6, "z={}", hit.point.z);
+    assert!(
+        (hit.distance - 6.5).abs() < 1.0e-6,
+        "distance={}",
+        hit.distance
+    );
+
+    assert!(super::renderer::pick_mesh(&quad, &cam, 2.0, 2.0, 120, 90).is_none());
+}
+
 /// Regression for gaia#327. Under a perspective camera a face is front-facing
 /// when the eye is on its outward side, not when its normal opposes the view
 /// axis. A closed cube beside the view axis has a side face (`-y`) whose
