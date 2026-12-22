@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- MeshBuilder discards triangles collapsed to repeated vertex IDs by welding
+  before constructing edge adjacency (#371). The checked `try_triangle`
+  insertion returns no face ID when a triangle collapses. IDs returned by
+  the existing `triangle` method are provisional if any face is discarded;
+  use `build_with_face_remap` when retaining these IDs. Uncollapsed faces retain
+  their relative order, orientation and coordinates.
+
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
   ray parameters overflow. The selected outgoing face is returned with an
   infinite distance.

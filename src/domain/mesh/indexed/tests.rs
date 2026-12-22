@@ -375,3 +375,95 @@ fn orient_outward_empty_mesh_no_panic() {
     mesh.orient_outward();
     assert_eq!(mesh.face_count(), 0);
 }
+
+fn split_tetrahedron<T: Scalar>(split: f64) -> [[[T; 3]; 3]; 6] {
+    let [origin, x_axis, y_axis, z_axis, split_vertex] = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [split, 0.0, 0.0],
+    ]
+    .map(|p| p.map(<T as Scalar>::from_f64));
+    [
+        [y_axis, origin, z_axis], // Insert the origin before the split vertex so welding preserves its position.
+        [x_axis, y_axis, z_axis],
+        [x_axis, split_vertex, y_axis],
+        [split_vertex, origin, y_axis],
+        [x_axis, z_axis, split_vertex],
+        [split_vertex, z_axis, origin],
+    ]
+}
+
+fn assert_split_tetrahedron<T: Scalar>(mut mesh: IndexedMesh<T>, welded: bool) {
+    assert_eq!(mesh.vertex_count(), if welded { 4 } else { 5 });
+    assert_eq!(mesh.face_count(), if welded { 4 } else { 6 });
+    assert_eq!(mesh.edges().len(), if welded { 6 } else { 9 });
+    assert!(mesh.faces.iter().all(|face| !face.is_degenerate()));
+    assert!(mesh.is_watertight());
+    assert!((mesh.surface_area().to_f64() - f64::midpoint(3.0, 3.0_f64.sqrt())).abs() < 1e-6);
+    assert!((mesh.signed_volume().to_f64() - 1.0 / 6.0).abs() < 1e-6);
+}
+
+fn check_welded_soup_and_manual_faces<T: Scalar>() {
+    for (split, welded) in [(0.0, true), (1e-5, true), (1.5e-4, false), (0.5, false)] {
+        let soup = split_tetrahedron::<T>(split);
+        let mut arrays = MeshBuilder::new();
+        arrays.add_triangle_soup_arrays(&soup.map(|[a, b, c]| (a, b, c)));
+        assert_split_tetrahedron(arrays.build(), welded);
+
+        let points = soup.map(|tri| tri.map(|[x, y, z]| Point3::new(x, y, z)));
+        let points = points.map(|[a, b, c]| (a, b, c));
+        let mut builder = MeshBuilder::new();
+        builder.add_triangle_soup(&points);
+        assert_split_tetrahedron(builder.build(), welded);
+
+        let mut builder = MeshBuilder::new();
+        for [a, b, c] in soup {
+            let a = builder.vertex_array(a);
+            let b = builder.vertex_array(b);
+            let c = builder.vertex_array(c);
+            builder.triangle(a, b, c);
+        }
+        assert_split_tetrahedron(builder.build(), welded);
+    }
+}
+
+#[test]
+fn mesh_builder_discards_faces_collapsed_by_welding() {
+    check_welded_soup_and_manual_faces::<f32>();
+    check_welded_soup_and_manual_faces::<f64>();
+}
+
+#[test]
+fn mesh_builder_remaps_provisional_face_ids_after_welding() {
+    let mut builder = MeshBuilder::<f64>::new();
+    let a = builder.vertex_array([0.0, 0.0, 0.0]);
+    let b = builder.vertex_array([1.0, 0.0, 0.0]);
+    let c = builder.vertex_array([0.0, 1.0, 0.0]);
+    let d = builder.vertex_array([0.0, 0.0, 1.0]);
+    let first = builder.triangle(a, b, c);
+    let collapsed = builder.triangle(a, a, b);
+    let last = builder.triangle(a, d, b);
+    let (mut mesh, remap) = builder.build_with_face_remap();
+    assert_eq!(remap[first.as_usize()], Some(FaceId::from_usize(0)));
+    assert_eq!(remap[collapsed.as_usize()], None);
+    assert_eq!(remap[last.as_usize()], Some(FaceId::from_usize(1)));
+    assert_eq!(mesh.faces.get(FaceId::from_usize(0)).vertices, [a, b, c]);
+    assert_eq!(mesh.faces.get(FaceId::from_usize(1)).vertices, [a, d, b]);
+    assert!(!mesh.is_watertight()); // Removing a collapsed face cannot fill an actual hole.
+}
+
+#[test]
+fn mesh_builder_checked_insertions_have_final_face_ids() {
+    let mut builder = MeshBuilder::<f64>::new();
+    let a = builder.vertex_array([0.0, 0.0, 0.0]);
+    let b = builder.vertex_array([1.0, 0.0, 0.0]);
+    let c = builder.vertex_array([0.0, 1.0, 0.0]);
+    assert_eq!(builder.try_triangle(a, a, b), None);
+    let face = builder.try_triangle(a, b, c).unwrap();
+    builder.add_triangle_soup_arrays(&[([0.0; 3], [0.0; 3], [1.0, 0.0, 0.0])]);
+    let mesh = builder.build();
+    assert_eq!(mesh.face_count(), 1);
+    assert_eq!(mesh.faces.get(face).vertices, [a, b, c]);
+}
