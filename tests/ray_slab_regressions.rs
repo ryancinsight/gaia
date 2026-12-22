@@ -140,9 +140,9 @@ fn assert_finite_product_overflow<T: Scalar>(input: T, delta: T, component: T, m
 #[test]
 fn product_overflow_single() {
     assert_finite_product_overflow(
-        f32::from_bits(0x3ff3_3333),
-        f32::from_bits(0x7eee_7650),
-        f32::from_bits(0x3eee_7651),
+        f32::from_bits(0x3ff3_333b),
+        f32::from_bits(0x7eee_7649),
+        f32::from_bits(0x3eee_764a),
         f32::MAX,
     );
 }
@@ -150,9 +150,9 @@ fn product_overflow_single() {
 #[test]
 fn product_overflow_double() {
     assert_finite_product_overflow(
-        f64::from_bits(0x3ffc_cccc_cccc_cccd),
-        f64::from_bits(0x7fdf_14c6_16bc_880a),
-        f64::from_bits(0x3fdf_14c6_16bc_880b),
+        f64::from_bits(0x3ffc_cccc_cccc_ccd4),
+        f64::from_bits(0x7fdf_14c6_16bc_8804),
+        f64::from_bits(0x3fdf_14c6_16bc_8805),
         f64::MAX,
     );
 }

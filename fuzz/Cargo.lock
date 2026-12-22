@@ -52,19 +52,9 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.11.0"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f6e3faed630fb2e7b938e5aea5164ac71cfb2a562ee6935e810d930ac2e18c7a"
-dependencies = [
- "eunomia",
- "typenum",
-]
-
-[[package]]
-name = "aequitas"
-version = "0.12.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe41f8003444281beb1724a105e7e98b991978a581474588614d9fb23fa4fff8"
+checksum = "c9d3de224411dfa8748443c096de82a673a875611ce6e506381d4e777651bba3"
 dependencies = [
  "eunomia",
  "typenum",
@@ -298,9 +288,9 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
- "aequitas 0.12.0",
+ "aequitas",
  "eunomia",
 ]
 
@@ -314,9 +304,9 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
- "aequitas 0.12.0",
+ "aequitas",
  "consus-zip",
  "eunomia",
  "gaia-cartesian",
@@ -405,11 +395,11 @@ checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
 
 [[package]]
 name = "iris-viz"
-version = "0.2.7"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17574b80f137aa4bcdf15bff67bed3ec3ac6bbfdc70c8d46e582897807ea73ee"
+checksum = "b2b460e31a8eb630e598ff2c13b4d5e028d1983d6162099408fe5a08dd3ac646"
 dependencies = [
- "aequitas 0.11.0",
+ "aequitas",
  "eunomia",
 ]
 
@@ -448,11 +438,11 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leto"
-version = "0.55.0"
+version = "0.56.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0c0bd51a8bb5cd7b2f561099f5632cdb4f7bd9876e04982de335ed87b31c0e9"
+checksum = "10499b4263c447964c24ff88c2592e779bdc1b1906aa6f2f60083356ada13a2f"
 dependencies = [
- "aequitas 0.12.0",
+ "aequitas",
  "eunomia",
  "serde",
  "thiserror",
