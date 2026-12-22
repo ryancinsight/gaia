@@ -173,7 +173,7 @@ fn mesh_builder_vertex_array_welds_duplicate_coordinates() {
     let b = builder.vertex_array([0.0, 0.0, 0.0]);
     let c = builder.vertex_xyz(1.0, 0.0, 0.0);
     let d = builder.vertex_xyz(0.0, 1.0, 0.0);
-    builder.triangle(a, c, d);
+    assert!(builder.triangle(a, c, d).is_some());
 
     let mesh = builder.build();
 
@@ -423,7 +423,7 @@ fn check_welded_soup_and_manual_faces<T: Scalar>() {
             let a = builder.vertex_array(a);
             let b = builder.vertex_array(b);
             let c = builder.vertex_array(c);
-            builder.triangle(a, b, c);
+            let _ = builder.triangle(a, b, c);
         }
         assert_split_tetrahedron(builder.build(), welded);
     }
@@ -436,34 +436,23 @@ fn mesh_builder_discards_faces_collapsed_by_welding() {
 }
 
 #[test]
-fn mesh_builder_remaps_provisional_face_ids_after_welding() {
+fn mesh_builder_rejects_collapsed_faces_without_shifting_retained_ids() {
     let mut builder = MeshBuilder::<f64>::new();
     let a = builder.vertex_array([0.0, 0.0, 0.0]);
     let b = builder.vertex_array([1.0, 0.0, 0.0]);
     let c = builder.vertex_array([0.0, 1.0, 0.0]);
     let d = builder.vertex_array([0.0, 0.0, 1.0]);
-    let first = builder.triangle(a, b, c);
-    let collapsed = builder.triangle(a, a, b);
-    let last = builder.triangle(a, d, b);
-    let (mut mesh, remap) = builder.build_with_face_remap();
-    assert_eq!(remap[first.as_usize()], Some(FaceId::from_usize(0)));
-    assert_eq!(remap[collapsed.as_usize()], None);
-    assert_eq!(remap[last.as_usize()], Some(FaceId::from_usize(1)));
-    assert_eq!(mesh.faces.get(FaceId::from_usize(0)).vertices, [a, b, c]);
-    assert_eq!(mesh.faces.get(FaceId::from_usize(1)).vertices, [a, d, b]);
-    assert!(!mesh.is_watertight()); // Removing a collapsed face cannot fill an actual hole.
-}
-
-#[test]
-fn mesh_builder_checked_insertions_have_final_face_ids() {
-    let mut builder = MeshBuilder::<f64>::new();
-    let a = builder.vertex_array([0.0, 0.0, 0.0]);
-    let b = builder.vertex_array([1.0, 0.0, 0.0]);
-    let c = builder.vertex_array([0.0, 1.0, 0.0]);
-    assert_eq!(builder.try_triangle(a, a, b), None);
-    let face = builder.try_triangle(a, b, c).unwrap();
+    assert_eq!(builder.triangle(a, a, b), None); // collapsed first
+    let first = builder.triangle(a, b, c).unwrap();
+    assert_eq!(builder.triangle(a, b, a), None); // collapsed middle
     builder.add_triangle_soup_arrays(&[([0.0; 3], [0.0; 3], [1.0, 0.0, 0.0])]);
-    let mesh = builder.build();
-    assert_eq!(mesh.face_count(), 1);
-    assert_eq!(mesh.faces.get(face).vertices, [a, b, c]);
+    let last = builder.triangle(a, d, b).unwrap();
+    assert_eq!(builder.triangle(a, b, b), None); // collapsed last
+    let mut mesh = builder.build();
+    assert_eq!(first, FaceId::from_usize(0));
+    assert_eq!(last, FaceId::from_usize(1));
+    assert_eq!(mesh.face_count(), 2);
+    assert_eq!(mesh.faces.get(first).vertices, [a, b, c]);
+    assert_eq!(mesh.faces.get(last).vertices, [a, d, b]);
+    assert!(!mesh.is_watertight()); // Dropping a collapsed face does not fill a hole.
 }

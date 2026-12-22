@@ -10,10 +10,10 @@ fn tet_mesh() -> IndexedMesh {
     let bv = b.vertex(Point3r::new(1.0, 0.0, 0.0));
     let c = b.vertex(Point3r::new(0.0, 1.0, 0.0));
     let d = b.vertex(Point3r::new(0.0, 0.0, 1.0));
-    b.triangle(a, bv, c);
-    b.triangle(a, c, d);
-    b.triangle(a, d, bv);
-    b.triangle(bv, d, c);
+    assert!(b.triangle(a, bv, c).is_some());
+    assert!(b.triangle(a, c, d).is_some());
+    assert!(b.triangle(a, d, bv).is_some());
+    assert!(b.triangle(bv, d, c).is_some());
     b.build()
 }
 

@@ -2,14 +2,20 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- [major] `MeshBuilder::triangle` now returns `Option<FaceId>` (#371).
+  Welding can collapse two vertices to one ID; repeated-ID triangles are
+  discarded before insertion and return `None`. Retained face IDs are stable
+  through `build`, including when a later insertion collapses. Consumers that
+  need an ID must handle rejection explicitly; callers accumulating triangle
+  soup may explicitly discard the result.
+
 ### Fixed
 
-- MeshBuilder discards triangles collapsed to repeated vertex IDs by welding
-  before constructing edge adjacency (#371). The checked `try_triangle`
-  insertion returns no face ID when a triangle collapses. IDs returned by
-  the existing `triangle` method are provisional if any face is discarded;
-  use `build_with_face_remap` when retaining these IDs. Uncollapsed faces retain
-  their relative order, orientation and coordinates.
+- Both triangle-soup builders discard repeated-ID triangles rather than
+  registering self-loops and duplicate edge incidences. Uncollapsed faces
+  retain insertion order, orientation and coordinates (#371).
 
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
   ray parameters overflow. The selected outgoing face is returned with an

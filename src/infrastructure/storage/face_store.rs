@@ -242,12 +242,6 @@ impl FaceStore {
         &self.faces
     }
 
-    /// Retain faces in insertion order, compacting their IDs.
-    /// The caller must remap any external face IDs before using them.
-    pub(crate) fn retain(&mut self, keep: impl FnMut(&FaceData) -> bool) {
-        self.faces.retain(keep);
-    }
-
     /// Clear all faces.
     pub fn clear(&mut self) {
         self.faces.clear();
