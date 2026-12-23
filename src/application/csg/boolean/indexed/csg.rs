@@ -2,7 +2,7 @@
 
 use super::repair::postprocess_boolean_mesh;
 use crate::application::csg::boolean::normalization::{
-    denormalize_result, normalization_transform, normalize_operand, NormalizedOperand,
+    denormalize_result, normalization_transform, CoordinateTransform,
 };
 use crate::application::csg::boolean::BooleanOp;
 use crate::domain::core::error::{MeshError, MeshResult};
@@ -50,14 +50,9 @@ pub fn csg_boolean(
     }
 
     let transform = normalization_transform([mesh_a, mesh_b]);
-    let normalized_a = normalize_operand(mesh_a, transform);
-    let normalized_b = normalize_operand(mesh_b, transform);
     let mut combined = VertexPool::for_csg_with_scale(1.0);
-    let (faces_a, faces_b) = remap_binary_face_soups(
-        normalized_a.as_mesh(),
-        normalized_b.as_mesh(),
-        &mut combined,
-    );
+    let faces_a = remap_face_soup(mesh_a, transform, &mut combined);
+    let faces_b = remap_face_soup(mesh_b, transform, &mut combined);
     let is_coplanar = crate::application::csg::coplanar::detect_flat_plane(&faces_a, &combined)
         .is_some()
         && crate::application::csg::coplanar::detect_flat_plane(&faces_b, &combined).is_some();
@@ -173,12 +168,11 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
     }
 
     let transform = normalization_transform(meshes.iter());
-    let normalized = meshes
-        .iter()
-        .map(|mesh| normalize_operand(mesh, transform))
-        .collect::<Vec<_>>();
     let mut combined = VertexPool::for_csg_with_scale(1.0);
-    let face_soups = remap_nary_face_soups(&normalized, &mut combined);
+    let face_soups: Vec<Vec<FaceData>> = meshes
+        .iter()
+        .map(|mesh| remap_face_soup(mesh, transform, &mut combined))
+        .collect();
     let is_coplanar = face_soups.iter().all(|faces| {
         crate::application::csg::coplanar::detect_flat_plane(faces, &combined).is_some()
     });
@@ -191,71 +185,34 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         .map(|mesh| denormalize_result(mesh, transform))
 }
 
-fn remap_binary_face_soups(
-    mesh_a: &IndexedMesh,
-    mesh_b: &IndexedMesh,
+/// Weld one operand's vertices into the shared Boolean pool, in the
+/// normalized frame, and return its faces rewritten onto the pooled ids.
+///
+/// Every operand vertex is welded in index order, operand by operand, so the
+/// pool's weld decisions are the ones the earlier materialized-normalized-copy
+/// path made: `transform.apply` is the same arithmetic that path stored with
+/// `set_position`, and only positions and normals were ever read from the copy.
+/// Reading them through the transform drops that whole-mesh clone (spatial
+/// hash, faces, attributes, cells, labels) for out-of-band operands.
+///
+/// Source ids are dense (`0..len`), so the remap is a flat table rather than a
+/// hash map: one allocation and an indexed load per face corner.
+fn remap_face_soup(
+    mesh: &IndexedMesh,
+    transform: CoordinateTransform,
     combined: &mut VertexPool,
-) -> (Vec<FaceData>, Vec<FaceData>) {
-    let mut remap_a: hashbrown::HashMap<VertexId, VertexId> =
-        hashbrown::HashMap::with_capacity(mesh_a.vertices.len());
-    for (old_id, _) in mesh_a.vertices.iter() {
-        let pos = *mesh_a.vertices.position(old_id);
-        let nrm = *mesh_a.vertices.normal(old_id);
-        remap_a.insert(old_id, combined.insert_or_weld(pos, nrm));
-    }
-
-    let mut remap_b: hashbrown::HashMap<VertexId, VertexId> =
-        hashbrown::HashMap::with_capacity(mesh_b.vertices.len());
-    for (old_id, _) in mesh_b.vertices.iter() {
-        let pos = *mesh_b.vertices.position(old_id);
-        let nrm = *mesh_b.vertices.normal(old_id);
-        remap_b.insert(old_id, combined.insert_or_weld(pos, nrm));
-    }
-
-    let faces_a: Vec<FaceData> = mesh_a
-        .faces
+) -> Vec<FaceData> {
+    let remap: Vec<VertexId> = mesh
+        .vertices
         .iter()
-        .map(|face| FaceData {
-            vertices: face.vertices.map(|vertex_id| remap_a[&vertex_id]),
-            region: face.region,
-        })
-        .collect();
-    let faces_b: Vec<FaceData> = mesh_b
-        .faces
-        .iter()
-        .map(|face| FaceData {
-            vertices: face.vertices.map(|vertex_id| remap_b[&vertex_id]),
-            region: face.region,
-        })
+        .map(|(_, vertex)| combined.insert_or_weld(transform.apply(vertex.position), vertex.normal))
         .collect();
 
-    (faces_a, faces_b)
-}
-
-fn remap_nary_face_soups(
-    meshes: &[NormalizedOperand<'_>],
-    combined: &mut VertexPool,
-) -> Vec<Vec<FaceData>> {
-    let mut face_soups = Vec::with_capacity(meshes.len());
-    for operand in meshes {
-        let mesh = operand.as_mesh();
-        let mut remap: hashbrown::HashMap<VertexId, VertexId> =
-            hashbrown::HashMap::with_capacity(mesh.vertices.len());
-        for (old_id, _) in mesh.vertices.iter() {
-            let pos = *mesh.vertices.position(old_id);
-            let nrm = *mesh.vertices.normal(old_id);
-            remap.insert(old_id, combined.insert_or_weld(pos, nrm));
-        }
-
-        let faces: Vec<FaceData> = mesh
-            .faces
-            .iter()
-            .map(|face| FaceData {
-                vertices: face.vertices.map(|vertex_id| remap[&vertex_id]),
-                region: face.region,
-            })
-            .collect();
-        face_soups.push(faces);
-    }
-    face_soups
+    mesh.faces
+        .iter()
+        .map(|face| FaceData {
+            vertices: face.vertices.map(|vertex_id| remap[vertex_id.as_usize()]),
+            region: face.region,
+        })
+        .collect()
 }
