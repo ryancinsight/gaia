@@ -7,9 +7,7 @@
 use super::super::rectangular_prism::rectangular_prism_union;
 use super::repair::split_non_manifold_edges;
 use super::{csg_boolean, csg_boolean_nary};
-use crate::application::csg::boolean::normalization::{
-    normalization_transform, normalize_operand, NormalizedOperand,
-};
+use crate::application::csg::boolean::normalization::normalization_transform;
 use crate::application::csg::boolean::BooleanOp;
 use crate::application::watertight::check::check_watertight;
 use crate::domain::core::scalar::Point3r;
@@ -739,13 +737,12 @@ fn csg_boolean_nary_single_mesh_returns_clone() {
 }
 
 #[test]
-fn normalization_borrows_stable_operands_and_owns_scaled_operands() {
+fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() {
     let stable = Cube::unit().build().expect("stable cube");
     let stable_transform = normalization_transform([&stable]);
-    assert!(matches!(
-        normalize_operand(&stable, stable_transform),
-        NormalizedOperand::Borrowed(_)
-    ));
+    for (_, vertex) in stable.vertices.iter() {
+        assert_eq!(stable_transform.apply(vertex.position), vertex.position);
+    }
 
     let scaled = Cube {
         origin: Point3r::new(-100.0, -100.0, -100.0),
@@ -756,10 +753,44 @@ fn normalization_borrows_stable_operands_and_owns_scaled_operands() {
     .build()
     .expect("scaled cube");
     let scaled_transform = normalization_transform([&scaled]);
-    assert!(matches!(
-        normalize_operand(&scaled, scaled_transform),
-        NormalizedOperand::Owned(_)
-    ));
+    let mut bb = crate::domain::geometry::aabb::Aabb::empty();
+    for (_, vertex) in scaled.vertices.iter() {
+        bb.expand(&scaled_transform.apply(vertex.position));
+    }
+    assert!(((bb.max - bb.min).norm() - 1.0).abs() < 1e-12);
+    assert!(bb.min.coords().norm() < 1e-12);
+}
+
+/// The scaled Boolean path reads operands through the transform instead of
+/// copying them, and its result is mapped back to the caller's frame.
+#[test]
+fn scaled_binary_union_matches_caller_frame() {
+    let a = Cube {
+        origin: Point3r::new(0.0, 0.0, 0.0),
+        width: 100.0,
+        height: 100.0,
+        depth: 100.0,
+    }
+    .build()
+    .expect("cube a");
+    let b = Cube {
+        origin: Point3r::new(50.0, 50.0, 50.0),
+        width: 100.0,
+        height: 100.0,
+        depth: 100.0,
+    }
+    .build()
+    .expect("cube b");
+    let a_vertices = a.vertices.len();
+    let union = csg_boolean(BooleanOp::Union, &a, &b).expect("scaled union");
+    assert_eq!(a.vertices.len(), a_vertices, "operand left untouched");
+    let mut bb = crate::domain::geometry::aabb::Aabb::empty();
+    for (_, vertex) in union.vertices.iter() {
+        bb.expand(&vertex.position);
+    }
+    assert!((bb.min - Point3r::new(0.0, 0.0, 0.0)).norm() < 1e-9);
+    assert!((bb.max - Point3r::new(150.0, 150.0, 150.0)).norm() < 1e-9);
+    assert_3d_watertight(union);
 }
 
 /// N-ary union of 3 cubes must produce the same volume as sequential

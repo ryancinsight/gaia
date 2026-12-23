@@ -581,20 +581,19 @@ impl<T: Scalar> VertexPool<T> {
         self.vertices[id.as_usize()].position = new_pos;
     }
 
-    /// Rebuild the spatial hash after bulk position updates.
-    pub(crate) fn rebuild_spatial_hash(&mut self) {
-        self.invalidate_spatial_hash();
-        self.sync_spatial_hash();
-    }
-
     /// Rescale the spatial index when every stored position is multiplied by
     /// `coordinate_scale`.
+    ///
+    /// The hash is dropped, not rebuilt: the next weld rehashes every vertex
+    /// in index order (see [`Self::sync_spatial_hash`]), which is the table an
+    /// eager rebuild would have produced, and a pool that never welds again
+    /// never pays for it.
     pub(crate) fn rescale_spatial_hash(&mut self, coordinate_scale: T) {
         self.inv_cell_size = self.inv_cell_size / coordinate_scale;
         if let Some(tolerance_sq) = &mut self.tolerance_sq {
             *tolerance_sq = *tolerance_sq * coordinate_scale * coordinate_scale;
         }
-        self.rebuild_spatial_hash();
+        self.invalidate_spatial_hash();
     }
 
     /// Clear all vertices and the spatial hash.

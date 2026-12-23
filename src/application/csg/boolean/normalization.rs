@@ -1,8 +1,9 @@
 //! Operand-coordinate normalization for indexed Boolean operations.
 //!
 //! This leaf owns the coordinate-frame contract used by arrangement predicates.
-//! Stable unit-scale operands remain borrowed; only out-of-band geometry is
-//! materialized in a normalized frame and restored after reconstruction.
+//! Stable unit-scale operands keep their coordinates; out-of-band operands are
+//! read through the transform as they are welded into the Boolean pool, and
+//! only the reconstructed result is mapped back.
 
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
@@ -32,8 +33,13 @@ impl CoordinateTransform {
         self.origin == Point3r::origin() && self.scale == 1.0
     }
 
+    /// Map a position into the normalized frame; the identity transform
+    /// returns it untouched.
     #[inline]
-    fn apply(self, position: Point3r) -> Point3r {
+    pub(super) fn apply(self, position: Point3r) -> Point3r {
+        if self.is_identity() {
+            return position;
+        }
         Point3r::new(
             (position.x - self.origin.x) * self.scale,
             (position.y - self.origin.y) * self.scale,
@@ -52,20 +58,6 @@ impl CoordinateTransform {
     }
 }
 
-pub(super) enum NormalizedOperand<'a> {
-    Borrowed(&'a IndexedMesh),
-    Owned(Box<IndexedMesh>),
-}
-
-impl NormalizedOperand<'_> {
-    pub(super) fn as_mesh(&self) -> &IndexedMesh {
-        match self {
-            Self::Borrowed(mesh) => mesh,
-            Self::Owned(mesh) => mesh,
-        }
-    }
-}
-
 /// Normalize operand coordinates only outside the stable unit-scale band.
 ///
 /// Arrangement predicates contain absolute guards calibrated for ordinary
@@ -75,8 +67,8 @@ impl NormalizedOperand<'_> {
 /// unit diagonal so those guards remain meaningful. Common-scale inputs stay
 /// in their original coordinates: this preserves exact decimal coplanarity in
 /// axis-aligned solids instead of replacing it with a rounded irrational scale.
-/// Stable operands are borrowed through [`NormalizedOperand`]; only the
-/// out-of-band path materializes a transformed mesh.
+/// Operands are never copied: the Boolean remap reads each position through
+/// [`CoordinateTransform::apply`] as it welds into the shared pool.
 pub(super) fn normalization_transform<'a, I>(meshes: I) -> CoordinateTransform
 where
     I: IntoIterator<Item = &'a IndexedMesh>,
@@ -102,27 +94,6 @@ where
         origin: combined_bb.min,
         scale: 1.0 / diagonal,
     }
-}
-
-pub(super) fn normalize_operand(
-    mesh: &IndexedMesh,
-    transform: CoordinateTransform,
-) -> NormalizedOperand<'_> {
-    if transform.is_identity() {
-        return NormalizedOperand::Borrowed(mesh);
-    }
-
-    let mut normalized = mesh.clone();
-    let vertex_count = normalized.vertices.len();
-    for index in 0..vertex_count {
-        let vertex_id = VertexId::from_usize(index);
-        let position = *normalized.vertices.position(vertex_id);
-        normalized
-            .vertices
-            .set_position(vertex_id, transform.apply(position));
-    }
-    normalized.vertices.rescale_spatial_hash(transform.scale);
-    NormalizedOperand::Owned(Box::new(normalized))
 }
 
 pub(super) fn denormalize_result(

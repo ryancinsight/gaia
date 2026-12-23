@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Indexed Booleans no longer copy out-of-band operands to normalize them.
+  Positions are read through the coordinate transform as they are welded into
+  the shared pool, the vertex remap is a flat table instead of a hash map, and
+  a rescaled pool drops its spatial hash for the next weld to rebuild instead
+  of rebuilding it at once. Results are unchanged; operand preparation for two
+  80k-vertex spheres takes 59 ms instead of 77 ms and no longer holds a second
+  copy of each operand. See [#402](https://github.com/ryancinsight/gaia/issues/402).
+
 ### Fixed
 
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
