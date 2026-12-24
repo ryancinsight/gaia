@@ -17,6 +17,57 @@
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
   ray parameters overflow. The selected outgoing face is returned with an
   infinite distance.
+- `read_ply` and `read_obj` cut a face with more than three vertices into
+  triangles that cover it. They used to emit a strip, which overlapped itself
+  and left holes: a hexagon imported with 33% less area and every quad with one
+  half doubled. Polygons that a fan from the first vertex does not cover, such
+  as ones with a notch or with collinear corners, are cut by ear clipping on
+  exact predicates. See [#276](https://github.com/ryancinsight/gaia/issues/276).
+- `read_obj` accepts negative indices, which count back from the face record. A
+  normal index the file never declared is an error, as a position index already
+  was, instead of a zero normal.
+- `read_ply` follows the header. It reads `binary_little_endian` and
+  `binary_big_endian` files, finds vertex properties and the face list by name
+  and steps over everything else by declared type and count, so colours ahead of
+  the normals are no longer read as normals and an element ahead of the faces is
+  no longer read as faces. A header that does not describe the body (no
+  `format`, an unknown line or type, no `x`, `y`, `z`, no `vertex_indices` or
+  `vertex_index`) is an error.
+  See [#277](https://github.com/ryancinsight/gaia/issues/277).
+- `write_ply`, `write_obj` and `write_ascii_stl` write the shortest decimal that
+  parses back to the same value. Seven fixed decimals lost 3% of 1.2e-6 and all
+  of 4e-8. `write_ply` declares `double` properties for an `f64` mesh.
+- `read_ascii_stl` rejects a facet that is not three `vertex x y z` records.
+  One used to make every later facet in the file disappear from an `Ok` result.
+  Text without a closing `endsolid`, which includes a truncated file, is an
+  error too, and keywords may be upper case.
+  See [#279](https://github.com/ryancinsight/gaia/issues/279).
+- `write_vtk_he` writes faces with more than three vertices as `VTK_POLYGON`
+  cells instead of counting them in the header and leaving them out, which made
+  the file unreadable. A broken half-edge loop is an error, reported before
+  anything is written, instead of a cell on vertex 0.
+  See [#275](https://github.com/ryancinsight/gaia/issues/275).
+- `write_glb` writes `NORMAL` at unit length, and leaves it out when a vertex has
+  no normal. A mesh without faces is a valid asset without a mesh, and a
+  position that is not finite as `f32` is an error. The Khronos validator
+  rejected the previous files. Coordinates are still written unscaled.
+  See [#281](https://github.com/ryancinsight/gaia/issues/281).
+- `inspect_stl` loads files through the library, so a binary STL whose header
+  starts with `solid` is read as binary and the counts describe the welded mesh
+  Gaia works with. A file without triangles no longer passes. Orientation is
+  judged by winding consistency and the signed volume of each shell instead of
+  the direction to the centroid, which called a third of a sound torus inward.
+  The exit code is 0 only for a mesh that `check_watertight` accepts and that
+  has no degenerate face, so an inside-out or inconsistently wound mesh now
+  exits with 1. See [#338](https://github.com/ryancinsight/gaia/issues/338).
+- Welding a vertex more than about 9e18 weld cells from the origin no longer
+  overflows the neighbour search, which panicked in builds with overflow checks.
+
+### Added
+
+- `stl::read_stl_bytes` reads an STL already in memory without copying it, and
+  `stl::StlFormat::detect` tells the two encodings apart by the size rule
+  `read_stl` uses.
 
 ## [0.12.0] - 2026-12-21
 
