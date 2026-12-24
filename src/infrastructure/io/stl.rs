@@ -4,8 +4,6 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 
-use eunomia::NumericElement;
-
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::RegionId;
 use crate::domain::core::scalar::{Point3r, Real, Scalar, Vector3r};
@@ -17,8 +15,9 @@ use super::parse;
 
 /// Write an indexed mesh as ASCII STL.
 ///
-/// Generic over the scalar type `T`; coordinates are written as `f64` so the
-/// output precision is independent of the input scalar width.
+/// Generic over the scalar type `T`. Each value is written as the shortest
+/// decimal that parses back to the same `T`, so no coordinate loses precision
+/// at any scale.
 ///
 /// # Errors
 ///
@@ -46,22 +45,13 @@ pub fn write_ascii_stl<W: Write, T: Scalar>(
 
         writeln!(
             writer,
-            "  facet normal {:.7} {:.7} {:.7}",
-            <T as NumericElement>::to_f64(normal.x),
-            <T as NumericElement>::to_f64(normal.y),
-            <T as NumericElement>::to_f64(normal.z),
+            "  facet normal {} {} {}",
+            normal.x, normal.y, normal.z
         )
         .map_err(MeshError::Io)?;
         writeln!(writer, "    outer loop").map_err(MeshError::Io)?;
         for p in [&a, &b, &c] {
-            writeln!(
-                writer,
-                "      vertex {:.7} {:.7} {:.7}",
-                <T as NumericElement>::to_f64(p.x),
-                <T as NumericElement>::to_f64(p.y),
-                <T as NumericElement>::to_f64(p.z),
-            )
-            .map_err(MeshError::Io)?;
+            writeln!(writer, "      vertex {} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
         }
         writeln!(writer, "    endloop").map_err(MeshError::Io)?;
         writeln!(writer, "  endfacet").map_err(MeshError::Io)?;
@@ -134,57 +124,119 @@ pub fn write_binary_stl<W: Write, T: Scalar>(
 
 /// Read an ASCII STL into the vertex pool and face store.
 ///
+/// Keywords are matched without regard to case, and a file may hold several
+/// solids. Lines between facets that are not STL keywords are ignored: some
+/// exporters put colours or comments there, and they carry no geometry.
+///
+/// Returns the number of facets read.
+///
+/// # Strictness
+///
+/// A facet is three `vertex x y z` records between `facet` and `endfacet`;
+/// anything else is an error, because leaving the facet out would open a hole
+/// the caller cannot see. ASCII STL has no facet count, so the closing
+/// `endsolid` is the only evidence that a file is whole, and text that ends
+/// without one is an error too.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::Io`] if the input cannot be read line-by-line,
-/// [`MeshError::Other`] if a vertex field is not a valid number, and
-/// [`MeshError::InvalidCoordinate`] if a parsed vertex contains NaN or
-/// infinity.
+/// [`MeshError::Other`] if a facet is malformed, a vertex field is not a valid
+/// number, or the input ends early, and [`MeshError::InvalidCoordinate`] if a
+/// parsed vertex contains NaN or infinity. The facets before the error have
+/// been added.
 pub fn read_ascii_stl<R: Read>(
     reader: R,
     vertex_pool: &mut VertexPool,
     face_store: &mut FaceStore,
     region: RegionId,
 ) -> MeshResult<usize> {
-    let buf = BufReader::new(reader);
+    let mut reader = BufReader::new(reader);
+    let mut line = String::new();
     let mut count = 0usize;
-    let mut verts: Vec<Point3r> = Vec::with_capacity(3);
+    let mut verts = [Point3r::new(0.0, 0.0, 0.0); 3];
+    // Vertices read so far of the open facet; `None` between facets.
+    let mut open_facet: Option<usize> = None;
+    let mut complete = false;
     // Position of the next `vertex` record in the file, so a non-finite
     // coordinate is reported against the file rather than against a mesh id
     // that welding has not assigned yet.
     let mut ordinal = 0usize;
 
-    for line in buf.lines() {
-        let line = line.map_err(MeshError::Io)?;
-        let trimmed = line.trim();
+    // `count` is the zero-based number of the facet being read.
+    let malformed =
+        |count: usize, defect: &str| MeshError::Other(format!("ASCII STL facet {count} {defect}"));
 
-        if trimmed.starts_with("vertex") {
-            let parts: Vec<&str> = trimmed.split_whitespace().collect();
-            if parts.len() >= 4 {
-                verts.push(parse::parse_point([parts[1], parts[2], parts[3]], ordinal)?);
-                ordinal += 1;
-            }
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).map_err(MeshError::Io)? == 0 {
+            break;
         }
+        let mut fields = line.split_whitespace();
+        let Some(keyword) = fields.next() else {
+            continue;
+        };
+        let is = |name: &str| keyword.eq_ignore_ascii_case(name);
 
-        if trimmed.starts_with("endfacet") && verts.len() == 3 {
+        if is("vertex") {
+            let Some(filled) = open_facet.as_mut() else {
+                return Err(MeshError::Other(format!(
+                    "ASCII STL vertex {ordinal} is outside a facet"
+                )));
+            };
+            let Some(vert) = verts.get_mut(*filled) else {
+                return Err(malformed(count, "has more than 3 vertices"));
+            };
+            let (coordinates, found) = parse::leading_three(fields);
+            if found != 3 {
+                return Err(malformed(
+                    count,
+                    &format!("has a vertex with {found} coordinates; 3 are required"),
+                ));
+            }
+            *vert = parse::parse_point(coordinates, ordinal)?;
+            *filled += 1;
+            ordinal += 1;
+        } else if is("endfacet") {
+            match open_facet.take() {
+                Some(3) => {}
+                Some(filled) => {
+                    return Err(malformed(
+                        count,
+                        &format!("has {filled} vertices; 3 are required"),
+                    ))
+                }
+                None => return Err(malformed(count, "ends without having begun")),
+            }
             let normal =
                 crate::domain::geometry::normal::triangle_normal(&verts[0], &verts[1], &verts[2])
                     .unwrap_or_else(Vector3r::z);
-
-            let v0 = vertex_pool.insert_or_weld(verts[0], normal);
-            let v1 = vertex_pool.insert_or_weld(verts[1], normal);
-            let v2 = vertex_pool.insert_or_weld(verts[2], normal);
-
             face_store.push(FaceData {
-                vertices: [v0, v1, v2],
+                vertices: verts.map(|vert| vertex_pool.insert_or_weld(vert, normal)),
                 region,
             });
-
             count += 1;
-            verts.clear();
+        } else if is("facet") || is("solid") || is("endsolid") {
+            if open_facet.is_some() {
+                return Err(malformed(count, "has no `endfacet`"));
+            }
+            complete = is("endsolid");
+            if is("facet") {
+                open_facet = Some(0);
+            }
+        } else if open_facet.is_some() && !is("outer") && !is("endloop") {
+            return Err(malformed(
+                count,
+                &format!("has an unknown record `{keyword}`"),
+            ));
         }
     }
 
+    if !complete {
+        return Err(MeshError::Other(
+            "ASCII STL has no closing `endsolid`: the input is truncated or not an STL".to_owned(),
+        ));
+    }
     Ok(count)
 }
 
@@ -274,46 +326,65 @@ pub fn read_binary_stl<R: Read>(
 //  High-level IndexedMesh helpers
 // =============================================================================
 
+/// The two encodings of an STL file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StlFormat {
+    /// Text: `solid`, facets, `endsolid`.
+    Ascii,
+    /// An 80-byte header, a triangle count, and 50 bytes per triangle.
+    Binary,
+}
+
+impl StlFormat {
+    /// Classify a whole STL file by the binary record-size invariant,
+    /// `file_bytes == 84 + triangle_count * 50`.
+    ///
+    /// The header text decides nothing: many CAD exporters begin the binary
+    /// header with `solid`, the word that opens an ASCII file.
+    #[must_use]
+    pub fn detect(data: &[u8]) -> Self {
+        let is_binary = data.len() >= 84
+            && data.len()
+                == 84 + u32::from_le_bytes([data[80], data[81], data[82], data[83]]) as usize * 50;
+        if is_binary {
+            Self::Binary
+        } else {
+            Self::Ascii
+        }
+    }
+}
+
 /// Read an STL file (auto-detecting ASCII vs binary) into a new [`IndexedMesh`].
 ///
-/// Detection is based on the binary record-size invariant:
-/// `file_bytes == 84 + triangle_count * 50`.  Any file that satisfies this
-/// is parsed as binary; everything else is attempted as ASCII.
-/// All faces are tagged with `RegionId(0)` (wall).
+/// Reads the input to its end and hands it to [`read_stl_bytes`].
+///
+/// # Errors
+///
+/// Returns [`MeshError::Io`] if reading fails, and otherwise the errors of
+/// [`read_stl_bytes`].
+pub fn read_stl<R: Read>(mut reader: R) -> MeshResult<IndexedMesh> {
+    let mut data = Vec::new();
+    reader.read_to_end(&mut data).map_err(MeshError::Io)?;
+    read_stl_bytes(&data)
+}
+
+/// Read a whole STL file already in memory into a new [`IndexedMesh`].
+///
+/// The format is that of [`StlFormat::detect`], and anything that is not binary
+/// is attempted as ASCII. All faces are tagged with `RegionId(0)` (wall).
 ///
 /// # Errors
 ///
 /// Returns the same read or coordinate-validation errors as
 /// [`read_binary_stl`] or [`read_ascii_stl`], depending on the detected format.
-pub fn read_stl<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
-    let mut data = Vec::new();
-    // read_to_end needs the Read trait in scope — it is via `use std::io::Read`.
-    BufReader::new(reader)
-        .read_to_end(&mut data)
-        .map_err(MeshError::Io)?;
-
+pub fn read_stl_bytes(data: &[u8]) -> MeshResult<IndexedMesh> {
     let region = RegionId::from_usize(0);
     let mut mesh = IndexedMesh::new();
-
-    let is_binary = data.len() >= 84
-        && data.len()
-            == 84 + u32::from_le_bytes([data[80], data[81], data[82], data[83]]) as usize * 50;
-
-    if is_binary {
-        read_binary_stl(
-            std::io::Cursor::new(data),
-            &mut mesh.vertices,
-            &mut mesh.faces,
-            region,
-        )?;
-    } else {
-        read_ascii_stl(
-            std::io::Cursor::new(data),
-            &mut mesh.vertices,
-            &mut mesh.faces,
-            region,
-        )?;
-    }
+    let read = match StlFormat::detect(data) {
+        StlFormat::Binary => read_binary_stl,
+        StlFormat::Ascii => read_ascii_stl,
+    };
+    read(data, &mut mesh.vertices, &mut mesh.faces, region)?;
     Ok(mesh)
 }
 
