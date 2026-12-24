@@ -135,7 +135,9 @@ const FACE_LISTS: [&str; 2] = ["vertex_indices", "vertex_index"];
 /// declared type and count, wherever it stands in the file.
 ///
 /// A face with more than three vertices is cut into triangles that cover the
-/// polygon exactly, convex or not, and are wound the same way.
+/// polygon exactly, convex or not, and are wound the same way. A polygon that
+/// crosses itself has no such covering; the triangles then keep its outline and
+/// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
 /// # Strictness
 ///

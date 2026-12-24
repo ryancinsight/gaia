@@ -72,7 +72,9 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// before the face: `-1` is the most recent one.
 ///
 /// A face with more than three vertices is cut into triangles that cover the
-/// polygon exactly, convex or not, and are wound the same way.
+/// polygon exactly, convex or not, and are wound the same way. A polygon that
+/// crosses itself has no such covering; the triangles then keep its outline and
+/// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
 /// # Strictness
 ///
