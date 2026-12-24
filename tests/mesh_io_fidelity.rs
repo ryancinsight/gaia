@@ -372,6 +372,8 @@ enum Field {
     U8(u8),
     I16(i16),
     U32(u32),
+    I64(i64),
+    U64(u64),
     F32(f32),
     F64(f64),
 }
@@ -384,6 +386,8 @@ fn encode(fields: &[Field], big_endian: bool) -> Vec<u8> {
             Field::U8(value) => bytes.push(value),
             Field::I16(value) => bytes.extend(value.to_le_bytes()),
             Field::U32(value) => bytes.extend(value.to_le_bytes()),
+            Field::I64(value) => bytes.extend(value.to_le_bytes()),
+            Field::U64(value) => bytes.extend(value.to_le_bytes()),
             Field::F32(value) => bytes.extend(value.to_le_bytes()),
             Field::F64(value) => bytes.extend(value.to_le_bytes()),
         }
@@ -440,6 +444,73 @@ fn ply_binary_layouts_follow_the_header_in_both_byte_orders() {
     }
 }
 
+/// Written by meshio 5.3.5, which gives integer point data its `numpy` type
+/// although the format defines no 64-bit one:
+///
+/// ```python
+/// points = np.array([[0,0,0],[1,0,0],[0,1,0]], np.float32)
+/// data = {"id": np.array([7,8,-9]), "tag": np.array([1,2,2**63], np.uint64)}
+/// mesh = meshio.Mesh(points, [("triangle", np.array([[0,1,2]], np.int32))], point_data=data)
+/// meshio.write("t.ply", mesh, binary=False)
+/// ```
+const MESHIO_64_BIT_COLUMNS: &str = "ply\nformat ascii 1.0\n\
+comment Created by meshio v5.3.5, 2026-12-24T17:32:30.449155\n\
+element vertex 3\n\
+property float x\n\
+property float y\n\
+property float z\n\
+property int64 id\n\
+property uint64 tag\n\
+element face 1\n\
+property list uint8 int32 vertex_indices\n\
+end_header\n\
+0.0 0.0 0.0 7 1\n\
+1.0 0.0 0.0 8 2\n\
+0.0 1.0 0.0 -9 9223372036854775808\n\
+3 0 1 2\n";
+
+#[test]
+fn ply_reads_past_64_bit_columns() {
+    use Field::{F32, I64, U64};
+
+    let expected = [[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]];
+    let points = |mesh: &IndexedMesh| -> Vec<[[f64; 3]; 3]> {
+        corners(mesh)
+            .iter()
+            .map(|triangle| triangle.map(|corner| [corner.x, corner.y, corner.z]))
+            .collect()
+    };
+    let mesh = read_ply(MESHIO_64_BIT_COLUMNS.as_bytes()).unwrap();
+    assert_eq!(points(&mesh), expected);
+
+    // The same columns in binary, and 64-bit types where a value is used.
+    let mut fields = Vec::new();
+    for [x, y] in [[0, 0], [1, 0], [0, 1]] {
+        fields.extend([I64(x), I64(-9), U64(u64::MAX), F32(y as f32), U64(0)]);
+    }
+    fields.extend([U64(3), I64(0), I64(1), I64(2)]);
+    for (big_endian, order) in [(false, "little"), (true, "big")] {
+        let header = format!(
+            "ply\nformat binary_{order}_endian 1.0\nelement vertex 3\n\
+             property int64 x\nproperty int64 id\nproperty uint64 tag\n\
+             property float y\nproperty uint64 z\n\
+             element face 1\nproperty list uint64 int64 vertex_indices\nend_header\n"
+        );
+        let mut file = header.into_bytes();
+        file.extend(encode(&fields, big_endian));
+        assert_eq!(points(&read_ply(&file).unwrap()), expected);
+
+        // A list too long for its bytes to be counted in 64 bits.
+        let header = format!(
+            "ply\nformat binary_{order}_endian 1.0\nelement blob 1\n\
+             property list uint64 int64 data\nelement vertex 0\nend_header\n"
+        );
+        let mut file = header.into_bytes();
+        file.extend(encode(&[U64(u64::MAX), I64(0)], big_endian));
+        assert_rejected(read_ply(&file), "unexpected end of PLY file");
+    }
+}
+
 #[test]
 fn ply_binary_counts_are_claims_not_allocations() {
     let huge = u64::MAX;
@@ -454,7 +525,7 @@ fn ply_binary_counts_are_claims_not_allocations() {
         ),
         (
             "element vertex 0\nelement face 1\nproperty list int int vertex_indices\n".to_owned(),
-            "negative",
+            "out of range",
         ),
     ] {
         let mut file = format!("ply\nformat binary_little_endian 1.0\n{header}end_header\n").into_bytes();
@@ -584,7 +655,7 @@ fn ascii_stl_malformed_facets_are_errors() {
             good.replace("  facet normal 0 0 1\n", ""),
             "outside a facet",
         ),
-        (good.replace("vertex 1 1 0", "vertx 1 1 0"), "vertx"),
+        (good.replace("vertex 1 1 0", "vertx 1 1 0"), "2 vertices"),
     ] {
         // The defect may stand anywhere among well-formed facets.
         for facets in [
@@ -611,16 +682,51 @@ fn ascii_stl_truncated_or_foreign_text_is_an_error() {
     assert_rejected(read_stl("solid part\nnot geometry at all\n"), "endsolid");
 }
 
-/// Keywords are case-insensitive to trimesh, which reads two faces here, and
-/// lines between facets (some exporters add a colour) carry no geometry.
+/// Keywords are case-insensitive to trimesh 5.2.6, which reads two faces here.
 #[test]
 fn ascii_stl_reads_uppercase_and_multi_solid_files() {
     let good = facet(&FACET);
     let upper = format!("solid t\n{good}{good}endsolid t\n").to_uppercase();
     assert_eq!(read_stl(&upper).unwrap().face_count(), 2);
-    let solids = format!("solid a\ncolor 1 0 0\n{good}endsolid a\nsolid b\n{good}endsolid b\n");
+    let solids = format!("solid a\n{good}endsolid a\nsolid b\n{good}endsolid b\n");
     assert_eq!(read_stl(&solids).unwrap().face_count(), 2);
     assert_eq!(read_stl("solid t\nendsolid t\n").unwrap().face_count(), 0);
+}
+
+/// Colours and comments are not STL, but exporters write them between facets
+/// and inside them. They say nothing about the shape.
+#[test]
+fn ascii_stl_steps_over_lines_that_carry_no_geometry() {
+    let good = facet(&FACET);
+    let plain = read_stl(&format!("solid t\n{good}endsolid t\n")).unwrap();
+    for extra in ["color 1 0 0", "  # exported by hand", "attribute 7"] {
+        for place in ["    outer loop\n", "      vertex 1 1 0\n", "    endloop\n"] {
+            let marked = good.replace(place, &format!("{extra}\n{place}{extra}\n"));
+            assert_ne!(marked, good);
+            let file = format!("{extra}\nsolid t\n{extra}\n{marked}{extra}\nendsolid t\n{extra}\n");
+            assert_eq!(corners(&read_stl(&file).unwrap()), corners(&plain));
+        }
+    }
+}
+
+#[test]
+fn ascii_stl_reads_closing_keywords_written_as_two_words() {
+    let good = facet(&FACET);
+    for (one, two) in [
+        ("endsolid", "end solid"),
+        ("endfacet", "End Facet"),
+        ("endloop", "end loop"),
+    ] {
+        let file = format!("solid t\n{good}{good}endsolid t\n").replace(one, two);
+        assert_eq!(read_stl(&file).unwrap().face_count(), 2, "{two}");
+    }
+    // The word alone, or before anything else, closes nothing.
+    for file in [
+        format!("solid t\n{good}end\n"),
+        format!("solid t\n{good}end of file\n"),
+    ] {
+        assert_rejected(read_stl(&file), "endsolid");
+    }
 }
 
 // ── VTK polygons (#275) ───────────────────────────────────────────────────

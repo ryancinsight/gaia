@@ -20,9 +20,11 @@
 - `read_ply` and `read_obj` cut a face with more than three vertices into
   triangles that cover it. They used to emit a strip, which overlapped itself
   and left holes: a hexagon imported with 33% less area and every quad with one
-  half doubled. Polygons that a fan from the first vertex does not cover, such
-  as ones with a notch or with collinear corners, are cut by ear clipping on
-  exact predicates. See [#276](https://github.com/ryancinsight/gaia/issues/276).
+  half doubled. A polygon that the fan from its first vertex does not cover,
+  such as one with a notch, a bridged hole or straight corners, is triangulated
+  by a sweep on exact predicates in `O(n log n)`. A face that crosses itself has
+  no exact covering; it keeps its outline and vector area, at the same cost.
+  See [#276](https://github.com/ryancinsight/gaia/issues/276).
 - `read_obj` accepts negative indices, which count back from the face record. A
   normal index the file never declared is an error, as a position index already
   was, instead of a zero normal.
@@ -30,17 +32,20 @@
   `binary_big_endian` files, finds vertex properties and the face list by name
   and steps over everything else by declared type and count, so colours ahead of
   the normals are no longer read as normals and an element ahead of the faces is
-  no longer read as faces. A header that does not describe the body (no
+  no longer read as faces. The `int64` and `uint64` columns meshio writes are
+  understood as well. A header that does not describe the body (no
   `format`, an unknown line or type, no `x`, `y`, `z`, no `vertex_indices` or
   `vertex_index`) is an error.
   See [#277](https://github.com/ryancinsight/gaia/issues/277).
 - `write_ply`, `write_obj` and `write_ascii_stl` write the shortest decimal that
   parses back to the same value. Seven fixed decimals lost 3% of 1.2e-6 and all
   of 4e-8. `write_ply` declares `double` properties for an `f64` mesh.
-- `read_ascii_stl` rejects a facet that is not three `vertex x y z` records.
-  One used to make every later facet in the file disappear from an `Ok` result.
-  Text without a closing `endsolid`, which includes a truncated file, is an
-  error too, and keywords may be upper case.
+- `read_ascii_stl` rejects a facet that does not have exactly three
+  `vertex x y z` records. One used to make every later facet in the file
+  disappear from an `Ok` result. Text without a closing `endsolid`, which
+  includes a truncated file, is an error too. Lines that begin with no STL
+  keyword, such as `color`, are ignored inside facets as well as between them,
+  keywords may be upper case, and `end solid` closes a solid.
   See [#279](https://github.com/ryancinsight/gaia/issues/279).
 - `write_vtk_he` writes faces with more than three vertices as `VTK_POLYGON`
   cells instead of counting them in the header and leaving them out, which made

@@ -6,8 +6,6 @@
 
 use std::io::BufRead;
 
-use eunomia::FloatElement;
-
 use super::header::{next_line, unexpected_end, Element, IntegerType, Layout, ScalarType};
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::scalar::Real;
@@ -142,7 +140,7 @@ impl<R: BufRead, const BIG_ENDIAN: bool> BinarySource<R, BIG_ENDIAN> {
         Ok(bytes)
     }
 
-    fn integer(&mut self, integer: IntegerType) -> MeshResult<i64> {
+    fn integer(&mut self, integer: IntegerType) -> MeshResult<i128> {
         Ok(match integer {
             IntegerType::I8 => i8::from_le_bytes(self.little_endian()?).into(),
             IntegerType::U8 => u8::from_le_bytes(self.little_endian()?).into(),
@@ -150,6 +148,8 @@ impl<R: BufRead, const BIG_ENDIAN: bool> BinarySource<R, BIG_ENDIAN> {
             IntegerType::U16 => u16::from_le_bytes(self.little_endian()?).into(),
             IntegerType::I32 => i32::from_le_bytes(self.little_endian()?).into(),
             IntegerType::U32 => u32::from_le_bytes(self.little_endian()?).into(),
+            IntegerType::I64 => i64::from_le_bytes(self.little_endian()?).into(),
+            IntegerType::U64 => u64::from_le_bytes(self.little_endian()?).into(),
         })
     }
 
@@ -176,8 +176,8 @@ impl<'header, R: BufRead, const BIG_ENDIAN: bool> RecordSource<'header>
 
     fn real(&mut self, scalar: ScalarType) -> MeshResult<Real> {
         Ok(match scalar {
-            // Every PLY integer type is at most 32 bits, so this is exact.
-            ScalarType::Integer(integer) => Real::from_integer(self.integer(integer)?),
+            // Exact up to 53 bits, and to the nearest beyond.
+            ScalarType::Integer(integer) => self.integer(integer)? as Real,
             ScalarType::F32 => f32::from_le_bytes(self.little_endian()?).into(),
             ScalarType::F64 => f64::from_le_bytes(self.little_endian()?),
         })
@@ -186,13 +186,12 @@ impl<'header, R: BufRead, const BIG_ENDIAN: bool> RecordSource<'header>
     fn unsigned(&mut self, integer: IntegerType) -> MeshResult<usize> {
         let value = self.integer(integer)?;
         usize::try_from(value)
-            .map_err(|_| MeshError::Other(format!("negative PLY count or index: {value}")))
+            .map_err(|_| MeshError::Other(format!("PLY count or index out of range: {value}")))
     }
 
     fn skip(&mut self, scalar: ScalarType, count: usize) -> MeshResult<()> {
-        // `count` came from an at most 32-bit field and a value is at most
-        // eight bytes, so the product cannot overflow.
-        self.skip_bytes(scalar.width() * count as u64)
+        // No file is long enough for a product that saturates.
+        self.skip_bytes(scalar.width().saturating_mul(count as u64))
     }
 
     fn skip_element(&mut self, element: &'header Element) -> MeshResult<()> {

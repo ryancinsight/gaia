@@ -124,16 +124,19 @@ pub fn write_binary_stl<W: Write, T: Scalar>(
 
 /// Read an ASCII STL into the vertex pool and face store.
 ///
-/// Keywords are matched without regard to case, and a file may hold several
-/// solids. Lines between facets that are not STL keywords are ignored: some
-/// exporters put colours or comments there, and they carry no geometry.
+/// Keywords are matched without regard to case, `end solid` and `end facet` are
+/// read as `endsolid` and `endfacet`, and a file may hold several solids. Lines
+/// that begin with any other word are ignored wherever they stand: some
+/// exporters add colours or comments, and they carry no geometry. A `vertex`
+/// line damaged beyond recognition is still noticed, because its facet is then
+/// a vertex short.
 ///
 /// Returns the number of facets read.
 ///
 /// # Strictness
 ///
-/// A facet is three `vertex x y z` records between `facet` and `endfacet`;
-/// anything else is an error, because leaving the facet out would open a hole
+/// A facet has exactly three `vertex x y z` records between `facet` and
+/// `endfacet`; any other number is an error, because leaving the facet out would open a hole
 /// the caller cannot see. ASCII STL has no facet count, so the closing
 /// `endsolid` is the only evidence that a file is whole, and text that ends
 /// without one is an error too.
@@ -176,7 +179,16 @@ pub fn read_ascii_stl<R: Read>(
         let Some(keyword) = fields.next() else {
             continue;
         };
-        let is = |name: &str| keyword.eq_ignore_ascii_case(name);
+        // `end solid` and `end facet` are in use beside the single words.
+        let closed = if keyword.eq_ignore_ascii_case("end") {
+            fields.next()
+        } else {
+            None
+        };
+        let is = |name: &str| match (closed, name.strip_prefix("end")) {
+            (Some(closed), Some(name)) => closed.eq_ignore_ascii_case(name),
+            _ => keyword.eq_ignore_ascii_case(name),
+        };
 
         if is("vertex") {
             let Some(filled) = open_facet.as_mut() else {
@@ -224,11 +236,6 @@ pub fn read_ascii_stl<R: Read>(
             if is("facet") {
                 open_facet = Some(0);
             }
-        } else if open_facet.is_some() && !is("outer") && !is("endloop") {
-            return Err(malformed(
-                count,
-                &format!("has an unknown record `{keyword}`"),
-            ));
         }
     }
 

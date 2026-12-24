@@ -25,6 +25,8 @@ pub(super) enum IntegerType {
     U16,
     I32,
     U32,
+    I64,
+    U64,
 }
 
 /// A property type.
@@ -36,7 +38,8 @@ pub(super) enum ScalarType {
 }
 
 impl ScalarType {
-    /// Both spellings in use: the original C-like names and the sized ones.
+    /// Both spellings in use: the original C-like names and the sized ones. The
+    /// 64-bit types are not in the original format, but meshio writes them.
     fn parse(name: &str) -> MeshResult<Self> {
         Ok(match name {
             "char" | "int8" => Self::Integer(IntegerType::I8),
@@ -45,6 +48,8 @@ impl ScalarType {
             "ushort" | "uint16" => Self::Integer(IntegerType::U16),
             "int" | "int32" => Self::Integer(IntegerType::I32),
             "uint" | "uint32" => Self::Integer(IntegerType::U32),
+            "int64" => Self::Integer(IntegerType::I64),
+            "uint64" => Self::Integer(IntegerType::U64),
             "float" | "float32" => Self::F32,
             "double" | "float64" => Self::F64,
             _ => {
@@ -61,7 +66,7 @@ impl ScalarType {
             Self::Integer(IntegerType::I8 | IntegerType::U8) => 1,
             Self::Integer(IntegerType::I16 | IntegerType::U16) => 2,
             Self::Integer(IntegerType::I32 | IntegerType::U32) | Self::F32 => 4,
-            Self::F64 => 8,
+            Self::Integer(IntegerType::I64 | IntegerType::U64) | Self::F64 => 8,
         }
     }
 
