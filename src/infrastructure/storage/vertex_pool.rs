@@ -409,10 +409,13 @@ impl<T: Scalar> VertexPool<T> {
             for dz in -1i64..=1 {
                 for dy in -1i64..=1 {
                     for dx in -1i64..=1 {
+                        // Beyond about 9e18 cells from the origin the key
+                        // saturates. Whatever cell a wrapped key names, only
+                        // a vertex within the tolerance is taken from it.
                         let nk = CellKey {
-                            x: key.x + dx,
-                            y: key.y + dy,
-                            z: key.z + dz,
+                            x: key.x.wrapping_add(dx),
+                            y: key.y.wrapping_add(dy),
+                            z: key.z.wrapping_add(dz),
                         };
                         if let Some(indices) = self.spatial_hash.get(&nk) {
                             for &idx in indices {
