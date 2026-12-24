@@ -6,6 +6,7 @@ pub mod isosurface;
 pub mod measure;
 pub mod normal;
 pub mod plane;
+pub(crate) mod polygon;
 pub mod polyline;
 pub mod predicates;
 pub mod ray;
