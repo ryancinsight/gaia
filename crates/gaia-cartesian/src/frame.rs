@@ -1,3 +1,5 @@
+use core::array::from_fn;
+
 use aequitas::systems::si::quantities::Length;
 use eunomia::{FloatElement, RealField};
 
@@ -40,6 +42,32 @@ pub enum GridFrameError {
         /// Column of the failed dot-product check.
         column: usize,
     },
+}
+
+/// The geometry of a sampled lattice: where each index lies in the world.
+///
+/// Code that works on sampled fields takes this trait, so that a caller picks
+/// the frame that states what it knows. [`OrthonormalGridFrame`] promises
+/// perpendicular unit axes, and [`AffineGridFrame`](crate::AffineGridFrame) only that the map has an
+/// inverse. Each use is monomorphized.
+pub trait GridFrame<T, const RANK: usize> {
+    /// Sample counts per index axis.
+    fn shape(&self) -> [usize; RANK];
+
+    /// Number of samples in the lattice.
+    fn value_count(&self) -> usize;
+
+    /// World position of index zero.
+    fn origin(&self) -> [WorldPosition<T>; RANK];
+
+    /// Spacing along each index axis.
+    fn spacing(&self) -> [AxisSpacing<T>; RANK];
+
+    /// Direction matrix: column `c` is the world direction of index axis `c`.
+    fn direction(&self) -> [[T; RANK]; RANK];
+
+    /// Inverse of [`direction`](Self::direction).
+    fn inverse_direction(&self) -> [[T; RANK]; RANK];
 }
 
 // A dot product of RANK terms has at most RANK rounding sites. The factor also
@@ -106,35 +134,7 @@ where
     ) -> Result<Self, GridFrameError> {
         let origin = origin.map(WorldPosition::length);
         let spacing = spacing.map(AxisSpacing::length);
-        if RANK == 0 {
-            return Err(GridFrameError::ZeroRank);
-        }
-
-        let value_count = checked_shape(&shape).map_err(|error| match error {
-            ShapeError::EmptyAxis(axis) => GridFrameError::ZeroExtent { axis },
-            ShapeError::Overflow => GridFrameError::ShapeOverflow,
-        })?;
-
-        for (axis, spacing_value) in spacing.iter().map(Length::as_base).enumerate() {
-            let value = *spacing_value;
-            if !value.is_finite() || value <= T::ZERO {
-                return Err(GridFrameError::InvalidSpacing { axis });
-            }
-        }
-
-        for (axis, origin_value) in origin.iter().map(Length::as_base).enumerate() {
-            if !origin_value.is_finite() {
-                return Err(GridFrameError::NonFiniteOrigin { axis });
-            }
-        }
-
-        for (row, entries) in direction.iter().enumerate() {
-            for (column, &value) in entries.iter().enumerate() {
-                if !value.is_finite() {
-                    return Err(GridFrameError::NonFiniteDirection { row, column });
-                }
-            }
-        }
+        let value_count = validate_frame(&shape, &origin, &spacing, &direction)?;
 
         // RANK is a structural parameter for a fixed-size matrix. The
         // conversion is used only to scale the construction-time error bound;
@@ -194,4 +194,77 @@ where
     pub const fn direction(&self) -> &[[T; RANK]; RANK] {
         &self.direction
     }
+
+    /// Return the inverse direction, which for an orthonormal matrix is its
+    /// transpose.
+    #[must_use]
+    pub fn inverse_direction(&self) -> [[T; RANK]; RANK] {
+        from_fn(|row| from_fn(|column| self.direction[column][row]))
+    }
+}
+
+impl<T: RealField, const RANK: usize> GridFrame<T, RANK> for OrthonormalGridFrame<T, RANK> {
+    fn shape(&self) -> [usize; RANK] {
+        *self.shape()
+    }
+
+    fn value_count(&self) -> usize {
+        self.value_count()
+    }
+
+    fn origin(&self) -> [WorldPosition<T>; RANK] {
+        self.origin().map(WorldPosition::from_length)
+    }
+
+    fn spacing(&self) -> [AxisSpacing<T>; RANK] {
+        self.spacing().map(AxisSpacing::from_length)
+    }
+
+    fn direction(&self) -> [[T; RANK]; RANK] {
+        *self.direction()
+    }
+
+    fn inverse_direction(&self) -> [[T; RANK]; RANK] {
+        self.inverse_direction()
+    }
+}
+
+/// Check what every frame needs, whatever its direction, and count its values.
+pub(crate) fn validate_frame<T: RealField, const RANK: usize>(
+    shape: &[usize; RANK],
+    origin: &[Length<T>; RANK],
+    spacing: &[Length<T>; RANK],
+    direction: &[[T; RANK]; RANK],
+) -> Result<usize, GridFrameError> {
+    if RANK == 0 {
+        return Err(GridFrameError::ZeroRank);
+    }
+
+    let value_count = checked_shape(shape).map_err(|error| match error {
+        ShapeError::EmptyAxis(axis) => GridFrameError::ZeroExtent { axis },
+        ShapeError::Overflow => GridFrameError::ShapeOverflow,
+    })?;
+
+    for (axis, spacing_value) in spacing.iter().map(Length::as_base).enumerate() {
+        let value = *spacing_value;
+        if !value.is_finite() || value <= T::ZERO {
+            return Err(GridFrameError::InvalidSpacing { axis });
+        }
+    }
+
+    for (axis, origin_value) in origin.iter().map(Length::as_base).enumerate() {
+        if !origin_value.is_finite() {
+            return Err(GridFrameError::NonFiniteOrigin { axis });
+        }
+    }
+
+    for (row, entries) in direction.iter().enumerate() {
+        for (column, &value) in entries.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(GridFrameError::NonFiniteDirection { row, column });
+            }
+        }
+    }
+
+    Ok(value_count)
 }
