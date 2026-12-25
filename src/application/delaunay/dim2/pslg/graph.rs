@@ -8,9 +8,12 @@
 //!
 //! # Invariant
 //!
-//! No two constraint segments may cross in their interiors.  Segments may
-//! share endpoints.  The caller is responsible for ensuring this; the CDT
-//! will produce undefined results if segments cross.
+//! Two constraint segments may share an endpoint and no other point.
+//! [`Pslg::validate`] checks this, and building a CDT fails if it does not
+//! hold.  [`Pslg::resolve_crossings`] splits segments until it does.
+//!
+//! A vertex that is not an endpoint may lie anywhere, including on the
+//! interior of a segment.  The CDT splits the segment there.
 //!
 //! # Theorem — PSLG Validity
 //!

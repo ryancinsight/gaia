@@ -9,6 +9,7 @@ pub mod vertex;
 
 mod crossings;
 mod intersection;
+mod sweep;
 mod validation;
 
 pub use graph::Pslg;
