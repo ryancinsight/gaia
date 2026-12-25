@@ -63,10 +63,8 @@ pub(crate) fn triangle_angles<T: Scalar>(
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
-/// Triangle aspect ratio: `longest_edge / shortest_altitude`.
-///
-/// A perfect equilateral triangle has aspect ratio ~1.155.
-/// CFD meshes typically want aspect ratio < 5.
+/// Triangle aspect ratio: `longest_edge / shortest_altitude`; see
+/// [`aspect_ratio`].
 #[inline]
 #[must_use]
 pub(crate) fn aspect_ratio_native<T: Scalar>(
@@ -186,11 +184,56 @@ pub(crate) fn edge_length_ratio_native<T: Scalar>(
     shortest / longest
 }
 
-/// Triangle aspect ratio: `longest_edge / shortest_altitude`.
+/// Triangle aspect ratio: `longest_edge / shortest_altitude`, which is
+/// `L_max² / (2 A)` for the area `A`.
+///
+/// The least value is that of an equilateral triangle, `2/√3 ≈ 1.1547`, and a
+/// degenerate triangle has infinity. This is the scale of
+/// [`QualityThresholds::max_aspect_ratio`](super::validation::QualityThresholds::max_aspect_ratio).
+/// Other tools normalize it to 1; [`verdict_aspect_ratio`] is one such metric.
 #[inline]
 #[must_use]
 pub fn aspect_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
     aspect_ratio_native(a, b, c)
+}
+
+/// Triangle aspect ratio as defined by the Verdict library, which `ParaView`
+/// and Cubit use: `L_max (L₀ + L₁ + L₂) / (4√3 A)`.
+///
+/// That is the longest edge over the radius of the inscribed circle, divided by
+/// its value `2√3` for an equilateral triangle, which therefore has 1. A
+/// degenerate triangle has infinity. (C. J. Stimpson et al., "The Verdict
+/// Geometric Quality Library", SAND2007-1751.)
+///
+/// The ratio to [`aspect_ratio`] is `(L₀ + L₁ + L₂) / (2√3 L_max)`. It is not
+/// constant: it falls from 0.866 for an equilateral triangle to 0.577 for a
+/// needle. A limit for one is therefore no limit for the other.
+///
+/// # Example
+///
+/// ```
+/// use gaia::application::quality::triangle::verdict_aspect_ratio;
+/// use leto::geometry::Point3;
+///
+/// let (a, b) = (Point3::new(0.0_f64, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+/// let equilateral = Point3::new(0.5, 0.75_f64.sqrt(), 0.0);
+/// assert!((verdict_aspect_ratio(&a, &b, &equilateral) - 1.0).abs() < 1e-15);
+/// ```
+#[inline]
+#[must_use]
+pub fn verdict_aspect_ratio<T: Scalar>(
+    a: &leto::geometry::Point3<T>,
+    b: &leto::geometry::Point3<T>,
+    c: &leto::geometry::Point3<T>,
+) -> T {
+    let ratio = aspect_ratio_native(a, b, c);
+    if !ratio.is_finite() {
+        return ratio;
+    }
+    let edges = [(b - a).norm(), (c - b).norm(), (a - c).norm()];
+    let longest = edges[0].max_scalar(edges[1]).max_scalar(edges[2]);
+    let perimeter = edges[0] + edges[1] + edges[2];
+    ratio * (perimeter / longest) / T::from_int(12).sqrt()
 }
 
 /// Minimum interior angle of a triangle (in radians).
@@ -290,17 +333,54 @@ mod tests {
         );
     }
 
-    /// Aspect ratio of equilateral triangle ≈ 1.155.
+    /// The least aspect ratio is `2/√3`, not 1.
     #[test]
-    fn aspect_ratio_equilateral_near_one() {
+    fn aspect_ratio_of_an_equilateral_triangle() {
         let a = Point3r::new(0.0, 0.0, 0.0);
         let b = Point3r::new(1.0, 0.0, 0.0);
         let c = Point3r::new(0.5, (3.0_f64).sqrt() / 2.0, 0.0);
         let ar = aspect_ratio(&a, &b, &c);
-        assert!(
-            (ar - 1.1547).abs() < 0.001,
-            "equilateral aspect ratio {ar} should be ~1.155"
-        );
+        assert!((ar - 2.0 / 3.0_f64.sqrt()).abs() < 1e-15, "{ar}");
+    }
+
+    /// Closed forms of Verdict's metric, `L_max / (2√3 r)` with the inscribed
+    /// radius `r`: the 3-4-5 triangle has `r = 1`, the right isosceles one
+    /// `r = 1 − 1/√2`. The needle has edges 1, 1 and 1/1000.
+    #[test]
+    fn verdict_aspect_ratio_matches_closed_forms() {
+        fn check<T: Scalar>() {
+            let point = |x: f64, y: f64| {
+                let [x, y] = [x, y].map(<T as Scalar>::from_f64);
+                leto::geometry::Point3::new(x, y, T::from_int(0))
+            };
+            let half_apex = (0.5_f64 / 1000.0).asin();
+            for (corners, expected) in [
+                ([(0.0, 0.0), (2.0, 0.0), (1.0, 3.0_f64.sqrt())], 1.0),
+                ([(0.0, 0.0), (3.0, 0.0), (0.0, 4.0)], 5.0 / 12.0_f64.sqrt()),
+                (
+                    [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)],
+                    (1.0 + 2.0_f64.sqrt()) / 3.0_f64.sqrt(),
+                ),
+                (
+                    [(0.0, 0.0), (0.001, 0.0), (0.0005, half_apex.cos())],
+                    2.001 / (2.0 * 3.0_f64.sqrt() * 0.001 * half_apex.cos()),
+                ),
+            ] {
+                let [a, b, c] = corners.map(|(x, y)| point(x, y));
+                for [a, b, c] in [[a, b, c], [b, c, a], [c, b, a]] {
+                    let ratio = verdict_aspect_ratio(&a, &b, &c).to_f64();
+                    let tolerance = 4000.0 * T::EPSILON.to_f64() * expected;
+                    assert!((ratio - expected).abs() <= tolerance, "{ratio} {expected}");
+                }
+            }
+            let corner = point(0.0, 0.0);
+            for third in [point(2.0, 0.0), corner] {
+                let flat = verdict_aspect_ratio(&corner, &corner, &third);
+                assert!(flat.to_f64().is_infinite());
+            }
+        }
+        check::<f32>();
+        check::<f64>();
     }
 
     /// Edge length ratio of equilateral triangle is 1.0.
