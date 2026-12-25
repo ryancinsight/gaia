@@ -25,24 +25,26 @@
 //! - **Watertightness**: edge manifold test — each edge must appear exactly
 //!   twice (once per adjacent face). Open edges indicate holes; ≥3 indicates
 //!   non-manifold topology.
-//! - **Volume**: signed tetrahedron sum from origin (Gauss divergence theorem):
-//!   `V = (1/6) Σ p0·(p1 × p2)`
+//! - **Volume**: signed tetrahedron sum from a corner `r` of the mesh (Gauss
+//!   divergence theorem): `V = (1/6) Σ (p0 − r)·((p1 − p0) × (p2 − p0))`
 //! - **Orientation**: two faces wound the same way run along their shared edge
 //!   in opposite directions, so an edge both traverse alike is a winding error.
 //!   On a closed shell without such edges the signed volume is positive exactly
 //!   when the normals point outward, convex or not. A shell of negative volume
-//!   is a cavity if it lies inside another shell, and inside out if it does not.
+//!   is a cavity if it lies inside another shell, and inside out if it does not;
+//!   `analyze_normals` tells the two apart.
 //! - **Aspect ratio**: `longest_edge / shortest_edge` per triangle — high
 //!   aspect ratios (> 10) indicate poor mesh quality.
 
 use gaia::application::watertight::check::{check_watertight, WatertightReport};
 use gaia::domain::core::scalar::{Point3r, Real, Vector3r};
 use gaia::domain::geometry::measure::total_signed_volume;
+use gaia::domain::geometry::normal::triangle_cross;
 use gaia::domain::topology::connectivity::connected_components;
 use gaia::domain::topology::AdjacencyGraph;
 use gaia::infrastructure::io::stl::{read_stl_bytes, StlFormat};
 use gaia::infrastructure::storage::edge_store::EdgeStore;
-use gaia::IndexedMesh;
+use gaia::{analyze_normals, IndexedMesh};
 use std::env;
 
 /// Complete mesh analysis report.
@@ -54,6 +56,8 @@ struct StlStats {
     topology: WatertightReport,
     /// Signed volume of each edge-connected shell.
     shell_volumes: Vec<Real>,
+    /// Faces whose normal points into the material, given how shells nest.
+    faces_into_solid: usize,
     area: Real,
     max_aspect_ratio: Real,
     mean_aspect_ratio: Real,
@@ -101,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stats = analyze_mesh(&mesh);
     print_report(&stats);
 
-    if stats.topology.is_watertight && stats.degenerate_faces == 0 {
+    if stats.topology.is_watertight && stats.degenerate_faces == 0 && stats.faces_into_solid == 0 {
         println!("  ✓  Mesh is watertight and manifold.");
         std::process::exit(0);
     } else {
@@ -155,7 +159,8 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
         let area = e1.cross(e2).norm() * 0.5;
         total_area += area;
 
-        if area < 1e-9 {
+        // By shape, not size: a file does not say what its unit is.
+        if triangle_cross(p0, p1, p2).is_none() {
             degenerate_faces += 1;
         }
 
@@ -194,6 +199,7 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
         degenerate_faces,
         topology: check_watertight(&mesh.vertices, &mesh.faces, &edges),
         shell_volumes,
+        faces_into_solid: analyze_normals(mesh).inward_faces,
         area: total_area,
         max_aspect_ratio,
         mean_aspect_ratio: aspect_sum / mesh.face_count() as Real,
@@ -224,10 +230,10 @@ fn print_report(stats: &StlStats) {
     // and wound one way throughout.
     let orientation = if topology.is_closed && topology.orientation_consistent {
         let inward = stats.shell_volumes.iter().filter(|v| **v < 0.0).count();
-        let note = if inward > 0 {
-            " (cavities, or shells turned inside out)"
-        } else {
-            ""
+        let note = match (stats.faces_into_solid, inward) {
+            (0, 0) => String::new(),
+            (0, _) => " (cavities)".to_owned(),
+            (faces, _) => format!(" ⚠ {faces} faces point into the solid"),
         };
         format!("{inward} of {}{note}", stats.shell_volumes.len())
     } else {

@@ -176,11 +176,32 @@ fn a_cavity_is_an_inward_shell_of_a_sound_mesh() {
     hollow.extend(reversed(cube(1.0, 1.0)));
     let (code, report) = inspect("hollow.stl", &binary(b"", &hollow));
     assert_eq!(code, Some(0), "{report}");
-    assert!(
-        value(&report, "Inward shells").starts_with("1 of 2"),
-        "{report}"
-    );
+    assert_eq!(value(&report, "Inward shells"), "1 of 2 (cavities)");
     assert_eq!(value(&report, "Volume"), "26.000000");
+}
+
+/// The total volume is positive in both cases, which is all that
+/// `check_watertight` looks at.
+#[test]
+fn one_shell_the_wrong_way_round_is_an_issue() {
+    let mut beside = cube(0.0, 3.0);
+    beside.extend(reversed(cube(5.0, 1.0)));
+    let (code, report) = inspect("beside.stl", &binary(b"", &beside));
+    assert_eq!(code, Some(1), "{report}");
+    assert!(value(&report, "Watertight").starts_with("YES"), "{report}");
+    assert_eq!(
+        value(&report, "Inward shells"),
+        "1 of 2 ⚠ 12 faces point into the solid"
+    );
+
+    let mut filled = cube(0.0, 3.0);
+    filled.extend(cube(1.0, 1.0));
+    let (code, report) = inspect("filled.stl", &binary(b"", &filled));
+    assert_eq!(code, Some(1), "{report}");
+    assert_eq!(
+        value(&report, "Inward shells"),
+        "0 of 2 ⚠ 12 faces point into the solid"
+    );
 }
 
 #[test]
