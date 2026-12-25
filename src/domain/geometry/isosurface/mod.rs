@@ -17,7 +17,9 @@
 //! ```
 //!
 //! where column `c` of the direction matrix `D` is the world direction of index
-//! axis `c` and `spacing[c]` is the node pitch along it. Output coordinates are
+//! axis `c` and `spacing[c]` is the node pitch along it. An [`AffineGridFrame`]
+//! serves directions that are invertible but not orthonormal, such as rounded
+//! cosines from an image file or the shear of a gantry tilt. Output coordinates are
 //! millimetre counts, gaia's mesh coordinate unit.
 //!
 //! ## Output contract
@@ -52,7 +54,7 @@ mod sampled;
 pub mod tables;
 
 pub(crate) use engine::{march, Lattice};
-pub use gaia_cartesian::OrthonormalGridFrame;
+pub use gaia_cartesian::{AffineGridFrame, GridFrame, OrthonormalGridFrame};
 pub use sampled::{marching_cubes, IsoSurfaceError, IsoSurfaceOptions, SampledField};
 
 use crate::domain::mesh::indexed::NormalWeighting;
@@ -92,5 +94,7 @@ pub enum VertexNormals {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_affine;
 #[cfg(test)]
 mod tests_reference;
