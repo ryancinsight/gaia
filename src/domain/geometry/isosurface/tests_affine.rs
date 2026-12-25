@@ -99,6 +99,36 @@ fn a_sheared_ball_is_closed_with_radial_normals() {
     }
 }
 
+/// A checkerboard has no gradient at its inner nodes, so normals fall back to
+/// the edge that is crossed. Its direction column need not be a unit vector.
+#[test]
+fn normals_are_unit_vectors_where_the_gradient_vanishes() {
+    let shape = [6; 3];
+    let values: Vec<f64> = (0..216)
+        .map(|i| f64::from(u8::from((i / 36 + i / 6 % 6 + i % 6) % 2 == 0)) - 0.5)
+        .collect();
+    let mm = Length::<f64>::from_unit::<Millimeter>;
+    for direction in [
+        [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.4], [0.0, 0.0, 1.0]],
+    ] {
+        let frame = AffineGridFrame::try_new(
+            shape,
+            [WorldPosition::from_length(mm(0.0)); 3],
+            [AxisSpacing::from_length(mm(1.0)); 3],
+            direction,
+        )
+        .expect("invertible direction");
+        let mesh = extract(&SampledField::x_fastest(&values, frame).expect("one value per node"));
+        assert!(mesh.face_count() > 0);
+        for (_, vertex) in mesh.vertices.iter() {
+            let normal = [vertex.normal.x, vertex.normal.y, vertex.normal.z];
+            let length = normal.iter().map(|x| x * x).sum::<f64>().sqrt();
+            assert!((length - 1.0).abs() < 1e-12, "normal {normal:?}: {length}");
+        }
+    }
+}
+
 /// A rotation gives the same mesh through either frame, bit for bit.
 #[test]
 fn an_orthonormal_direction_extracts_identically_through_both_frames() {

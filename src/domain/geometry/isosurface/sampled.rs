@@ -379,8 +379,10 @@ impl Placement {
         }
         // Degenerate gradient: the edge itself runs from the interior to the
         // exterior endpoint, which is an outward direction.
+        let edge = [0, 1, 2].map(|r| self.direction[r][crossing.axis]);
+        let length = (edge[0] * edge[0] + edge[1] * edge[1] + edge[2] * edge[2]).sqrt();
         let along = if crossing.lower_inside { 1.0 } else { -1.0 };
-        core::array::from_fn(|r| along * self.direction[r][crossing.axis])
+        edge.map(|x| along * x / length)
     }
 }
 
