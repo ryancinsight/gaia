@@ -2,8 +2,8 @@
 //!
 //! Surface [`super::MeshBuilder`] accepts triangle soup. This builder owns the
 //! additional volume invariant: every inserted cell has four distinct,
-//! finite vertices, positive native-scalar orientation, and one shared face
-//! record for each undirected triangle. The resulting boundary faces retain
+//! finite vertices, a positive volume by the exact orientation predicate, and
+//! one shared face record for each undirected triangle. The resulting boundary faces retain
 //! their outward orientation, so [`crate::domain::mesh::IndexedMesh::extract_boundary_mesh`]
 //! can produce a watertight surface without reconstructing cell topology.
 
@@ -12,6 +12,7 @@ use leto::geometry::Point3;
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{FaceId, VertexId};
 use crate::domain::core::scalar::Scalar;
+use crate::domain::geometry::predicates::{orient_3d_pts, Orientation};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::Cell;
 use crate::infrastructure::storage::face_store::FaceStore;
@@ -21,7 +22,7 @@ use crate::infrastructure::storage::face_store::FaceStore;
 /// Keeping the registry separate from `IndexedMesh<T>` prevents the hash-table
 /// and face-construction path from being copied into every scalar
 /// monomorphization. The only generic work remains coordinate access and
-/// native-precision orientation.
+/// the promotion of the coordinates for the orientation predicate.
 struct FaceRegistry {
     face_ids: hashbrown::HashMap<[VertexId; 3], FaceId>,
 }
@@ -87,6 +88,24 @@ fn validate_vertex_ids(
     Ok(())
 }
 
+/// Order four vertices so that they span a positive volume.
+///
+/// The sign is that of the stored coordinates, computed without rounding: a
+/// product of rounded differences gets it wrong for flat tetrahedra and calls
+/// some coplanar vertices a tetrahedron. `None` if the vertices are coplanar.
+#[inline]
+pub(crate) fn positively_oriented<T: Scalar>(
+    mesh: &IndexedMesh<T>,
+    vertices: [VertexId; 4],
+) -> Option<[VertexId; 4]> {
+    let [a, b, c, d] = vertices.map(|vertex| mesh.vertices.position(vertex));
+    match orient_3d_pts(a, b, c, d) {
+        Orientation::Positive => Some(vertices),
+        Orientation::Negative => Some([vertices[0], vertices[2], vertices[1], vertices[3]]),
+        Orientation::Degenerate => None,
+    }
+}
+
 fn tetrahedral_cell(faces: [FaceId; 4], vertices: [VertexId; 4]) -> Cell {
     let mut cell = Cell::tetrahedron(
         faces[0].as_usize(),
@@ -102,8 +121,8 @@ fn tetrahedral_cell(faces: [FaceId; 4], vertices: [VertexId; 4]) -> Cell {
 ///
 /// The builder deduplicates shared triangular faces by their undirected vertex
 /// set while preserving the first cell's outward winding. Cell vertex order is
-/// normalized to positive native-scalar orientation before the four boundary
-/// faces are inserted. Mixed cells are intentionally outside this contract:
+/// normalized to a positive volume, whose sign is computed exactly, before the
+/// four boundary faces are inserted. Mixed cells are intentionally outside this contract:
 /// Gaia's indexed face store is triangular, and current Atlas consumers use
 /// tetrahedral volume cells plus triangular surface meshes.
 pub struct TetrahedralMeshBuilder<T: Scalar = f64> {
@@ -152,13 +171,16 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
     ///
     /// The returned index is the cell index in the built [`IndexedMesh`].
     /// Input order may be either orientation; the builder reverses one pair
-    /// when needed so every cell has positive native-scalar orientation.
+    /// when needed so every cell has a positive volume. The sign is exact for
+    /// the stored coordinates, however flat the cell.
     ///
     /// # Errors
     ///
     /// Returns [`MeshError::InvalidCell`] when a vertex identifier is out of
     /// range, a coordinate is non-finite, vertices are duplicated, or the
-    /// tetrahedron has zero signed volume.
+    /// vertices are exactly coplanar. A cell that is merely thin is accepted;
+    /// [`TetrahedralQualityCriteria`](crate::application::quality::TetrahedralQualityCriteria)
+    /// is the place to reject slivers.
     pub fn tetrahedron(&mut self, vertices: [VertexId; 4]) -> MeshResult<usize> {
         let cell_index = self.mesh.cell_count();
         validate_vertex_ids(cell_index, vertices, self.mesh.vertex_count())?;
@@ -175,16 +197,8 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
             ));
         }
 
-        let [a, b, c, d] = points;
-        let signed_six_volume = (b - a).cross(c - a).dot(d - a);
-        if signed_six_volume == <T as eunomia::NumericElement>::ZERO {
+        let Some(oriented) = positively_oriented(&self.mesh, vertices) else {
             return Err(invalid_cell(cell_index, "has zero signed volume"));
-        }
-
-        let oriented = if signed_six_volume > <T as eunomia::NumericElement>::ZERO {
-            vertices
-        } else {
-            [vertices[0], vertices[2], vertices[1], vertices[3]]
         };
 
         let [a, b, c, d] = oriented;
@@ -207,7 +221,7 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
     /// # Errors
     ///
     /// Returns [`MeshError::InvalidCell`] if any coordinate is non-finite or
-    /// if the four points define a tetrahedron with zero signed volume.
+    /// if the four points are exactly coplanar.
     pub fn tetrahedron_array(&mut self, positions: [[T; 3]; 4]) -> MeshResult<usize> {
         let vertices = positions.map(|position| self.vertex_array(position));
         self.tetrahedron(vertices)
@@ -306,5 +320,122 @@ mod tests {
         assert!(degenerate.to_string().contains("zero signed volume"));
         assert_eq!(builder.mesh.cell_count(), 0);
         assert_eq!(builder.mesh.face_count(), 0);
+    }
+
+    /// Exactly coplanar corners whose rounded triple product is `6.9e-18`
+    /// (rational arithmetic: 0). The builder used to accept the cell.
+    #[test]
+    fn rejects_coplanar_corners_that_round_to_a_volume() {
+        let corners = [
+            [
+                0.237_635_619_464_784_06,
+                0.301_086_861_174_149_4,
+                0.977_797_316_448_635_3,
+            ],
+            [
+                0.521_127_293_281_206,
+                0.548_430_467_686_862_2,
+                0.011_457_486_364_219_06,
+            ],
+            [
+                0.415_210_343_803_882,
+                0.579_965_213_797_065_6,
+                0.020_052_890_304_599_336,
+            ],
+            [
+                0.423_775_137_457_769_5,
+                0.494_478_252_586_234_85,
+                0.255_191_294_870_418_2,
+            ],
+        ];
+        let [a, b, c, d] = corners.map(|[x, y, z]| Point3::new(x, y, z));
+        assert!((b - a).cross(c - a).dot(d - a) > 0.0);
+
+        let mut builder = TetrahedralMeshBuilder::<f64>::new();
+        let error = builder.tetrahedron_array(corners).unwrap_err();
+        assert!(error.to_string().contains("zero signed volume"));
+        assert_eq!(builder.mesh.face_count(), 0);
+    }
+
+    /// `6V` is `+1.74e-17` in rational arithmetic and `−1.56e-17` rounded, so
+    /// the builder used to turn the cell inside out. Both input orders must end
+    /// with the positive one.
+    #[test]
+    fn orients_flat_cells_by_their_exact_volume() {
+        let corners = [
+            [
+                0.788_009_549_780_357,
+                0.106_630_609_697_258_9,
+                0.434_555_190_600_437_1,
+            ],
+            [
+                0.149_245_344_540_257_84,
+                0.844_733_897_005_362_9,
+                0.294_812_926_211_971_1,
+            ],
+            [
+                0.453_154_913_499_976_16,
+                0.999_299_948_069_468,
+                0.852_252_670_893_742_9,
+            ],
+            [
+                0.384_913_788_090_212_2,
+                0.698_849_587_944_363_2,
+                0.469_108_428_479_530_55,
+            ],
+        ];
+        let [a, b, c, d] = corners.map(|[x, y, z]| Point3::new(x, y, z));
+        assert!((b - a).cross(c - a).dot(d - a) < 0.0);
+
+        for order in [[0, 1, 2, 3], [0, 2, 1, 3]] {
+            let mut builder = TetrahedralMeshBuilder::<f64>::new();
+            builder
+                .tetrahedron_array(order.map(|corner| corners[corner]))
+                .expect("the corners are not coplanar");
+            // Swapping two corners of the second order gives the first.
+            let kept = builder.build().cells()[0].vertex_ids == [0, 1, 2, 3];
+            assert_eq!(kept, order == [0, 1, 2, 3]);
+        }
+    }
+
+    /// In `f32`, corners just off a plane far from the origin of the rounded
+    /// differences. The exact sign comes from integer arithmetic.
+    #[test]
+    fn orients_flat_f32_cells_by_their_exact_volume() {
+        let mut state = 0x2545_f491_4f6c_dd1d_u64;
+        let mut wrong_by_rounding = 0;
+        for _ in 0..4000 {
+            // Integers below 2^20 as coordinates; the fourth corner is in the
+            // plane of the others but for rounding down.
+            let mut next = || {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                i64::try_from(state >> 44).expect("20 bits")
+            };
+            let [first, second, third] = [(); 3].map(|()| [next(), next(), next()]);
+            let fourth = [0, 1, 2].map(|axis| (first[axis] + 2 * second[axis] + third[axis]) / 4);
+            let corners = [first, second, third, fourth];
+            let edge = |to: usize, axis: usize| i128::from(corners[to][axis] - corners[0][axis]);
+            let exact: i128 = [(0, 1, 2), (1, 2, 0), (2, 0, 1)]
+                .into_iter()
+                .map(|(i, j, k)| (edge(1, i) * edge(2, j) - edge(1, j) * edge(2, i)) * edge(3, k))
+                .sum();
+            let stored =
+                corners.map(|corner| corner.map(<f32 as eunomia::FloatElement>::from_integer));
+            let [a, b, c, d] = stored.map(|[x, y, z]| Point3::new(x, y, z));
+            let rounded = (b - a).cross(c - a).dot(d - a);
+            wrong_by_rounding +=
+                usize::from((exact > 0) != (rounded > 0.0) || (exact < 0) != (rounded < 0.0));
+
+            let mut builder = TetrahedralMeshBuilder::<f32>::new();
+            let inserted = builder.tetrahedron_array(stored);
+            assert_eq!(inserted.is_ok(), exact != 0, "{corners:?}");
+            if exact != 0 {
+                let kept = builder.build().cells()[0].vertex_ids == [0, 1, 2, 3];
+                assert_eq!(kept, exact > 0, "{corners:?}");
+            }
+        }
+        assert!(wrong_by_rounding > 50, "{wrong_by_rounding}");
     }
 }
