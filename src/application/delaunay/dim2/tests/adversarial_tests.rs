@@ -229,15 +229,14 @@ fn needle_triangle() {
 }
 
 /// **Failure mode**: extremely thin triangle whose circumradius exceeds the
-/// super-triangle bounding box.  Documents the known limitation: the BW
-/// algorithm produces no interior triangles because all connect to
-/// super-triangle vertices.
+/// super-triangle bounding box.
 ///
 /// **Literature**: super-triangle–based BW implementations break when the
 /// circumradius of the input greatly exceeds the super-triangle margin
-/// (Shewchuk 1996).
+/// (Shewchuk 1996). Three points that are not collinear have one triangle, so
+/// the super vertices must not take part in the empty-circle test like input.
 #[test]
-fn extreme_needle_documents_super_tri_limitation() {
+fn extreme_needle_beyond_the_super_triangle() {
     let pts = vec![
         (0.0, 0.0),
         (1e4, 0.0),
@@ -245,8 +244,7 @@ fn extreme_needle_documents_super_tri_limitation() {
     ];
     let dt = DelaunayTriangulation::from_points(&pts);
     assert_eq!(dt.vertex_count(), 3);
-    // Known limitation: circumradius exceeds super-triangle → 0 interior triangles.
-    assert_eq!(dt.triangle_count(), 0);
+    assert_eq!(dt.triangle_count(), 1);
     assert!(dt.is_delaunay());
 }
 

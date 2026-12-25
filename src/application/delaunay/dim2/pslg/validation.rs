@@ -1,8 +1,9 @@
 use super::graph::{Pslg, PslgValidationError};
-use super::intersection::{collinear_overlap_interior, segments_intersect_closed};
 use super::segment::{PslgSegment, PslgSegmentId};
+use super::sweep::find_illegal_pair;
 use super::vertex::{PslgVertex, PslgVertexId};
 use crate::domain::core::scalar::Scalar;
+use hashbrown::HashMap;
 
 const COINCIDENT_TOLERANCE_ULPS: f64 = 128.0;
 
@@ -28,7 +29,7 @@ fn check_vertex_positions<T: Scalar>(
         }
     }
 
-    // Phase 2: coincident vertex check (O(n²) pairwise).
+    // Phase 2: coincident vertex check.
     let Some((first, remaining)) = vertices.split_first() else {
         return Ok(());
     };
@@ -72,19 +73,80 @@ fn check_vertex_positions<T: Scalar>(
     let tolerance =
         <T as Scalar>::from_f64(COINCIDENT_TOLERANCE_ULPS) * <T as eunomia::RealField>::EPSILON;
     let coin_tol = scale_sq * tolerance * tolerance;
-    for (i, first) in vertices.iter().enumerate() {
-        for (j, second) in vertices.iter().enumerate().skip(i + 1) {
-            let ddx = first.x - second.x;
-            let ddy = first.y - second.y;
-            if ddx * ddx + ddy * ddy < coin_tol {
-                return Err(PslgValidationError::CoincidentVertices {
-                    first: PslgVertexId::from_usize(i),
-                    second: PslgVertexId::from_usize(j),
-                });
+
+    // The same tolerance as a length. Squares of very small coordinates can
+    // underflow in `T`, this product does not.
+    let to_f64 = <T as eunomia::NumericElement>::to_f64;
+    let scale = to_f64(dx).hypot(to_f64(dy)).max(to_f64(max_abs));
+    match find_coincident_pair(vertices, coin_tol, to_f64(tolerance) * scale) {
+        Some((first, second)) => Err(PslgValidationError::CoincidentVertices {
+            first: PslgVertexId::from_usize(first),
+            second: PslgVertexId::from_usize(second),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The first two vertices whose squared distance is below `coin_tol` or whose
+/// positions are equal, in lexicographic order of their indices.
+///
+/// Vertices are binned into square cells whose side is a multiple of `radius`,
+/// the square root of `coin_tol`. A partner lies in the same cell or, for a
+/// vertex within `radius` of a cell edge, in the one across it. Expected
+/// `O(n)`, because distinct vertices are rarely that close.
+fn find_coincident_pair<T: Scalar>(
+    vertices: &[PslgVertex<T>],
+    coin_tol: T,
+    radius: f64,
+) -> Option<(usize, usize)> {
+    /// Cell side in units of the radius. Wider cells hold more vertices,
+    /// narrower ones have more vertices near an edge.
+    const CELL_SIDE: f64 = 16.0;
+    /// Reach of the search in units of the radius. The coordinates are below
+    /// 2⁴⁶ radii, so one half covers the rounding of the cell coordinates.
+    const REACH: f64 = 1.5;
+
+    // A zero radius means that all vertices are at the origin, or so close to
+    // it that one cell does for them.
+    let radius = if radius == 0.0 { 1.0 } else { radius };
+    let cell = |coordinate: T, shift: f64| {
+        let scaled = <T as eunomia::NumericElement>::to_f64(coordinate) / radius;
+        // Adding zero gives both zeros the same bits.
+        (((scaled + shift) / CELL_SIDE).floor() + 0.0).to_bits()
+    };
+
+    // The vertices of a cell are linked through `next` in ascending order.
+    let mut first_in_cell: HashMap<[u64; 2], usize> = HashMap::with_capacity(vertices.len());
+    let mut next: Vec<Option<usize>> = vec![None; vertices.len()];
+    for (i, v) in vertices.iter().enumerate().rev() {
+        next[i] = first_in_cell.insert([cell(v.x, 0.0), cell(v.y, 0.0)], i);
+    }
+
+    let coincide = |v: &PslgVertex<T>, w: &PslgVertex<T>| {
+        let (dx, dy) = (v.x - w.x, v.y - w.y);
+        dx * dx + dy * dy < coin_tol || (dx == T::ZERO && dy == T::ZERO)
+    };
+    for (i, v) in vertices.iter().enumerate() {
+        let columns = [cell(v.x, -REACH), cell(v.x, REACH)];
+        let rows = [cell(v.y, -REACH), cell(v.y, REACH)];
+        let mut partner: Option<usize> = None;
+        for &column in &columns[usize::from(columns[0] == columns[1])..] {
+            for &row in &rows[usize::from(rows[0] == rows[1])..] {
+                let mut candidate = first_in_cell.get(&[column, row]).copied();
+                while let Some(j) = candidate {
+                    if j > i && coincide(v, &vertices[j]) {
+                        partner = Some(partner.map_or(j, |other| other.min(j)));
+                        break;
+                    }
+                    candidate = next[j];
+                }
             }
         }
+        if let Some(j) = partner {
+            return Some((i, j));
+        }
     }
-    Ok(())
+    None
 }
 
 /// Check segment endpoint ranges, duplicate segments, and intersections.
@@ -92,8 +154,6 @@ fn check_segment_topology<T: Scalar>(
     vertices: &[PslgVertex<T>],
     segments: &[PslgSegment],
 ) -> Result<(), PslgValidationError> {
-    use hashbrown::HashMap;
-
     let n_vertices = vertices.len();
 
     // Phase 3: endpoint range and degeneracy.
@@ -131,43 +191,14 @@ fn check_segment_topology<T: Scalar>(
         }
     }
 
-    // Phase 5: intersecting segment pairs (O(s²)).
-    for (i, s1) in segments.iter().enumerate() {
-        for (j, s2) in segments.iter().enumerate().skip(i + 1) {
-            let share_endpoint = s1.start == s2.start
-                || s1.start == s2.end
-                || s1.end == s2.start
-                || s1.end == s2.end;
-            let a1 = vertices
-                .get(s1.start.idx())
-                .expect("invariant: segment endpoints were range-checked")
-                .to_point2();
-            let a2 = vertices
-                .get(s1.end.idx())
-                .expect("invariant: segment endpoints were range-checked")
-                .to_point2();
-            let b1 = vertices
-                .get(s2.start.idx())
-                .expect("invariant: segment endpoints were range-checked")
-                .to_point2();
-            let b2 = vertices
-                .get(s2.end.idx())
-                .expect("invariant: segment endpoints were range-checked")
-                .to_point2();
-            if !segments_intersect_closed(&a1, &a2, &b1, &b2) {
-                continue;
-            }
-            if share_endpoint && !collinear_overlap_interior(&a1, &a2, &b1, &b2) {
-                continue;
-            }
-            return Err(PslgValidationError::IntersectingSegments {
-                first: PslgSegmentId::from_usize(i),
-                second: PslgSegmentId::from_usize(j),
-            });
-        }
+    // Phase 5: intersecting segments.
+    match find_illegal_pair(vertices, segments) {
+        Some((first, second)) => Err(PslgValidationError::IntersectingSegments {
+            first: PslgSegmentId::from_usize(first),
+            second: PslgSegmentId::from_usize(second),
+        }),
+        None => Ok(()),
     }
-
-    Ok(())
 }
 
 impl<T: Scalar> Pslg<T> {
@@ -178,7 +209,13 @@ impl<T: Scalar> Pslg<T> {
     /// - Segment endpoint indices are in range.
     /// - No degenerate segments.
     /// - No duplicate segments.
-    /// - No segment-segment interior intersections (shared endpoints allowed).
+    /// - No two segments share a point other than a common endpoint.
+    ///
+    /// A vertex on the interior of a segment is valid as long as no segment
+    /// ends there. The CDT splits the segment at such a vertex.
+    ///
+    /// Takes expected `O(n)` time for `n` vertices and `O(s log s)` for `s`
+    /// segments. If several pairs are at fault, the error names one of them.
     ///
     /// # Errors
     ///
@@ -188,12 +225,6 @@ impl<T: Scalar> Pslg<T> {
     /// collapse within tolerance, and the corresponding segment validation
     /// variants for out-of-range endpoints, degenerate segments, duplicate
     /// segments, or intersecting constraints.
-    ///
-    /// # Panics
-    ///
-    /// Panics if a segment endpoint index becomes invalid after the explicit
-    /// range-check phase, violating the internal assumption behind the
-    /// `expect(...)` lookups used during pairwise segment validation.
     pub fn validate(&self) -> Result<(), PslgValidationError> {
         check_vertex_positions(&self.vertices, &self.holes)?;
         check_segment_topology(&self.vertices, &self.segments)

@@ -1,63 +1,89 @@
-﻿//! Ruppert's refinement algorithm.
+//! Ruppert's refinement algorithm.
 //!
 //! # Theorem — Ruppert Termination and Quality Guarantee
 //!
-//! **Statement** (Ruppert 1995): Given a valid PSLG with minimum input angle
-//! $> 60°$, Ruppert's algorithm terminates and produces a CDT where every
-//! triangle has a radius-edge ratio $\leq B$ where $B \geq \sqrt{2}$.  The
-//! resulting mesh has $O(n)$ triangles where $n$ is determined by the local
-//! feature size.
+//! **Statement** (Ruppert 1995; Miller, Pav & Walkington 2003): Given a valid
+//! PSLG, the algorithm terminates for every bound $B \geq \sqrt{2}$, and in the
+//! result
+//! 1. no segment is encroached;
+//! 2. every triangle has a radius-edge ratio $\leq B$, that is, no angle below
+//!    $\arcsin(1/2B) \geq 20.7°$, unless its shortest edge subtends an input
+//!    angle below 60° (see below).
 //!
-//! **Proof sketch**: The algorithm maintains two invariants:
-//! 1. **No encroached segments**: all constraint segments have empty diametral
-//!    circles.
-//! 2. **All triangles are "good"**: radius-edge ratio $\leq B$.
+//! **Proof sketch**: Vertices are only added at two kinds of places. The
+//! circumcenter (or off-center) of a triangle over the bound is at least
+//! $B \cdot l_{\min}$ away from every vertex, so it does not create an edge
+//! shorter than those around it. A point on a segment is added when a vertex
+//! or a rejected circumcenter lies inside its diametral circle, and then the
+//! new edges are shorter by a factor of $\sqrt{2}$ at most. With
+//! $B \geq \sqrt{2}$ the two factors cancel along every chain of insertions,
+//! so edge lengths stay above a multiple of the local feature size, and a
+//! packing argument bounds the number of vertices.
 //!
-//! When a bad triangle is found, its circumcenter (or off-center) is a
-//! candidate insertion point:
-//! - If it encroaches a segment, split the segment instead (midpoint insertion).
-//! - Otherwise, insert the circumcenter.
+//! # Small input angles
 //!
-//! Each insertion either splits a segment (making it shorter) or eliminates a
-//! bad triangle.  Segment lengths are bounded below by the local feature size
-//! function $\text{lfs}$, so the number of segment splits is finite.  After
-//! all segments are unencroached, circumcenter insertions strictly improve
-//! quality.  The process terminates because the number of possible Steiner
-//! points is bounded by the area / (minimum allowed triangle area).
+//! Where two segments meet at less than 45°, splitting one at its midpoint can
+//! put a vertex inside the diametral circle of the other and vice versa for
+//! ever. Two rules stop that:
 //!
-//! # Modern Enhancements
+//! 1. **Concentric shells** (Ruppert 1995, §6): a segment whose endpoint is
+//!    the apex of an angle below 60° is split at a distance from the apex that
+//!    is a power of two. The segments around the apex end up with vertices at
+//!    the same distances, and those do not encroach on each other.
+//! 2. **Triangles across the angle stay** (Miller, Pav & Walkington 2003): the
+//!    edge between two vertices on the same shell subtends the input angle.
+//!    It is short because the angle is small, and no vertex can change that. A
+//!    triangle whose shortest edge is such an edge is not refined.
 //!
-//! We incorporate several modern improvements over the original 1995 algorithm:
+//! # Which triangles are looked at
 //!
-//! 1. **Off-centers** (Üngör 2004): Instead of always inserting the
-//!    circumcenter, we insert the off-center point, which is closer to the
-//!    shortest edge and results in fewer Steiner points.
+//! An insertion changes only the triangles around the new vertex. They are
+//! examined right away, for encroachment and for quality. A triangle whose
+//! circumcenter was rejected goes back into the queue behind the segments that
+//! rejected it, so a triangle over the bound leaves the queue only by leaving
+//! the mesh.
 //!
-//! 2. **Concentric shell splitting** (Shewchuk 2002): Segment midpoints are
-//!    rounded to powers-of-two spacing to prevent infinite cascading splits.
+//! # References
 //!
-//! 3. **Quality-prioritized queue**: Worst-quality triangles are refined first,
-//!    maximizing improvement per insertion.
+//! - Ruppert, J. (1995). A Delaunay refinement algorithm for quality
+//!   2-dimensional mesh generation. *J. Algorithms* 18(3).
+//! - Shewchuk, J. R. (2002). Delaunay refinement algorithms for triangular mesh
+//!   generation. *Computational Geometry* 22(1–3).
+//! - Miller, G. L., Pav, S. E. & Walkington, N. J. (2003). When and why
+//!   Ruppert's algorithm works. *12th International Meshing Roundtable*.
+//! - Üngör, A. (2009). Off-centers: A new type of Steiner points for computing
+//!   size-optimal quality-guaranteed Delaunay triangulations. *Computational
+//!   Geometry* 42(2).
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-use crate::application::delaunay::dim2::constraint::enforce::Cdt;
-use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
-use crate::application::delaunay::dim2::refinement::circumcenter::{circumcenter, off_center};
-use crate::application::delaunay::dim2::refinement::encroachment::{
-    is_encroached, point_encroaches_segment,
-};
+use crate::application::delaunay::dim2::constraint::enforce::{Cdt, Probe};
+use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
+use crate::application::delaunay::dim2::refinement::circumcenter::off_center;
 use crate::application::delaunay::dim2::refinement::metric::MetricTensor;
 use crate::application::delaunay::dim2::refinement::quality::TriangleQuality;
-use crate::application::delaunay::dim2::triangulation::locate::Location;
-use crate::application::delaunay::dim2::triangulation::triangle::{Triangle, TriangleId};
+use crate::application::delaunay::dim2::triangulation::triangle::{
+    Triangle, TriangleId, GHOST_TRIANGLE,
+};
 use crate::domain::core::scalar::Real;
 
-/// A bad triangle entry in the priority queue.
+/// An off-center is placed for this fraction of the ratio bound, so that
+/// rounding does not push the triangle that it completes over the bound.
+/// Triangle uses the same margin.
+const OFF_CENTER_MARGIN: Real = 0.95;
+
+/// Two vertices are on the same shell if their distances from the apex differ
+/// by less than this fraction. Shells are a factor of two apart, so the value
+/// only has to exceed rounding.
+const SHELL_TOLERANCE: Real = 1e-3;
+
+/// A triangle that needs refinement, as it was when it was queued.
 #[derive(Clone, Copy, Debug)]
 struct BadTriangle {
     tid: TriangleId,
+    /// Tells whether the triangle still exists: flips and insertions reuse IDs.
+    vertices: [PslgVertexId; 3],
     ratio: Real,
 }
 
@@ -80,6 +106,27 @@ impl Ord for BadTriangle {
         // Max-heap: worst quality first.
         self.ratio.total_cmp(&other.ratio)
     }
+}
+
+/// A constrained edge to be split, as the edge from `start` to `end` of a
+/// triangle.
+///
+/// If the triangle no longer has that edge, the entry is void. The edge then
+/// has a new triangle on that side, which was examined when it was made.
+#[derive(Clone, Copy, Debug)]
+struct EncroachedEdge {
+    tid: TriangleId,
+    start: PslgVertexId,
+    end: PslgVertexId,
+}
+
+/// Work left to do, and buffers that live as long as one refinement run.
+#[derive(Default)]
+struct Worklist {
+    segments: Vec<EncroachedEdge>,
+    triangles: BinaryHeap<BadTriangle>,
+    star: Vec<TriangleId>,
+    probe: Probe,
 }
 
 /// Ruppert's refinement algorithm operating on a CDT.
@@ -187,195 +234,279 @@ impl RuppertRefiner {
 
     /// Run the refinement algorithm.
     ///
-    /// Returns the number of Steiner points inserted.
+    /// Boundary edges of the domain that are not segments become segments
+    /// first, because refinement needs a boundary that it can split. That
+    /// concerns only domains that the PSLG does not outline.
+    ///
+    /// Returns the number of Steiner points inserted. On return, every
+    /// triangle meets the bounds, except those that
+    /// [`Self::unrefined_triangles`] counts.
     pub fn refine(&mut self) -> usize {
-        // Phase 1: Fix all encroached segments.
-        self.fix_encroached_segments();
+        self.cdt.enclose();
+        let mut work = Worklist::default();
 
-        // Phase 2: Fix bad triangles.
-        self.fix_bad_triangles();
+        // Phase 1: split segments until none is encroached.
+        for index in 0..self.cdt.triangulation().triangles_slice().len() {
+            self.queue_encroached(&mut work.segments, TriangleId::from_usize(index));
+        }
+        self.split_encroached(&mut work, false);
+
+        // Phase 2: insert the off-centers of bad triangles.
+        for index in 0..self.cdt.triangulation().triangles_slice().len() {
+            self.queue_bad(&mut work.triangles, TriangleId::from_usize(index));
+        }
+        self.fix_bad_triangles(&mut work);
 
         self.steiner_count
     }
 
-    /// Phase 1: Split all encroached constraint segments.
-    fn fix_encroached_segments(&mut self) {
-        let max_iter = self.max_steiner;
-        for _ in 0..max_iter {
-            let encroached = self.find_encroached_segment();
-            match encroached {
-                Some((a, b)) => {
-                    self.split_segment(a, b);
-                }
-                None => return,
-            }
-        }
+    /// Number of triangles that exceed the ratio or area bound and could still
+    /// be refined.
+    ///
+    /// Zero after a [`Self::refine`] that ran to completion. It is positive if
+    /// refinement stopped at the limit on Steiner points, or if a triangle is
+    /// so small that a vertex inside it cannot be told apart from its corners
+    /// in `f64`. Triangles across a small input angle are not counted, since
+    /// no refinement removes that angle.
+    #[must_use]
+    pub fn unrefined_triangles(&self) -> usize {
+        self.cdt
+            .triangulation()
+            .interior_triangles()
+            .filter(|(_, tri)| self.ratio_if_bad(tri).is_some())
+            .count()
     }
 
-    /// Find an encroached constraint segment.
-    fn find_encroached_segment(&self) -> Option<(PslgVertexId, PslgVertexId)> {
-        let dt = self.cdt.triangulation();
-        for &(a, b) in self.cdt.constrained_edges() {
-            if is_encroached(dt, a, b) {
-                return Some((a, b));
-            }
-        }
-        None
-    }
-
-    /// Split a constraint segment at its midpoint (with concentric shell rounding).
-    fn split_segment(&mut self, a: PslgVertexId, b: PslgVertexId) -> PslgVertexId {
-        let va = *self.cdt.triangulation().vertex(a);
-        let vb = *self.cdt.triangulation().vertex(b);
-
-        // Concentric shell midpoint (Shewchuk 2002):
-        // Round the split point to the nearest power-of-two fraction.
-        let mx = (va.x + vb.x) * 0.5;
-        let my = (va.y + vb.y) * 0.5;
-
-        let mid = Self::concentric_midpoint(va.x, va.y, vb.x, vb.y, mx, my);
-
-        let mid_vid = self.cdt.triangulation_mut().insert_steiner(mid.0, mid.1);
-
-        // Remove the old constraint and replace with the two sub-segments.
-        self.cdt.remove_constraint(a, b);
-        self.cdt.add_constraint(a, mid_vid);
-        self.cdt.add_constraint(mid_vid, b);
-
-        self.steiner_count += 1;
-        mid_vid
-    }
-
-    /// Phase 2: Iteratively fix bad triangles.
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "standard triangle quality and circumcenter notation in Ruppert refinement"
-    )]
-    fn fix_bad_triangles(&mut self) {
-        let mut queue = self.build_bad_queue();
-
-        while let Some(bad) = queue.pop() {
+    /// Phase 2: insert the off-center of each bad triangle, or split the
+    /// segments that it encroaches on.
+    fn fix_bad_triangles(&mut self, work: &mut Worklist) {
+        while let Some(bad) = work.triangles.pop() {
             if self.steiner_count >= self.max_steiner {
-                break;
+                return;
             }
-
             let dt = self.cdt.triangulation();
-            // Check if this triangle is still alive and still bad.
             let tri = dt.triangle(bad.tid);
-            if !tri.alive {
+            if !tri.alive || tri.vertices != bad.vertices {
                 continue;
             }
-
-            let q = self.triangle_quality(tri);
-            if q.is_good(self.max_ratio) && !self.exceeds_area(&q) {
-                continue;
-            }
-
-            let [v0, v1, v2] = tri.vertices;
-            let a = *dt.vertex(v0);
-            let b = *dt.vertex(v1);
-            let c = *dt.vertex(v2);
-
-            // Compute circumcenter (or off-center).
-            let insertion_point =
-                off_center(&a, &b, &c, self.max_ratio).or_else(|| circumcenter(&a, &b, &c));
-
-            let Some((px, py)) = insertion_point else {
+            let [a, b, c] = tri.vertices.map(|v| *dt.vertex(v));
+            let Some(point) = off_center(&a, &b, &c, OFF_CENTER_MARGIN * self.max_ratio) else {
                 continue;
             };
+            let point = PslgVertex::from(point);
 
-            // Check if the insertion point encroaches any constraint segment.
-            let encroached_seg = self.check_encroachment(px, py);
-
-            if let Some((sa, sb)) = encroached_seg {
-                // Split the encroached segment instead.
-                let split_vid = self.split_segment(sa, sb);
-                // After a segment split the new Steiner vertex's 1-ring may
-                // contain bad triangles; scan that ring only.
-                self.append_bad_triangles_ring(&mut queue, split_vid);
-            } else {
-                // Verify the insertion point is inside the domain
-                // (not in a super-triangle region or outside the boundary).
-                let dt = self.cdt.triangulation_mut();
-                let inside = match dt.locate_point(bad.tid, px, py) {
-                    Some(
-                        Location::Inside(tid)
-                        | Location::OnEdge(tid, _)
-                        | Location::OnVertex(tid, _),
-                    ) => {
-                        let t = &dt.triangles[tid.idx()];
-                        !t.vertices.iter().any(|v| dt.super_verts.contains(v))
-                    }
-                    _ => false,
-                };
-
-                if !inside {
-                    continue;
-                }
-
-                // Insert the circumcenter/off-center.
-                let new_vid = self.cdt.triangulation_mut().insert_steiner(px, py);
+            if let Some(location) = self.cdt.probe(bad.tid, point, &mut work.probe) {
+                let vid = self.cdt.insert_vertex_at(location, point);
                 self.steiner_count += 1;
-
-                // Only scan the 1-ring of the newly inserted vertex for
-                // bad triangles — O(deg) ≈ O(6) instead of O(T).
-                self.append_bad_triangles_ring(&mut queue, new_vid);
-            }
-        }
-    }
-
-    /// Build the initial priority queue of bad triangles.
-    fn build_bad_queue(&self) -> BinaryHeap<BadTriangle> {
-        let dt = self.cdt.triangulation();
-        let mut queue = BinaryHeap::with_capacity(dt.triangles_slice().len() / 4 + 8);
-
-        for (tid, tri) in dt.interior_triangles() {
-            let q = self.triangle_quality(tri);
-            if !q.is_good(self.max_ratio) || self.exceeds_area(&q) {
-                queue.push(BadTriangle {
-                    tid,
-                    ratio: q.radius_edge_ratio,
-                });
-            }
-        }
-        queue
-    }
-
-    /// Scan only the 1-ring of vertex `vid` for bad triangles.
-    ///
-    /// # Theorem — 1-Ring Sufficiency for Queue Maintenance
-    ///
-    /// **Statement**: After inserting a Steiner point $p$ into a CDT, the
-    /// only triangles whose quality can *worsen* are those in the 1-ring
-    /// of $p$ (i.e., triangles incident on $p$ after the Bowyer-Watson
-    /// cavity re-triangulation and subsequent flips).
-    ///
-    /// **Proof sketch**: The Bowyer-Watson insertion removes the cavity
-    /// (triangles whose circumcircle contains $p$) and replaces them with
-    /// fan triangles around $p$.  Edge flips during `flip_fix` only
-    /// rearrange triangles within and adjacent to this cavity.  Triangles
-    /// outside the 1-ring of $p$ are geometrically unchanged; their
-    /// quality metrics are invariant.  Therefore scanning only the 1-ring
-    /// is sufficient to detect all newly-bad triangles.  ∎
-    ///
-    /// # Complexity
-    ///
-    /// $O(\deg(p)) \approx O(6)$ instead of $O(T)$ per insertion.
-    fn append_bad_triangles_ring(&self, queue: &mut BinaryHeap<BadTriangle>, vid: PslgVertexId) {
-        let dt = self.cdt.triangulation();
-        for tid in dt.triangles_around_vertex(vid) {
-            let tri = dt.triangle(tid);
-            if !tri.alive || tri.vertices.iter().any(|v| dt.super_verts.contains(v)) {
+                self.queue_around(work, vid, true);
                 continue;
             }
-            let q = self.triangle_quality(tri);
-            if !q.is_good(self.max_ratio) || self.exceeds_area(&q) {
-                queue.push(BadTriangle {
-                    tid,
-                    ratio: q.radius_edge_ratio,
-                });
+            let dt = self.cdt.triangulation();
+            for &(tid, edge) in &work.probe.encroached {
+                let (start, end) = dt.triangle(tid).edge_vertices(edge);
+                work.segments.push(EncroachedEdge { tid, start, end });
+            }
+            // Without progress the triangle would come back for ever. That
+            // happens where the coordinates leave no room for a vertex.
+            if self.split_encroached(work, true) > 0 {
+                work.triangles.push(bad);
             }
         }
+    }
+
+    /// Split the queued segments, and those that become encroached by it.
+    ///
+    /// Returns how many vertices were inserted.
+    fn split_encroached(&mut self, work: &mut Worklist, queue_triangles: bool) -> usize {
+        let before = self.steiner_count;
+        while let Some(EncroachedEdge { tid, start, end }) = work.segments.pop() {
+            if self.steiner_count >= self.max_steiner {
+                work.segments.clear();
+                break;
+            }
+            let tri = self.cdt.triangulation().triangle(tid);
+            let Some(edge) = (0..3).find(|&e| tri.alive && tri.edge_vertices(e) == (start, end))
+            else {
+                continue;
+            };
+            let point = self.split_point(tid, edge);
+            if let Some(vid) = self.cdt.split_constrained_edge(tid, edge, point) {
+                self.steiner_count += 1;
+                self.queue_around(work, vid, queue_triangles);
+            }
+        }
+        self.steiner_count - before
+    }
+
+    /// Queue what an inserted vertex has made necessary.
+    ///
+    /// # Theorem — The star of the new vertex suffices
+    ///
+    /// **Statement**: If the queues held every encroached segment and every
+    /// bad triangle before `vid` was inserted, they do so again after its star
+    /// has been examined.
+    ///
+    /// **Proof**: Insertion and the flips that follow it write only triangles
+    /// incident on `vid`; the others are untouched. An encroached segment has
+    /// an encroaching vertex opposite it in one of its triangles (see
+    /// [`encroachment`](super::encroachment)), and so is found from the
+    /// triangle on that side when that triangle is made. ∎
+    fn queue_around(&self, work: &mut Worklist, vid: PslgVertexId, queue_triangles: bool) {
+        let mut star = std::mem::take(&mut work.star);
+        self.cdt.triangulation().collect_star(vid, &mut star);
+        for &tid in &star {
+            self.queue_encroached(&mut work.segments, tid);
+            if queue_triangles {
+                self.queue_bad(&mut work.triangles, tid);
+            }
+        }
+        work.star = star;
+    }
+
+    /// Queue the constrained edges of a triangle whose opposite vertex
+    /// encroaches on them.
+    fn queue_encroached(&self, segments: &mut Vec<EncroachedEdge>, tid: TriangleId) {
+        let dt = self.cdt.triangulation();
+        let tri = dt.triangle(tid);
+        for edge in (0..3).filter(|&edge| tri.alive && tri.constrained[edge]) {
+            let (start, end) = tri.edge_vertices(edge);
+            let apex = dt.vertex(tri.vertices[edge]).to_point2();
+            if self.cdt.encroaches(start, end, &apex) {
+                segments.push(EncroachedEdge { tid, start, end });
+            }
+        }
+    }
+
+    /// Queue a triangle that exceeds a bound.
+    fn queue_bad(&self, triangles: &mut BinaryHeap<BadTriangle>, tid: TriangleId) {
+        let tri = self.cdt.triangulation().triangle(tid);
+        if !tri.alive {
+            return;
+        }
+        if let Some(ratio) = self.ratio_if_bad(tri) {
+            triangles.push(BadTriangle {
+                tid,
+                vertices: tri.vertices,
+                ratio,
+            });
+        }
+    }
+
+    /// The radius-edge ratio of a triangle that needs refinement.
+    fn ratio_if_bad(&self, tri: &Triangle) -> Option<Real> {
+        let q = self.triangle_quality(tri);
+        let bad =
+            self.exceeds_area(&q) || (!q.is_good(self.max_ratio) && !self.spans_input_angle(tri));
+        bad.then_some(q.radius_edge_ratio)
+    }
+
+    /// Whether the shortest edge of `tri` joins two vertices on the same shell
+    /// around an apex where two segments meet at less than 60°.
+    fn spans_input_angle(&self, tri: &Triangle) -> bool {
+        let dt = self.cdt.triangulation();
+        let length_sq = |a: PslgVertexId, b: PslgVertexId| dt.vertex(a).dist_sq(dt.vertex(b));
+        let (p, q) = (0..3)
+            .map(|edge| tri.edge_vertices(edge))
+            .min_by(|&(a, b), &(c, d)| length_sq(a, b).total_cmp(&length_sq(c, d)))
+            .expect("a triangle has three edges");
+        let (Some(first), Some(second)) =
+            (self.cdt.segment_through(p), self.cdt.segment_through(q))
+        else {
+            return false;
+        };
+        if first == second {
+            return false;
+        }
+        let apex = if first.0 == second.0 || first.0 == second.1 {
+            first.0
+        } else if first.1 == second.0 || first.1 == second.1 {
+            first.1
+        } else {
+            return false;
+        };
+        // A chord shorter than the radius subtends less than 60°.
+        let (radius_p, radius_q) = (length_sq(apex, p), length_sq(apex, q));
+        (radius_p - radius_q).abs() <= 2.0 * SHELL_TOLERANCE * radius_p
+            && length_sq(p, q) < radius_p.min(radius_q)
+    }
+
+    /// Where to split the constrained edge `edge` of `tid`.
+    ///
+    /// At the midpoint, unless an endpoint is the apex of a small angle. Then
+    /// at the power of two that comes closest to halving the edge, measured
+    /// from that endpoint: the parts are between one and two thirds of it.
+    fn split_point(&self, tid: TriangleId, edge: usize) -> PslgVertex {
+        let dt = self.cdt.triangulation();
+        let (a, b) = dt.triangle(tid).edge_vertices(edge);
+        let (from, to) = if self.is_small_angle_apex(tid, edge, a) {
+            (dt.vertex(a), dt.vertex(b))
+        } else if self.is_small_angle_apex(tid, edge, b) {
+            (dt.vertex(b), dt.vertex(a))
+        } else {
+            return dt.vertex(a).midpoint(dt.vertex(b));
+        };
+        let length = from.dist(to);
+        let shell = (length / 1.5).log2().floor().exp2();
+        let t = shell / length;
+        PslgVertex::new(from.x + t * (to.x - from.x), from.y + t * (to.y - from.y))
+    }
+
+    /// Whether the constrained edge `edge` of `tid` makes an angle below 60°
+    /// with the next segment on either side at its endpoint `apex`.
+    ///
+    /// Turns away from the edge until it meets a constrained edge or has
+    /// covered 60°. The wedge between the segments has to be part of the
+    /// domain, since segments on both sides of a notch do not interact.
+    fn is_small_angle_apex(&self, tid: TriangleId, edge: usize, apex: PslgVertexId) -> bool {
+        // Only an input vertex can join segments of different directions.
+        if self.cdt.segment_through(apex).is_some() {
+            return false;
+        }
+        let dt = self.cdt.triangulation();
+        let origin = *dt.vertex(apex);
+        let direction = |v: PslgVertexId| {
+            let v = dt.vertex(v);
+            (v.x - origin.x, v.y - origin.y)
+        };
+        let (a, b) = dt.triangle(tid).edge_vertices(edge);
+        let along = direction(if a == apex { b } else { a });
+        let within_60_degrees = |v: PslgVertexId| {
+            let d = direction(v);
+            let lengths = along.0.hypot(along.1) * d.0.hypot(d.1);
+            2.0 * (along.0 * d.0 + along.1 * d.1) > lengths
+        };
+
+        [tid, dt.triangle(tid).adj[edge]]
+            .into_iter()
+            .filter(|&side| side != GHOST_TRIANGLE)
+            .any(|side| {
+                let (mut current, mut entry) = if side == tid {
+                    (tid, edge)
+                } else {
+                    let back = dt.triangle(side).shared_edge(tid);
+                    (side, back.expect("adjacency broken"))
+                };
+                loop {
+                    let tri = dt.triangle(current);
+                    if !within_60_degrees(tri.vertices[entry]) {
+                        return false;
+                    }
+                    // The other edge at the apex, opposite the vertex that the
+                    // entry edge has besides it.
+                    let exit = (0..3)
+                        .find(|&e| e != entry && tri.vertices[e] != apex)
+                        .expect("a triangle has two edges at each vertex");
+                    if tri.constrained[exit] {
+                        return true;
+                    }
+                    let next = tri.adj[exit];
+                    entry = dt
+                        .triangle(next)
+                        .shared_edge(current)
+                        .expect("adjacency broken");
+                    current = next;
+                }
+            })
     }
 
     /// Compute triangle quality, using the anisotropic metric when set.
@@ -412,45 +543,6 @@ impl RuppertRefiner {
     /// Check if triangle area exceeds the maximum.
     fn exceeds_area(&self, q: &TriangleQuality) -> bool {
         self.max_area.is_some_and(|max| q.area > max)
-    }
-
-    /// Check if point `(px, py)` encroaches any constraint segment.
-    fn check_encroachment(&self, px: Real, py: Real) -> Option<(PslgVertexId, PslgVertexId)> {
-        let dt = self.cdt.triangulation();
-        for &(a, b) in self.cdt.constrained_edges() {
-            let va = dt.vertex(a);
-            let vb = dt.vertex(b);
-            if point_encroaches_segment(va, vb, px, py) {
-                return Some((a, b));
-            }
-        }
-        None
-    }
-
-    /// Concentric shell midpoint (Shewchuk 2002).
-    ///
-    /// Rounds the midpoint to a power-of-two distance from `a`, preventing
-    /// infinite cascading splits when nearby constraints interact.
-    fn concentric_midpoint(
-        ax: Real,
-        ay: Real,
-        bx: Real,
-        by: Real,
-        mx: Real,
-        my: Real,
-    ) -> (Real, Real) {
-        let seg_len = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
-        if seg_len < 1e-15 {
-            return (mx, my);
-        }
-
-        // Find the largest power of two ≤ seg_len/2.
-        let half = seg_len * 0.5;
-        let pow2 = (2.0_f64).powf(half.log2().floor());
-        let t = pow2 / seg_len;
-        let t = t.clamp(0.25, 0.75); // Stay away from endpoints.
-
-        (ax + t * (bx - ax), ay + t * (by - ay))
     }
 
     // ── Public accessors ──────────────────────────────────────────────────
@@ -617,25 +709,16 @@ mod tests {
 
     #[test]
     fn bad_triangle_ordering_is_total() {
-        let nan_a = BadTriangle {
-            tid: TriangleId::new(0),
-            ratio: Real::NAN,
+        let bad = |tid, ratio| BadTriangle {
+            tid: TriangleId::new(tid),
+            vertices: [0, 1, 2].map(PslgVertexId::new),
+            ratio,
         };
-        let nan_b = BadTriangle {
-            tid: TriangleId::new(1),
-            ratio: Real::NAN,
-        };
+        let (nan_a, nan_b) = (bad(0, Real::NAN), bad(1, Real::NAN));
         assert_eq!(nan_a.cmp(&nan_b), Ordering::Equal);
         assert_eq!(nan_a, nan_b);
 
-        let negative_zero = BadTriangle {
-            tid: TriangleId::new(2),
-            ratio: -0.0,
-        };
-        let positive_zero = BadTriangle {
-            tid: TriangleId::new(3),
-            ratio: 0.0,
-        };
+        let (negative_zero, positive_zero) = (bad(2, -0.0), bad(3, 0.0));
         assert_eq!(negative_zero.cmp(&positive_zero), Ordering::Less);
         assert_ne!(negative_zero, positive_zero);
     }

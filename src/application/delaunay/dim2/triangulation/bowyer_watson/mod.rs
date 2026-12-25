@@ -19,6 +19,7 @@
 
 use super::triangle::{Triangle, TriangleId};
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
+use hashbrown::HashSet;
 
 /// The Delaunay triangulation data structure.
 ///
@@ -52,8 +53,9 @@ pub struct DelaunayTriangulation {
     pub(crate) num_real_vertices: usize,
     /// IDs of the three super-triangle vertices.
     pub(crate) super_verts: [PslgVertexId; 3],
-    /// Vertex → one incident alive triangle.  Enables O(deg(v)) local
-    /// traversal for edge queries instead of O(T) global scans.
+    /// Vertex → one incident alive triangle, or `GHOST_TRIANGLE` when the
+    /// vertex has none.  Enables O(deg(v)) local traversal for edge queries
+    /// instead of O(T) global scans.
     pub(crate) vert_to_tri: Vec<TriangleId>,
     /// Epoch stamps for O(1) amortised cycle detection in the Lawson walk.
     /// `locate_epoch[tid]` holds the generation when triangle `tid` was last
@@ -61,12 +63,21 @@ pub struct DelaunayTriangulation {
     locate_epoch: Vec<u32>,
     /// Generation counter, incremented once per `locate_point` call.
     locate_gen: u32,
+    /// Edges left to test after an insertion; empty between insertions. Kept
+    /// so that inserting a vertex allocates nothing.
+    flip_stack: Vec<(TriangleId, usize)>,
+    /// Vertices whose triangles form more than one fan, because removed
+    /// regions touch at them. `vert_to_tri` reaches only one of the fans.
+    pub(super) split_stars: HashSet<PslgVertexId>,
 }
 
 // Child slices add `impl DelaunayTriangulation` blocks: construction,
-// insertion, edge-flipping, and read-only queries plus compaction.
+// insertion, the in-circle test, edge-flipping, region removal, and read-only
+// queries plus compaction.
 
 mod construct;
 mod flips;
+mod in_circle;
 mod insert;
 mod query;
+mod region;

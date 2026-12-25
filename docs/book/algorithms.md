@@ -59,19 +59,56 @@ because the Delaunay condition holds for all edges of the cavity before the new
 point is added, and the reconnection only creates edges that satisfy it
 (Shewchuk 1997, Lemma 2.1). ∎
 
+Points go in rounds of doubling size, each sorted along a Hilbert curve. The
+rounds are chosen at random, which keeps the expected number of changes linear
+for any input (Amenta, Choi & Rote 2003).
+
+The three vertices of the enclosing super triangle count as infinitely high in
+the lifted in-circle test. They never displace a triangle between input points,
+so the result covers the convex hull however flat its triangles are.
+
+### Segment recovery
+
+Each segment of the PSLG becomes a chain of edges:
+1. Walk from one end of the segment towards the other. At a vertex on the
+   segment, the chain gets an edge and the walk starts again from there.
+2. Where the walk crosses triangles instead, remove them. That leaves a polygon
+   on each side of the new edge.
+3. Cut the convex corners off each polygon in random order, put them back in
+   reverse, and flip around each one.
+
+**Correctness**: a triangle that the segment does not cross stays constrained
+Delaunay, because a constraint only takes visibility away. The two polygons are
+filled with their own constrained Delaunay triangulations, so the whole is one
+(Shewchuk & Brown 2015). No vertex is added. ∎
+
+### Domain
+
+Triangles that can be reached from outside the hull, or from a hole seed,
+without crossing a constrained edge are removed. What is left is what the
+segments enclose. If they enclose nothing, the convex hull is the domain;
+`CdtDomain::ConvexHull` asks for it in any case.
+
 ### Ruppert's refinement termination
 
-Ruppert's algorithm inserts circumcenters for any triangle whose radius-edge
-ratio `ρ = R / l_min > B` (the bound). It terminates because:
+Ruppert's algorithm inserts a vertex for any triangle whose radius-edge ratio
+`ρ = R / l_min > B` (the bound): the circumcenter, or the nearer off-center of
+Üngör (2009). If that vertex would lie inside the diametral circle of a segment,
+the segment is split instead and the triangle is tried again. It terminates
+because edges cannot get shorter without limit:
 
-1. Every circumcenter insertion either *splits an encroached segment* (making
-   the PSLG smaller) or *strictly increases the minimum angle*.
-2. The minimum angle is bounded above by the geometry; therefore the algorithm
-   terminates in finite steps.
+1. A circumcenter or off-center is at least `B · l_min` away from every vertex.
+2. A split makes edges that are shorter by a factor of `√2` at most than the
+   distance to the vertex that caused it.
+3. With `B ≥ √2` the first makes up for the second, so all distances stay above
+   a fraction of the local feature size, and only finitely many vertices fit.
 
 **Bound**: for B ≥ √2 ≈ 1.414, the algorithm is guaranteed to terminate and
 produces a mesh with all angles ≥ arcsin(1/(2B)) ≥ 20.7°
-(Ruppert 1995, Theorem 4.1).
+(Ruppert 1995, Theorem 4.1). Segments that meet at less than 60° are split at
+distances from the common endpoint that are powers of two, and a triangle whose
+shortest edge spans such an angle between two of these points is left as it is.
+No other triangle exceeds the bound (Miller, Pav & Walkington 2003).
 
 ---
 
@@ -205,6 +242,16 @@ same reason.
   Robust Geometric Predicates*. Discrete & Computational Geometry 18(3), 305–363.
 - Ruppert, J. (1995). *A Delaunay Refinement Algorithm for Quality 2-Dimensional
   Mesh Generation*. Journal of Algorithms 18(3), 548–585.
+- Amenta, N., Choi, S. & Rote, G. (2003). *Incremental Constructions con BRIO*.
+  19th Symposium on Computational Geometry, 211–219.
+- Miller, G.L., Pav, S.E. & Walkington, N.J. (2003). *When and Why Ruppert's
+  Algorithm Works*. 12th International Meshing Roundtable, 91–102.
+- Üngör, A. (2009). *Off-centers: A New Type of Steiner Points for Computing
+  Size-Optimal Quality-Guaranteed Delaunay Triangulations*. Computational
+  Geometry 42(2), 109–118.
+- Shewchuk, J.R. & Brown, B.C. (2015). *Fast Segment Insertion and Incremental
+  Construction of Constrained Delaunay Triangulations*. Computational Geometry
+  48(8), 554–574.
 - Jacobson, A., Kavan, L., & Sorkine-Hornung, O. (2013). *Robust Inside-Outside
   Segmentation using Generalized Winding Numbers*. ACM TOG 32(4).
 - Meyer, M., Desbrun, M., Schröder, P., & Barr, A.H. (2003). *Discrete

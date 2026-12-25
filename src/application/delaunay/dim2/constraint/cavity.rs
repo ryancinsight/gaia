@@ -1,9 +1,10 @@
 //! Cavity polygon re-triangulation.
 //!
-//! When enforcing a constraint edge that crosses multiple existing edges,
-//! the crossed triangles are removed, leaving a cavity polygon on each side
-//! of the constraint.  This module re-triangulates each cavity with a fan
-//! that respects the Delaunay property where possible.
+//! Removing the triangles that a new constraint edge crosses leaves a cavity
+//! polygon on each side of it.  This module triangulates such a polygon on its
+//! own, with a fan that respects the Delaunay property where possible.  A
+//! [`Cdt`](super::enforce::Cdt) does not use it: it triangulates the cavities
+//! in place and constrained Delaunay throughout.
 //!
 //! # Theorem — Cavity Re-Triangulation
 //!

@@ -200,6 +200,11 @@ name = "topology_performance"
 path = "benches/topology_performance.rs"
 harness = false
 
+[[bench]]
+name = "delaunay_performance"
+path = "benches/delaunay_performance.rs"
+harness = false
+
 # ATLAS-ARCH-008 sub-slice: the swept primitives' cross-section ring table
 # against the pre-conversion per-station `Vec<Vec<_>>`. Run with
 # `cargo bench -p gaia-mesh --bench primitive_ring_layout`; single-iteration

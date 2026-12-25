@@ -29,6 +29,7 @@
 //! | [`orient_2d`] | [`Orientation`] | Sign of the 2-D cross product |
 //! | [`orient_3d`] | [`Orientation`] | Sign of the 3×3 tet volume determinant |
 //! | [`incircle`] | [`Orientation`] | Point inside/on/outside circumcircle |
+//! | [`in_diametral_circle`] | [`Orientation`] | Point inside/on/outside the circle on a segment |
 //! | [`insphere`] | [`Orientation`] | Point inside/on/outside circumsphere |
 //!
 //! ## Diagram
@@ -256,6 +257,44 @@ pub fn incircle<T: Scalar>(
     Orientation::from_det(det)
 }
 
+/// **Exact diametral-circle test.**
+///
+/// Tells where `p` lies relative to the circle that has the segment `ab` as
+/// its diameter. By Thales' theorem `p` is inside exactly when it sees the
+/// segment under an obtuse angle, which is when `(a - p)·(b - p) < 0`. The sign
+/// of that dot product is evaluated exactly, so the result does not depend on
+/// the scale or the position of the segment.
+///
+/// - [`Positive`][Orientation::Positive] — `p` is strictly inside the circle.
+/// - [`Negative`][Orientation::Negative] — `p` is strictly outside.
+/// - [`Degenerate`][Orientation::Degenerate] — `p` lies exactly on the circle,
+///   as `a` and `b` do.
+///
+/// This is the encroachment test of Delaunay refinement.
+///
+/// # Example
+/// ```rust
+/// use gaia::domain::geometry::predicates::{in_diametral_circle, Orientation};
+/// use leto::geometry::Point2;
+///
+/// let a = Point2::new(0.0_f64, 0.0);
+/// let b = Point2::new(2e-9, 0.0);
+/// let test = |x, y| in_diametral_circle(&a, &b, &Point2::new(x, y));
+/// assert_eq!(test(1e-9, 0.9e-9), Orientation::Positive);
+/// assert_eq!(test(1e-9, 1e-9), Orientation::Degenerate);
+/// assert_eq!(test(1e-9, 1.1e-9), Orientation::Negative);
+/// ```
+#[inline]
+#[must_use]
+pub fn in_diametral_circle<T: Scalar>(a: &Point2<T>, b: &Point2<T>, p: &Point2<T>) -> Orientation {
+    let dot = evaluate::dot2d(
+        [exact_f64(a.x), exact_f64(a.y)],
+        [exact_f64(b.x), exact_f64(b.y)],
+        [exact_f64(p.x), exact_f64(p.y)],
+    );
+    Orientation::from_det(-dot)
+}
+
 /// **Exact in-sphere test.**
 ///
 /// Returns the sign of the 4×4 determinant that determines whether point `e`
@@ -370,6 +409,78 @@ mod tests {
         let c = Point2::new(-1.0, 0.0);
         let d = Point2::new(0.0, 2.0); // above the circle — outside
         assert_eq!(incircle(&a, &b, &c, &d), Orientation::Negative);
+    }
+
+    // ── in_diametral_circle ────────────────────────────────────────────────
+
+    /// The sign of the dot product, from integers that hold the coordinates
+    /// exactly, for configurations that are nearly or exactly perpendicular.
+    #[test]
+    fn in_diametral_circle_matches_integer_arithmetic() {
+        use rand::{rngs::StdRng, RngExt, SeedableRng};
+
+        /// The coordinates are multiples of this.
+        const UNIT: f64 = 1.0 / 1024.0;
+        let point = |[x, y]: [i64; 2]| Point2::new(x as f64 * UNIT, y as f64 * UNIT);
+        let mut rng = StdRng::seed_from_u64(308);
+        let mut seen = [0; 3];
+        for round in 0..30_000 {
+            // Coordinates of p with ten more bits than f64 holds at the size of
+            // a and b make their differences inexact.
+            let bits = rng.random_range(4..42);
+            let mut component = |bits: u32| rng.random_range(-(1_i64 << bits)..=1 << bits);
+            let p = [component(10), component(10)];
+            let [x, y] = [component(bits), component(bits)];
+            // A quarter turn of (x, y) is perpendicular to it.
+            let shift = [component(1) / 2, component(1) / 2];
+            let coarse = |v: i64| if round % 2 == 0 { v } else { v & !0x3ff };
+            let a = [coarse(p[0] + x), coarse(p[1] + y)];
+            let b = [coarse(p[0] - y) + shift[0], coarse(p[1] + x) + shift[1]];
+            let difference = |u: [i64; 2], axis: usize| i128::from(u[axis] - p[axis]);
+            let dot = difference(a, 0) * difference(b, 0) + difference(a, 1) * difference(b, 1);
+            let expected = match dot.signum() {
+                -1 => Orientation::Positive,
+                0 => Orientation::Degenerate,
+                _ => Orientation::Negative,
+            };
+            let [a, b, p] = [a, b, p].map(point);
+            assert_eq!(
+                in_diametral_circle(&a, &b, &p),
+                expected,
+                "{a:?} {b:?} {p:?}"
+            );
+            assert_eq!(in_diametral_circle(&b, &a, &p), expected);
+            seen[match expected {
+                Orientation::Positive => 0,
+                Orientation::Degenerate => 1,
+                Orientation::Negative => 2,
+            }] += 1;
+        }
+        assert!(seen.iter().all(|&n| n > 1000), "{seen:?}");
+    }
+
+    /// Products of these coordinates overflow or underflow.
+    #[test]
+    fn in_diametral_circle_covers_the_exponent_range() {
+        for scale in [f64::MIN_POSITIVE, 1e-200, 1e-7, 1.0, 1e200, f64::MAX / 4.0] {
+            let a = Point2::new(-scale, 0.0);
+            let b = Point2::new(scale, 0.0);
+            let test = |x: f64, y: f64| in_diametral_circle(&a, &b, &Point2::new(x, y));
+            assert_eq!(test(0.0, 0.0), Orientation::Positive, "midpoint, {scale}");
+            assert_eq!(test(0.0, scale), Orientation::Degenerate);
+            assert_eq!(
+                test(0.0, scale * (1.0 - f64::EPSILON)),
+                Orientation::Positive
+            );
+            assert_eq!(
+                test(0.0, scale * (1.0 + f64::EPSILON)),
+                Orientation::Negative
+            );
+            for end in [a, b] {
+                let result = in_diametral_circle(&a, &b, &end);
+                assert_eq!(result, Orientation::Degenerate, "endpoints are on it");
+            }
+        }
     }
 
     // ── insphere ───────────────────────────────────────────────────────────

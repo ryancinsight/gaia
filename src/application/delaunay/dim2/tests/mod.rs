@@ -9,6 +9,8 @@ pub mod adversarial_tests;
 #[cfg(test)]
 pub mod cdt_tests;
 #[cfg(test)]
+pub mod constrained_delaunay_tests;
+#[cfg(test)]
 pub mod conversion_tests;
 #[cfg(test)]
 pub mod delaunay_tests;

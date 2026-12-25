@@ -10,10 +10,11 @@ impl DelaunayTriangulation {
     /// Insert vertex `vid` strictly inside triangle `tid`.
     ///
     /// Splits `tid` into 3 sub-triangles and restores Delaunay via edge flips.
-    pub(super) fn insert_in_triangle(&mut self, vid: PslgVertexId, tid: TriangleId) {
+    pub(crate) fn insert_in_triangle(&mut self, vid: PslgVertexId, tid: TriangleId) {
         let old = self.triangles[tid.idx()];
         let [v0, v1, v2] = old.vertices;
         let [a0, a1, a2] = old.adj;
+        let [c0, c1, c2] = old.constrained;
 
         // Kill the old triangle.
         self.triangles[tid.idx()].alive = false;
@@ -34,6 +35,11 @@ impl DelaunayTriangulation {
         self.triangles[t1.idx()].adj = [a0, t2, t0];
         self.triangles[t2.idx()].adj = [a1, t0, t1];
 
+        // Each outer edge keeps its constraint; the edges to `vid` are free.
+        self.triangles[t0.idx()].constrained = [c2, false, false];
+        self.triangles[t1.idx()].constrained = [c0, false, false];
+        self.triangles[t2.idx()].constrained = [c1, false, false];
+
         // Fix external adjacency: the old neighbors pointed to `tid` — update them.
         self.fix_adjacency(a2, tid, t0);
         self.fix_adjacency(a0, tid, t1);
@@ -48,19 +54,22 @@ impl DelaunayTriangulation {
         self.last_triangle = t0;
 
         // Restore Delaunay property via edge flips.
-        self.flip_fix(t0, 0);
-        self.flip_fix(t1, 0);
-        self.flip_fix(t2, 0);
+        self.flip_stack.extend([(t0, 0), (t1, 0), (t2, 0)]);
+        self.legalize_new_vertex();
     }
 
     /// Insert vertex `vid` on edge `edge` of triangle `tid`.
     ///
-    /// Splits the two triangles sharing the edge into 4 sub-triangles.
+    /// Splits the two triangles sharing the edge into 4 sub-triangles. If the
+    /// edge is constrained, both halves are.
+    ///
+    /// The split is a topological one: `vid` may lie off the line through the
+    /// edge by rounding, as long as the four triangles keep their orientation.
     #[expect(
         clippy::similar_names,
         reason = "standard adjacent-vertex and adjacent-triangle naming for local retriangulation"
     )]
-    pub(super) fn insert_on_edge(&mut self, vid: PslgVertexId, tid: TriangleId, edge: usize) {
+    pub(crate) fn insert_on_edge(&mut self, vid: PslgVertexId, tid: TriangleId, edge: usize) {
         let nbr_tid = self.triangles[tid.idx()].adj[edge];
 
         if nbr_tid == GHOST_TRIANGLE {
@@ -79,6 +88,8 @@ impl DelaunayTriangulation {
         // Find the opposite vertex in the neighbor.
         let nbr_edge = old_n.shared_edge(tid).expect("adjacency broken");
         let v_opp_n = old_n.vertices[nbr_edge];
+        let split = old_t.constrained[edge];
+        debug_assert_eq!(split, old_n.constrained[nbr_edge]);
 
         // Kill old triangles.
         self.triangles[tid.idx()].alive = false;
@@ -125,6 +136,21 @@ impl DelaunayTriangulation {
         //  edge 2 (opp vb) = vid→v_opp_n → t2
         self.triangles[t3.idx()].adj = [adj_n_vb, t1, t2];
 
+        // The outer edges keep their constraints, and the two halves of the
+        // split edge take over its own.
+        let (con_t_va, con_t_vb) = (
+            old_t.constrained[(edge + 2) % 3],
+            old_t.constrained[(edge + 1) % 3],
+        );
+        let (con_n_va, con_n_vb) = (
+            old_n.constrained[(nbr_edge + 1) % 3],
+            old_n.constrained[(nbr_edge + 2) % 3],
+        );
+        self.triangles[t0.idx()].constrained = [con_t_va, split, false];
+        self.triangles[t1.idx()].constrained = [con_t_vb, false, split];
+        self.triangles[t2.idx()].constrained = [con_n_va, false, split];
+        self.triangles[t3.idx()].constrained = [con_n_vb, split, false];
+
         // Fix external neighbors.
         self.fix_adjacency(adj_t_va, tid, t0);
         self.fix_adjacency(adj_t_vb, tid, t1);
@@ -141,10 +167,8 @@ impl DelaunayTriangulation {
         self.last_triangle = t0;
 
         // Restore Delaunay.
-        self.flip_fix(t0, 0);
-        self.flip_fix(t1, 0);
-        self.flip_fix(t2, 0);
-        self.flip_fix(t3, 0);
+        self.flip_stack.extend([(t0, 0), (t1, 0), (t2, 0), (t3, 0)]);
+        self.legalize_new_vertex();
     }
 
     /// Handle the special case where the edge is on the hull boundary.
@@ -169,6 +193,10 @@ impl DelaunayTriangulation {
         self.triangles[t0.idx()].adj = [adj_va, GHOST_TRIANGLE, t1];
         self.triangles[t1.idx()].adj = [adj_vb, t0, GHOST_TRIANGLE];
 
+        let split = old.constrained[edge];
+        self.triangles[t0.idx()].constrained = [old.constrained[(edge + 2) % 3], split, false];
+        self.triangles[t1.idx()].constrained = [old.constrained[(edge + 1) % 3], false, split];
+
         self.fix_adjacency(adj_va, tid, t0);
         self.fix_adjacency(adj_vb, tid, t1);
 
@@ -180,8 +208,8 @@ impl DelaunayTriangulation {
 
         self.last_triangle = t0;
 
-        self.flip_fix(t0, 0);
-        self.flip_fix(t1, 0);
+        self.flip_stack.extend([(t0, 0), (t1, 0)]);
+        self.legalize_new_vertex();
     }
 
     /// Push a new triangle and return its ID.

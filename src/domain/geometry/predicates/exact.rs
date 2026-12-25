@@ -157,6 +157,12 @@ pub(super) fn incircle([a, b, c, d]: [[f64; 2]; 4]) -> f64 {
 }
 
 #[cold]
+pub(super) fn dot2d([a, b, p]: [[f64; 2]; 3]) -> f64 {
+    let [[ax, ay], [bx, by]] = differences([a, b], p);
+    sign(&(ax * bx + ay * by))
+}
+
+#[cold]
 pub(super) fn insphere([first, second, third, fourth, query]: [[f64; 3]; 5]) -> f64 {
     let matrix = differences([first, second, third, fourth], query).map(|[x, y, z]| {
         let lift = &x * &x + &y * &y + &z * &z;

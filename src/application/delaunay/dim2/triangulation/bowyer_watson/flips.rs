@@ -1,88 +1,52 @@
 //! Lawson edge-flip restoration of the Delaunay property after insertion.
 
 use super::DelaunayTriangulation;
-use crate::application::delaunay::dim2::triangulation::triangle::{TriangleId, GHOST_TRIANGLE};
-use crate::domain::geometry::predicates::{incircle, orient_2d, Orientation};
+use crate::application::delaunay::dim2::triangulation::triangle::GHOST_TRIANGLE;
 
 impl DelaunayTriangulation {
-    /// Iterative Delaunay edge-flip restoration.
+    /// Flip the edges queued by a vertex insertion until every edge around the
+    /// new vertex is constrained or locally Delaunay.
     ///
-    /// If the edge `edge` of triangle `tid` violates the Delaunay criterion
-    /// (the opposite vertex is inside the circumcircle), flip the edge and
-    /// push the two new external edges onto the work stack.
+    /// Each entry of `flip_stack` is `(triangle, edge)`, where the edge lies
+    /// opposite the new vertex.
     ///
-    /// # Theorem — Flip Termination
+    /// # Theorem — Two pushes per flip suffice
     ///
-    /// Each flip strictly increases the minimum angle of the affected
-    /// quadrilateral.  Since the angle space is bounded and the triangulation
-    /// is finite, the flip sequence terminates.
+    /// **Statement**: If the triangulation was constrained Delaunay before the
+    /// insertion, only edges opposite the new vertex `p` can violate the
+    /// empty-circle property, and it is enough to test each of them once.
     ///
-    /// # Implementation Note
-    ///
-    /// Uses an explicit stack instead of recursion to avoid stack overflow on
-    /// large meshes where deep flip cascades can occur.
-    pub(super) fn flip_fix(&mut self, start_tid: TriangleId, start_edge: usize) {
-        self.restore_delaunay_edges(vec![(start_tid, start_edge)]);
-    }
-
-    /// Restore local Delaunayhood for a stack of candidate edges.
-    ///
-    /// Each stack item is `(triangle_id, local_edge_index)` and is processed
-    /// with iterative Lawson flips until all reachable non-constrained edges
-    /// satisfy the in-circle criterion.
-    pub(crate) fn restore_delaunay_edges(&mut self, mut stack: Vec<(TriangleId, usize)>) {
-        while let Some((tid, edge)) = stack.pop() {
-            if !self.triangles[tid.idx()].alive {
-                continue;
-            }
-
-            let nbr = self.triangles[tid.idx()].adj[edge];
+    /// **Proof sketch** (Lawson 1977; Guibas & Stolfi 1985): an edge between
+    /// two old triangles keeps both of them, so it stays locally Delaunay. A
+    /// flip removes an edge opposite `p` and connects `p` to the vertex behind
+    /// it. The new edge is Delaunay, because shrinking the circumcircle that
+    /// contained `p` gives an empty circle through both endpoints. The flip
+    /// exposes two edges of the removed triangle, which are now opposite `p`
+    /// and are the two pushed here. Every flip raises the degree of `p`, so
+    /// the sequence ends. ∎
+    pub(super) fn legalize_new_vertex(&mut self) {
+        while let Some((tid, edge)) = self.flip_stack.pop() {
+            let tri = &self.triangles[tid.idx()];
+            let nbr = tri.adj[edge];
             if nbr == GHOST_TRIANGLE {
                 continue;
             }
-
-            // Check the constraint flag — never flip a constrained edge.
-            if self.triangles[tid.idx()].constrained[edge] {
-                continue;
-            }
-
-            let tri = &self.triangles[tid.idx()];
             let nbr_tri = &self.triangles[nbr.idx()];
-
-            let v_opp_t = tri.vertices[edge]; // vertex opposite the shared edge in tid
             let nbr_edge = nbr_tri.shared_edge(tid).expect("adjacency broken");
-            let v_opp_n = nbr_tri.vertices[nbr_edge]; // vertex opposite in nbr
-
-            // Shared edge vertices.
-            let (va, vb) = tri.edge_vertices(edge);
-
-            // In-circle test: is v_opp_n inside circumcircle of (v_opp_t, va, vb)?
-            let pa = self.vertices[va.idx()].to_point2();
-            let pb = self.vertices[vb.idx()].to_point2();
-            let pc = self.vertices[v_opp_t.idx()].to_point2();
-            let pd = self.vertices[v_opp_n.idx()].to_point2();
-
-            // orient_2d(a,b,c) must be positive for the incircle test to be correct.
-            let ort = orient_2d(&pa, &pb, &pc);
-            let inside = if ort == Orientation::Positive {
-                incircle(&pa, &pb, &pc, &pd) == Orientation::Positive
-            } else if ort == Orientation::Negative {
-                incircle(&pb, &pa, &pc, &pd) == Orientation::Positive
-            } else {
-                // Degenerate triangle — skip.
+            debug_assert_eq!(
+                tri.constrained[edge], nbr_tri.constrained[nbr_edge],
+                "both triangles at an edge agree on whether it is constrained",
+            );
+            if tri.constrained[edge] {
                 continue;
-            };
-
-            if !inside {
+            }
+            if !self.in_circumcircle(tri.vertices, nbr_tri.vertices[nbr_edge]) {
                 continue;
             }
 
-            // Perform the edge flip.
             let nbr = self.flip_shared_edge(tid, edge);
-
-            // Push the two new external edges for further checking.
-            stack.push((tid, 0)); // (v_opp_n, vb) from old nbr
-            stack.push((nbr, 1)); // (va, v_opp_n) from old nbr
+            self.flip_stack.push((tid, 0));
+            self.flip_stack.push((nbr, 1));
         }
     }
 }

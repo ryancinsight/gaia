@@ -1,33 +1,41 @@
-//! Constraint edge enforcement — turning a Delaunay triangulation into a CDT.
+//! Constrained Delaunay triangulation of a PSLG.
 //!
-//! # Algorithm — Edge-Flip Constraint Recovery
+//! # One representation of a segment
 //!
-//! Given a Delaunay triangulation and a constraint segment `(a, b)`:
+//! The edges of the mesh are the only record of what is constrained. A segment
+//! of the PSLG is present as a chain of one or more edges, called subsegments,
+//! that run between the vertices on it:
 //!
-//! 1. If the edge `(a, b)` already exists in the triangulation, mark it as
-//!    constrained and return.
-//! 2. Otherwise, collect all edges that cross the segment `(a, b)`.
-//! 3. Iteratively flip crossing edges.  After each flip, the new diagonal
-//!    either no longer crosses `(a, b)` (progress) or it crosses but with a
-//!    shorter intersection (bounded by the geometry).
-//! 4. When the flipping sequence terminates, the edge `(a, b)` exists in the
-//!    triangulation.  Mark it as constrained.
+//! - each subsegment is an edge of the mesh, flagged in every triangle that
+//!   has it;
+//! - `constrained_edges` holds exactly the flagged edges;
+//! - every vertex strictly inside a segment knows that segment. A subsegment
+//!   that is not a whole segment has such an endpoint, so its segment is known
+//!   as well.
 //!
-//! # Theorem — Constraint Recovery Termination
+//! Vertex insertion hands the flags of the edges it replaces to their
+//! successors and flips never touch a flagged edge, so the first point needs no
+//! bookkeeping outside the triangulation. Subsegments come into being in
+//! `recover_segment`, are divided in `split_constrained_edge`, and disappear
+//! when `carve` removes the triangles on both sides. Those three also update
+//! the set.
 //!
-//! **Statement**: For a set of non-crossing constraint segments, the iterative
-//! flip-based constraint recovery terminates in $O(n^2)$ flips in the worst
-//! case, and $O(n)$ flips on average for well-distributed inputs.
+//! # Construction
 //!
-//! **Proof sketch**: Each flip replaces a crossing edge with a non-crossing
-//! one relative to the constraint segment.  Since the number of possible
-//! triangulations is finite and we make monotone progress (the set of
-//! crossing edges shrinks), the process terminates.
+//! 1. Triangulate all vertices (incremental Delaunay).
+//! 2. Recover each segment. Walk along it: where the walk meets a vertex, the
+//!    segment is split there, and the triangles crossed on the way to that
+//!    vertex are replaced by the constrained Delaunay triangulation of the two
+//!    polygons they leave (see `channel`). The triangulation is constrained
+//!    Delaunay after every segment. No vertex is ever added.
+//! 3. Remove what lies outside the domain (see [`CdtDomain`]) and in holes.
 //!
-//! # Hole Removal
+//! # References
 //!
-//! After all constraints are enforced, triangles inside hole regions (identified
-//! by flood-fill from hole seed points) are removed.
+//! - Chew, L. P. (1989). Constrained Delaunay triangulations. *Algorithmica* 4.
+//! - Shewchuk, J. R. & Brown, B. C. (2015). Fast segment insertion and
+//!   incremental construction of constrained Delaunay triangulations.
+//!   *Computational Geometry* 48(8).
 
 use hashbrown::HashSet;
 
@@ -36,7 +44,9 @@ use crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTr
 
 /// Constrained Delaunay Triangulation.
 ///
-/// Wraps a [`DelaunayTriangulation`] with enforced constraint edges from a PSLG.
+/// Wraps a [`DelaunayTriangulation`] with the segments of a PSLG as constrained
+/// edges. It holds the triangles of the domain only: what lies outside the
+/// outline or in a hole is not part of it.
 ///
 /// # Theorem — CDT Uniqueness
 ///
@@ -70,12 +80,19 @@ use crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTr
 pub struct Cdt {
     /// The underlying triangulation.
     dt: DelaunayTriangulation,
-    /// The set of constrained edges (canonical vertex pairs).
+    /// The constrained edges of the mesh (canonical vertex pairs).
     constrained_edges: HashSet<(PslgVertexId, PslgVertexId)>,
+    /// For each vertex strictly inside a segment, the endpoints of that
+    /// segment. Vertices past the end are inside none.
+    segment_through: Vec<Option<(PslgVertexId, PslgVertexId)>>,
 }
 
 mod access;
+mod channel;
 mod construct;
-mod edge_tests;
-mod holes;
+mod domain;
 mod recovery;
+mod steiner;
+
+pub use domain::CdtDomain;
+pub(crate) use steiner::Probe;

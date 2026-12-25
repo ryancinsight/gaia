@@ -13,6 +13,7 @@
 
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
 use crate::domain::core::scalar::Real;
+use crate::domain::geometry::predicates::{orient_2d, Orientation};
 
 /// Compute the circumcenter of triangle `(a, b, c)`.
 ///
@@ -49,61 +50,74 @@ pub fn circumcenter(a: &PslgVertex, b: &PslgVertex, c: &PslgVertex) -> Option<(R
     Some((cx, cy))
 }
 
-/// Compute the off-center for a skinny triangle.
+/// Compute the off-center of the triangle `(a, b, c)`.
 ///
-/// The off-center lies on the line from the shortest-edge midpoint through
-/// the circumcenter, at a distance equal to the quality bound times the
-/// shortest edge length.  This reduces the number of Steiner points needed
-/// compared to always inserting at the circumcenter.
+/// Let `p`, `q` be the shortest edge, of length `l`. On its perpendicular
+/// bisector, on the side of the third vertex, lies the point `c'` whose
+/// triangle `(p, q, c')` has the radius-edge ratio `ratio_bound = β` exactly.
+/// Its distance from the edge is
+///
+/// $$h = l\,\bigl(\beta + \sqrt{\beta^2 - 1/4}\bigr)$$
+///
+/// because the circumcenter of that triangle is `l·√(β² − 1/4)` away from the
+/// edge and `c'` is one circumradius `β·l` further. The off-center is the
+/// circumcenter of `(a, b, c)` if that is no further than `c'`, and `c'`
+/// otherwise. Inserting `c'` instead of a distant circumcenter leaves a
+/// triangle that is just good enough at the short edge, instead of one that
+/// is skinny again, and so takes fewer vertices to reach the bound.
+///
+/// Returns `None` for collinear points.
 ///
 /// # Reference
 ///
-/// Üngör (2004), "Off-centers: A new type of Steiner points for computing
-/// size-optimal quality-guaranteed Delaunay triangulations."
-///
-/// # Panics
-///
-/// Panics if the fixed three-edge candidate array is unexpectedly empty before
-/// selecting the shortest edge.
+/// Üngör, A. (2009), "Off-centers: A new type of Steiner points for computing
+/// size-optimal quality-guaranteed Delaunay triangulations", *Computational
+/// Geometry* 42(2).
 #[must_use]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "standard vertex naming for a triangle and its shortest edge"
+)]
 pub fn off_center(
     a: &PslgVertex,
     b: &PslgVertex,
     c: &PslgVertex,
     ratio_bound: Real,
 ) -> Option<(Real, Real)> {
-    let (ccx, ccy) = circumcenter(a, b, c)?;
-
-    // Find the shortest edge.
-    let edges = [
-        ((a, b), a.dist_sq(b)),
-        ((b, c), b.dist_sq(c)),
-        ((c, a), c.dist_sq(a)),
-    ];
-
-    let (shortest, shortest_sq) = edges
-        .iter()
-        .min_by(|(_, d1), (_, d2)| d1.total_cmp(d2))
-        .expect("invariant: static array of 3 elements is never empty");
-
-    let shortest_len = shortest_sq.sqrt();
-    let mid_x = (shortest.0.x + shortest.1.x) * 0.5;
-    let mid_y = (shortest.0.y + shortest.1.y) * 0.5;
-
-    // Vector from midpoint to circumcenter.
-    let dx = ccx - mid_x;
-    let dy = ccy - mid_y;
-    let dist_to_cc = (dx * dx + dy * dy).sqrt();
-
-    // Desired distance: ratio_bound * shortest_len.
-    let desired = ratio_bound * shortest_len;
-
-    if dist_to_cc <= desired {
-        // Circumcenter is close enough; use it directly.
-        Some((ccx, ccy))
+    let (ab, bc, ca) = (a.dist_sq(b), b.dist_sq(c), c.dist_sq(a));
+    let (p, q, apex) = if ab <= bc && ab <= ca {
+        (a, b, c)
+    } else if bc <= ca {
+        (b, c, a)
     } else {
-        // Place the off-center at distance `desired` from the midpoint.
-        let scale = desired / dist_to_cc;
-        Some((mid_x + dx * scale, mid_y + dy * scale))
-    }
+        (c, a, b)
+    };
+
+    // The apex sees the shortest edge under the smallest angle, γ. That angle
+    // is acute, so the circumcenter is on the same side of the edge, at the
+    // distance (l/2)·cot γ. The exact orientation gives the side, also for
+    // needles whose cross product is lost to rounding.
+    let side = match orient_2d(&p.to_point2(), &q.to_point2(), &apex.to_point2()) {
+        Orientation::Positive => 1.0,
+        Orientation::Negative => -1.0,
+        Orientation::Degenerate => return None,
+    };
+    let (px, py) = (p.x - apex.x, p.y - apex.y);
+    let (qx, qy) = (q.x - apex.x, q.y - apex.y);
+    let dot = px * qx + py * qy;
+    let cross = (px * qy - py * qx) * side;
+
+    // Heights in units of l. The comparison is multiplied out, because the
+    // cross product of a needle can round to zero or below.
+    let furthest = ratio_bound + (ratio_bound * ratio_bound - 0.25).max(0.0).sqrt();
+    let height = if 0.5 * dot <= furthest * cross {
+        0.5 * dot / cross
+    } else {
+        furthest
+    };
+    let (normal_x, normal_y) = ((p.y - q.y) * side, (q.x - p.x) * side);
+    Some((
+        (p.x + q.x) * 0.5 + normal_x * height,
+        (p.y + q.y) * 0.5 + normal_y * height,
+    ))
 }

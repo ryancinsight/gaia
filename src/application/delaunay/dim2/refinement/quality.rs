@@ -68,11 +68,10 @@ impl TriangleQuality {
     /// # Degenerate Detection
     ///
     /// A triangle is considered degenerate (circumradius = ∞, ratio = ∞)
-    /// when its signed area satisfies $|A| < \ell_{\max}^2 \cdot 10^{-14}$,
-    /// where $\ell_{\max}$ is the longest edge length.  This scale-relative
-    /// threshold is correct for coordinates in any range — unlike the
-    /// previous absolute threshold of $10^{-30}$ which could mis-classify
-    /// micro-scale triangles.
+    /// when its signed area satisfies $|A| \leq \ell_{\max}^2 \cdot 10^{-14}$,
+    /// where $\ell_{\max}$ is the longest edge length.  The threshold has no
+    /// absolute part, so scaling a triangle scales its lengths and leaves its
+    /// ratio and angles as they are.
     #[inline]
     #[must_use]
     pub fn compute(a: &PslgVertex, b: &PslgVertex, c: &PslgVertex) -> Self {
@@ -96,7 +95,7 @@ impl TriangleQuality {
         let area = area_2.abs() * 0.5;
 
         // Scale-relative degenerate threshold.
-        let area_tol = longest_sq.max(1.0) * 1e-14;
+        let area_tol = longest_sq * 1e-14;
 
         // Circumradius: R = (a * b * c) / (4 * area)
         let circumradius = if area > area_tol {
@@ -105,7 +104,7 @@ impl TriangleQuality {
             Real::INFINITY
         };
 
-        let edge_tol = longest_sq.max(1.0).sqrt() * 1e-14;
+        let edge_tol = longest_sq.sqrt() * 1e-14;
         let ratio = if shortest > edge_tol {
             circumradius / shortest
         } else {

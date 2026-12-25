@@ -3,11 +3,13 @@
 use super::DelaunayTriangulation;
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
 use crate::application::delaunay::dim2::triangulation::locate::Location;
-use crate::application::delaunay::dim2::triangulation::ordering::hilbert_order;
+use crate::application::delaunay::dim2::triangulation::ordering::insertion_order;
 use crate::application::delaunay::dim2::triangulation::triangle::{
     Triangle, TriangleId, GHOST_TRIANGLE,
 };
 use crate::domain::core::scalar::Real;
+use crate::domain::geometry::predicates::{orient_2d, Orientation};
+use hashbrown::HashSet;
 
 impl DelaunayTriangulation {
     /// Build a Delaunay triangulation from a set of 2-D points.
@@ -22,10 +24,9 @@ impl DelaunayTriangulation {
 
     /// Build from an existing vertex array.
     ///
-    /// Uses Hilbert-curve ordering (BRIO-inspired) for optimal O(n log n)
-    /// insertion performance.  By sorting vertices along a space-filling
-    /// curve, consecutive insertions are spatially adjacent, reducing the
-    /// Lawson walk distance from O(√n) to near-O(1) per insertion.
+    /// Inserts the vertices in randomized rounds of increasing size, each
+    /// sorted along a Hilbert curve (Amenta, Choi & Rote 2003). That takes
+    /// expected `O(n log n)` time for vertices in any arrangement.
     #[must_use]
     pub fn from_vertices(real_vertices: &[PslgVertex]) -> Self {
         let n = real_vertices.len();
@@ -35,8 +36,8 @@ impl DelaunayTriangulation {
             return dt;
         }
 
-        // Compute Hilbert-curve insertion order.
-        let order = hilbert_order(real_vertices);
+        // Compute the insertion order.
+        let order = insertion_order(real_vertices);
 
         for &orig_idx in &order {
             let vid = PslgVertexId::from_usize(orig_idx);
@@ -50,7 +51,7 @@ impl DelaunayTriangulation {
     /// Initialize the triangulation with a super-triangle that encloses all
     /// input vertices.
     fn init_with_super_triangle(real_vertices: &[PslgVertex]) -> Self {
-        // Compute bounding box and inflate it significantly.
+        // Compute the bounding box of the input.
         let (mut min_x, mut min_y) = (Real::INFINITY, Real::INFINITY);
         let (mut max_x, mut max_y) = (Real::NEG_INFINITY, Real::NEG_INFINITY);
 
@@ -77,13 +78,17 @@ impl DelaunayTriangulation {
             max_y = 1.0;
         }
 
-        let dx = (max_x - min_x).max(1e-10);
-        let dy = (max_y - min_y).max(1e-10);
-        let dmax = dx.max(dy);
         let cx = (min_x + max_x) * 0.5;
         let cy = (min_y + max_y) * 0.5;
+        let mut dmax = (max_x - min_x).max(max_y - min_y);
+        if dmax == 0.0 {
+            // One location only: any size that its coordinates resolve does.
+            dmax = 1.0_f64.max(cx.abs()).max(cy.abs());
+        }
 
-        // Super-triangle vertices far outside the bounding box.
+        // The super triangle only has to contain the input strictly. How far
+        // out it lies has no effect on the triangulation of the real vertices;
+        // see `in_circumcircle`.
         let margin = 20.0 * dmax;
         let sv0 = PslgVertex::new(cx - margin, cy - margin);
         let sv1 = PslgVertex::new(cx + margin, cy - margin);
@@ -120,6 +125,8 @@ impl DelaunayTriangulation {
             vert_to_tri,
             locate_epoch: vec![0; 1],
             locate_gen: 0,
+            flip_stack: Vec::with_capacity(32),
+            split_stars: HashSet::new(),
         }
     }
 
@@ -174,6 +181,35 @@ impl DelaunayTriangulation {
                 was_visited
             },
         )
+    }
+
+    /// The triangle that the next point location starts from by default.
+    pub(crate) fn last_triangle(&self) -> TriangleId {
+        self.last_triangle
+    }
+
+    /// Locate a point in a triangulation that may hold constrained edges.
+    ///
+    /// The oriented walk is certain to arrive in a Delaunay triangulation. A
+    /// constrained edge that is not locally Delaunay can send it in a circle,
+    /// and then the triangle is searched for. `None` means that no triangle
+    /// contains the point.
+    pub(crate) fn locate_from(
+        &mut self,
+        start: TriangleId,
+        qx: Real,
+        qy: Real,
+    ) -> Option<Location> {
+        self.locate_point(start, qx, qy).or_else(|| {
+            let q = PslgVertex::new(qx, qy).to_point2();
+            let (tid, _) = self.all_alive_triangles().find(|(_, tri)| {
+                let [a, b, c] = tri.vertices.map(|v| self.vertices[v.idx()].to_point2());
+                [(&a, &b), (&b, &c), (&c, &a)]
+                    .iter()
+                    .all(|(from, to)| orient_2d(from, to, &q) != Orientation::Negative)
+            })?;
+            self.locate_point(tid, qx, qy)
+        })
     }
 
     /// Insert a vertex into the triangulation via Bowyer-Watson.

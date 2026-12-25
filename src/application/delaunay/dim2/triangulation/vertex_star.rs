@@ -17,120 +17,65 @@ use super::bowyer_watson::DelaunayTriangulation;
 use super::triangle::{TriangleId, GHOST_TRIANGLE};
 use crate::application::delaunay::core::canonical_edge;
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
-use crate::domain::geometry::predicates::{incircle, orient_2d, Orientation};
+use crate::domain::geometry::predicates::Orientation;
 
 impl DelaunayTriangulation {
     /// Collect all alive triangles incident on vertex `v` by fan-walking
     /// around the vertex star using adjacency links.
     ///
-    /// Returns an empty `Vec` if the vertex has no recorded incident triangle
-    /// (e.g. before insertion).
+    /// Returns an empty `Vec` if the vertex has no incident triangle (before
+    /// insertion, or outside the domain of a CDT).
     ///
     /// # Complexity
     ///
     /// O(deg(v)), typically ≈ 6 for a well-distributed Delaunay triangulation.
+    /// `O(T)` at the vertices where removed regions touch, whose triangles no
+    /// single fan walk reaches.
     pub(crate) fn triangles_around_vertex(&self, v: PslgVertexId) -> Vec<TriangleId> {
+        let mut star = Vec::with_capacity(8);
+        self.collect_star(v, &mut star);
+        star
+    }
+
+    /// [`Self::triangles_around_vertex`] into a buffer the caller reuses.
+    pub(crate) fn collect_star(&self, v: PslgVertexId, star: &mut Vec<TriangleId>) {
+        star.clear();
+        if self.split_stars.contains(&v) {
+            star.extend(
+                self.all_alive_triangles()
+                    .filter(|(_, t)| t.contains_vertex(v))
+                    .map(|(tid, _)| tid),
+            );
+            return;
+        }
         let start = self.vert_to_tri[v.idx()];
-        if start == GHOST_TRIANGLE || !self.triangles[start.idx()].alive {
-            return self.triangles_around_vertex_linear(v);
+        if start == GHOST_TRIANGLE {
+            return;
         }
-        // Debug-mode staleness detector: vert_to_tri[v] should point to a
-        // triangle that actually contains v.  If this fires, the cache was
-        // not updated after a flip or removal.  The code below handles the
-        // miss gracefully (falling back to linear scan), but the assertion
-        // surfaces bugs during development.
-        debug_assert!(
-            self.triangles[start.idx()].contains_vertex(v),
-            "vert_to_tri cache stale for vertex {v:?}: triangle {start:?} does not contain it",
-        );
-        let mut result = Vec::with_capacity(8);
-        let mut cur = start;
-        let mut hit_ghost = false;
-        loop {
-            if !self.triangles[cur.idx()].alive {
-                return self.triangles_around_vertex_linear(v);
-            }
-            result.push(cur);
-            let tri = &self.triangles[cur.idx()];
-            let Some(li) = tri.vertex_index(v) else {
-                return self.triangles_around_vertex_linear(v);
-            };
-            let next = tri.adj[(li + 1) % 3];
-            if next == start {
-                break; // Full cycle completed — all incident triangles found.
-            }
-            if next == GHOST_TRIANGLE {
-                hit_ghost = true;
-                break; // Hull vertex — need backward walk.
-            }
-            cur = next;
-        }
-        // Only walk the other direction for hull vertices where the forward
-        // walk terminated at GHOST_TRIANGLE.  For interior vertices the
-        // forward walk completes a full cycle and captures all triangles.
-        if hit_ghost {
-            let tri = &self.triangles[start.idx()];
-            if let Some(li) = tri.vertex_index(v) {
-                let mut cur2 = tri.adj[(li + 2) % 3];
-                while cur2 != GHOST_TRIANGLE && cur2 != start {
-                    if !self.triangles[cur2.idx()].alive {
-                        break;
-                    }
-                    result.push(cur2);
-                    let t2 = &self.triangles[cur2.idx()];
-                    let Some(li2) = t2.vertex_index(v) else {
-                        break;
-                    };
-                    cur2 = t2.adj[(li2 + 2) % 3];
+
+        // Around `v`, `ahead` = 1 steps to the next triangle counter-clockwise
+        // and `ahead` = 2 to the next one clockwise. A boundary vertex needs
+        // both directions, because the first ends at the boundary.
+        for ahead in [1, 2] {
+            let mut current = start;
+            loop {
+                let tri = &self.triangles[current.idx()];
+                debug_assert!(tri.alive, "a vertex hint names an alive triangle");
+                let local = tri
+                    .vertex_index(v)
+                    .expect("invariant: a fan walk stays on triangles of its vertex");
+                if ahead == 1 || current != start {
+                    star.push(current);
+                }
+                current = tri.adj[(local + ahead) % 3];
+                if current == start {
+                    return;
+                }
+                if current == GHOST_TRIANGLE {
+                    break;
                 }
             }
         }
-        result
-    }
-
-    /// Linear-scan fallback when the `vert_to_tri` hint is stale.
-    fn triangles_around_vertex_linear(&self, v: PslgVertexId) -> Vec<TriangleId> {
-        self.triangles
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| t.alive && t.contains_vertex(v))
-            .map(|(i, _)| TriangleId::from_usize(i))
-            .collect()
-    }
-
-    /// Check whether edge (a, b) exists in the triangulation.
-    ///
-    /// Uses the vertex-star walk: O(deg(a)) ≈ O(6) instead of O(T).
-    #[inline]
-    pub(crate) fn edge_exists_fast(&self, a: PslgVertexId, b: PslgVertexId) -> bool {
-        for tid in self.triangles_around_vertex(a) {
-            let tri = &self.triangles[tid.idx()];
-            if tri.contains_vertex(b) {
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Find the triangle containing edge (a, b) and the local edge index.
-    ///
-    /// Uses the vertex-star walk: O(deg(a)) instead of O(T).
-    #[inline]
-    pub(crate) fn find_edge_fast(
-        &self,
-        a: PslgVertexId,
-        b: PslgVertexId,
-    ) -> Option<(TriangleId, usize)> {
-        for tid in self.triangles_around_vertex(a) {
-            let tri = &self.triangles[tid.idx()];
-            for edge_idx in 0..3 {
-                let (ea, eb) = tri.edge_vertices(edge_idx);
-                if (ea == a && eb == b) || (ea == b && eb == a) {
-                    return Some((tid, edge_idx));
-                }
-            }
-        }
-        None
     }
 
     /// Check that every real vertex has at least `k` distinct real neighbours.
@@ -156,13 +101,8 @@ impl DelaunayTriangulation {
     /// $O(n \cdot \bar{d})$ where $\bar{d} \le 6$ is the average vertex degree.
     #[must_use]
     pub fn is_k_connected(&self, k: usize) -> bool {
-        for vid_idx in 0..self.num_real_vertices {
-            let vid = PslgVertexId::from_usize(vid_idx);
-            if self.count_real_neighbours(vid) < k {
-                return false;
-            }
-        }
-        true
+        self.real_vertices()
+            .all(|v| self.count_real_neighbours(v) >= k)
     }
 
     /// Verify the Delaunay property for all interior triangles.
@@ -171,10 +111,18 @@ impl DelaunayTriangulation {
     ///
     /// A triangulation is Delaunay iff for every interior edge shared by
     /// triangles `(a, b, c)` and `(a, c, d)`, point `d` does not lie strictly
-    /// inside the circumcircle of `(a, b, c)`.
+    /// inside the circumcircle of `(a, b, c)`. Constrained edges are exempt,
+    /// which makes this the constrained Delaunay property (Lee & Lin 1986).
+    ///
+    /// Triangles that are not counter-clockwise, which smoothing can produce,
+    /// do not form a triangulation and fail the check.
     #[must_use]
     pub fn is_delaunay(&self) -> bool {
         for (tid, tri) in self.all_alive_triangles() {
+            let [a, b, c] = tri.vertices;
+            if self.orientation(a, b, c) != Orientation::Positive {
+                return false;
+            }
             for edge in 0..3 {
                 if tri.constrained[edge] {
                     continue;
@@ -190,21 +138,7 @@ impl DelaunayTriangulation {
                 let Some(nbr_edge) = nbr_tri.shared_edge(tid) else {
                     return false;
                 };
-                let v_opp = nbr_tri.vertices[nbr_edge];
-                let [a, b, c] = tri.vertices;
-                let pa = self.vertices[a.idx()].to_point2();
-                let pb = self.vertices[b.idx()].to_point2();
-                let pc = self.vertices[c.idx()].to_point2();
-                let pd = self.vertices[v_opp.idx()].to_point2();
-                let ort = orient_2d(&pa, &pb, &pc);
-                let inside = if ort == Orientation::Positive {
-                    incircle(&pa, &pb, &pc, &pd) == Orientation::Positive
-                } else if ort == Orientation::Negative {
-                    incircle(&pb, &pa, &pc, &pd) == Orientation::Positive
-                } else {
-                    false
-                };
-                if inside {
+                if self.in_circumcircle(tri.vertices, nbr_tri.vertices[nbr_edge]) {
                     return false;
                 }
             }
@@ -258,7 +192,7 @@ impl DelaunayTriangulation {
         for (_tid, tri) in self.interior_triangles() {
             for e in 0..3 {
                 let (va, vb) = tri.edge_vertices(e);
-                if self.super_verts.contains(&va) || self.super_verts.contains(&vb) {
+                if self.is_super_vertex(va) || self.is_super_vertex(vb) {
                     continue;
                 }
                 let key = canonical_edge(va, vb);
@@ -275,39 +209,68 @@ impl DelaunayTriangulation {
         euler == 1 || euler == 2
     }
 
-    /// Collect the convex hull vertices.
+    /// Collect the vertices on the boundary of the convex hull, including those
+    /// strictly inside a hull edge.
     ///
-    /// A real vertex is on the convex hull iff it belongs to a triangle
-    /// sharing an edge with one of the three super-triangle vertices.
+    /// # Algorithm
     ///
-    /// # Algorithm — Super-Vertex Star Walk
+    /// While the super triangle is present, a real vertex is on the hull
+    /// boundary iff it is adjacent to a super vertex (see `in_circumcircle`),
+    /// so the stars of the three super vertices give the answer in `O(h)`.
     ///
-    /// Instead of scanning all $T$ triangles, we walk the vertex star of
-    /// each super-triangle vertex.  Since every hull vertex is incident
-    /// on at most two super-vertex triangles, the union of the three stars
-    /// contains exactly the hull-adjacent triangles.
-    ///
-    /// # Complexity
-    ///
-    /// $O(h)$ where $h$ is the number of convex hull vertices, down from
-    /// the previous $O(T)$.  For typical CFD meshes $h \ll T$.
+    /// A CDT keeps the triangles of its domain only. The hull of its vertices
+    /// is then computed directly by Andrew's monotone chain on exact
+    /// orientations, in `O(n log n)`.
     #[must_use]
     pub fn convex_hull_vertices(&self) -> Vec<PslgVertexId> {
+        if self.vert_to_tri[self.super_verts[0].idx()] == GHOST_TRIANGLE {
+            return self.hull_of_vertices();
+        }
         let mut seen = hashbrown::HashSet::with_capacity(32);
         let mut hull = Vec::with_capacity(32);
-        // Walk the star of each super-vertex — these are exactly the
-        // triangles that share an edge with the convex hull.
         for &sv in &self.super_verts {
             for tid in self.triangles_around_vertex(sv) {
-                let tri = &self.triangles[tid.idx()];
-                for &v in &tri.vertices {
-                    if !self.super_verts.contains(&v) && seen.insert(v) {
+                for &v in &self.triangles[tid.idx()].vertices {
+                    if !self.is_super_vertex(v) && seen.insert(v) {
                         hull.push(v);
                     }
                 }
             }
         }
         hull
+    }
+
+    /// Monotone chain over the vertices that some triangle uses, keeping
+    /// collinear boundary vertices.
+    fn hull_of_vertices(&self) -> Vec<PslgVertexId> {
+        let mut order: Vec<PslgVertexId> = self
+            .real_vertices()
+            .filter(|v| self.vert_to_tri[v.idx()] != GHOST_TRIANGLE)
+            .collect();
+        order.sort_unstable_by(|&a, &b| {
+            let (a, b) = (self.vertex(a), self.vertex(b));
+            a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y))
+        });
+        let mut hull = self.half_hull(order.iter().copied());
+        hull.extend(self.half_hull(order.iter().rev().copied()));
+        hull
+    }
+
+    /// The hull boundary from the first to the last of the sorted `vertices`,
+    /// counter-clockwise and without the last one.
+    fn half_hull(&self, vertices: impl Iterator<Item = PslgVertexId>) -> Vec<PslgVertexId> {
+        let mut chain: Vec<PslgVertexId> = Vec::new();
+        for v in vertices {
+            while let [.., a, b] = chain[..] {
+                if self.orientation(a, b, v) != Orientation::Negative {
+                    break;
+                }
+                chain.pop();
+            }
+            chain.push(v);
+        }
+        chain.pop();
+        chain
     }
 
     /// Compute the minimum vertex degree across all real vertices.
@@ -335,16 +298,10 @@ impl DelaunayTriangulation {
     /// $O(n \cdot \bar{d})$ where $\bar{d} \le 6$.
     #[must_use]
     pub fn min_vertex_connectivity(&self) -> usize {
-        let mut min_deg = usize::MAX;
-        for vid_idx in 0..self.num_real_vertices {
-            let vid = PslgVertexId::from_usize(vid_idx);
-            min_deg = min_deg.min(self.count_real_neighbours(vid));
-        }
-        if min_deg == usize::MAX {
-            0
-        } else {
-            min_deg
-        }
+        self.real_vertices()
+            .map(|v| self.count_real_neighbours(v))
+            .min()
+            .unwrap_or(0)
     }
 
     /// Count distinct real (non-super) neighbours of vertex `vid` using
@@ -371,7 +328,7 @@ impl DelaunayTriangulation {
         for &tid in &tris {
             let tri = &self.triangles[tid.idx()];
             for &v in &tri.vertices {
-                if v != vid && !self.super_verts.contains(&v) {
+                if v != vid && !self.is_super_vertex(v) {
                     let idx = v.idx();
                     if !nbrs.contains(&idx) {
                         nbrs.push(idx);

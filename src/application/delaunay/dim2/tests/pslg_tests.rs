@@ -9,6 +9,7 @@ use crate::application::delaunay::dim2::pslg::segment::PslgSegment;
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId, GHOST_VERTEX};
 use crate::application::delaunay::{Cdt, Pslg, PslgValidationError};
 use crate::domain::core::scalar::Scalar;
+use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
 
 // ── Vertex ────────────────────────────────────────────────────────────────
 
@@ -519,4 +520,157 @@ fn validation_reports_crossing_when_f32_construction_cancels() {
         pslg.validate(),
         Err(PslgValidationError::IntersectingSegments { .. })
     ));
+}
+
+// ── Validation against exhaustive search ──────────────────────────────────────
+
+/// Whether two segments share a point that is not a common endpoint, decided
+/// in integers.
+fn illegal_in_integers(points: &[(i64, i64)], s: (usize, usize), t: (usize, usize)) -> bool {
+    let turn = |a: usize, b: usize, c: usize| {
+        let ((ax, ay), (bx, by), (cx, cy)) = (points[a], points[b], points[c]);
+        ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)).signum()
+    };
+    let strictly_inside = |a: usize, b: usize, p: usize| {
+        let ((ax, ay), (bx, by), (px, py)) = (points[a], points[b], points[p]);
+        turn(a, b, p) == 0 && (ax - px) * (bx - px) + (ay - py) * (by - py) < 0
+    };
+    let ((a, b), (c, d)) = (s, t);
+    let crossing = turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+    let touching = strictly_inside(a, b, c)
+        || strictly_inside(a, b, d)
+        || strictly_inside(c, d, a)
+        || strictly_inside(c, d, b);
+    crossing || touching
+}
+
+/// The sweep finds an illegal pair exactly when trying all pairs does, and the
+/// pair that it names is one. Small coordinates make shared abscissas, vertical
+/// segments, overlaps and T-junctions common.
+fn assert_sweep_matches_all_pairs<T: Scalar>() {
+    let mut rng = StdRng::seed_from_u64(5);
+    let (mut valid, mut invalid) = (0, 0);
+    for _ in 0..3000 {
+        let side = rng.random_range(2_i64..9);
+        let mut points: Vec<(i64, i64)> = (0..side * side).map(|i| (i / side, i % side)).collect();
+        points.shuffle(&mut rng);
+        let count = points.len();
+        let mut segments: Vec<(usize, usize)> = Vec::new();
+        for _ in 0..rng.random_range(1..7) {
+            let (a, b) = (rng.random_range(0..count), rng.random_range(0..count));
+            if a != b && !segments.contains(&(a, b)) && !segments.contains(&(b, a)) {
+                segments.push((a, b));
+            }
+        }
+        let mut pslg = Pslg::<T>::default();
+        for &(x, y) in &points {
+            pslg.add_vertex(
+                <T as Scalar>::from_f64(x as f64),
+                <T as Scalar>::from_f64(y as f64),
+            );
+        }
+        for &(a, b) in &segments {
+            pslg.add_segment(PslgVertexId::from_usize(a), PslgVertexId::from_usize(b));
+        }
+
+        let any = (0..segments.len())
+            .any(|i| (0..i).any(|j| illegal_in_integers(&points, segments[i], segments[j])));
+        match pslg.validate() {
+            Ok(()) => {
+                valid += 1;
+                assert!(!any, "missed: {segments:?} between {points:?}");
+            }
+            Err(PslgValidationError::IntersectingSegments { first, second }) => {
+                invalid += 1;
+                assert!(first < second);
+                let pair = [first, second].map(|s| segments[s.idx()]);
+                assert!(illegal_in_integers(&points, pair[0], pair[1]), "{pair:?}");
+            }
+            Err(other) => panic!("{other}"),
+        }
+    }
+    assert!(valid > 500 && invalid > 500, "{valid} valid, {invalid} not");
+}
+
+#[test]
+fn intersection_sweep_matches_all_pairs() {
+    assert_sweep_matches_all_pairs::<f32>();
+    assert_sweep_matches_all_pairs::<f64>();
+}
+
+/// The first coincident pair is the one that comparing all pairs finds first.
+#[test]
+fn coincident_vertices_match_all_pairs() {
+    let mut rng = StdRng::seed_from_u64(6);
+    let (mut distinct, mut coincident) = (0, 0);
+    for round in 0..2000 {
+        // Offsets around the tolerance of 128 ulps of the largest coordinate,
+        // which is 1, at positions that include cell and axis boundaries.
+        let count = rng.random_range(2..12);
+        let mut points = vec![(1.0, -1.0)];
+        for _ in 1..count {
+            let mut coordinate = || {
+                let base = f64::from(rng.random_range(-2..=2)) * 0.25;
+                base + f64::from(rng.random_range(-300..=300)) * f64::EPSILON
+            };
+            points.push((coordinate(), coordinate()));
+        }
+        // The reference: the documented tolerance on all pairs. The extent of
+        // the bounding box exceeds the coordinates here.
+        let extent = |axis: fn(&(f64, f64)) -> f64| {
+            let values = points.iter().map(axis);
+            values.clone().fold(f64::MIN, f64::max) - values.fold(f64::MAX, f64::min)
+        };
+        let (width, height) = (extent(|p| p.0), extent(|p| p.1));
+        let tolerance = 128.0 * f64::EPSILON;
+        let scale_sq = (width * width + height * height).max(1.0);
+        let limit = scale_sq * tolerance * tolerance;
+        let expected = (0..count)
+            .flat_map(|i| (i + 1..count).map(move |j| (i, j)))
+            .find(|&(i, j)| {
+                let (dx, dy): (f64, f64) = (points[i].0 - points[j].0, points[i].1 - points[j].1);
+                dx * dx + dy * dy < limit
+            });
+        let mut pslg = Pslg::new();
+        for &(x, y) in &points {
+            pslg.add_vertex(x, y);
+        }
+        let found = match pslg.validate() {
+            Ok(()) => None,
+            Err(PslgValidationError::CoincidentVertices { first, second }) => {
+                Some((first.idx(), second.idx()))
+            }
+            Err(other) => panic!("{other}"),
+        };
+        assert_eq!(found, expected, "round {round}: {points:?}");
+        if found.is_some() {
+            coincident += 1;
+        } else {
+            distinct += 1;
+        }
+    }
+    assert!(
+        distinct > 300 && coincident > 300,
+        "{distinct}, {coincident}"
+    );
+}
+
+/// The squared distance underflows at these scales. Equal positions are still
+/// an error, and distinct ones are not.
+#[test]
+fn coincident_vertices_below_the_square_root_of_the_smallest_number() {
+    for scale in [0.0, 1e-200, 1e-310] {
+        let mut pslg = Pslg::new();
+        pslg.add_vertex(scale, 0.0);
+        pslg.add_vertex(-0.0, 3.0 * scale);
+        pslg.add_vertex(scale, -0.0);
+        let expected = if scale == 0.0 { (0, 1) } else { (0, 2) };
+        assert_eq!(
+            pslg.validate(),
+            Err(PslgValidationError::CoincidentVertices {
+                first: PslgVertexId::from_usize(expected.0),
+                second: PslgVertexId::from_usize(expected.1),
+            })
+        );
+    }
 }
