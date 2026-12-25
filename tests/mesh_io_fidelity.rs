@@ -202,6 +202,27 @@ fn a_tilted_clockwise_u_shape_is_covered_exactly() {
     assert_polygon_imports(&outline, 11.0 * 2.0_f64.sqrt(), [slope, 0.0, -slope]);
 }
 
+/// Exporters repeat vertices, in succession or to close a loop. The dart these
+/// name has the shoelace sum `(-48 + 111 - 120 + 60) / 2 = 3 / 2`, repeat or not.
+#[test]
+fn a_repeated_vertex_leaves_the_face_as_it_is() {
+    let points = [
+        [12.0, 6.0, 0.0],
+        [10.0, 1.0, 0.0],
+        [9.0, 12.0, 0.0],
+        [10.0, 0.0, 0.0],
+    ];
+    let (obj, _) = polygon_files(&points);
+    let vertices = &obj[..obj.find('f').unwrap()];
+    for (face, triangles) in [("f 1 2 3 4", 2), ("f 1 2 3 3 4", 3), ("f 3 4 1 2 3", 3)] {
+        let mesh = read_obj(&format!("{vertices}{face}\n")).unwrap();
+        assert_eq!(mesh.face_count(), triangles, "{face}");
+        let (total, vector) = areas(&mesh);
+        assert_close(total, 1.5);
+        assert_close(vector.z.abs(), 1.5);
+    }
+}
+
 // ── OBJ references (#276) ─────────────────────────────────────────────────
 
 /// Wavefront OBJ specification, "Referencing groups of vertices": a negative

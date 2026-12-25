@@ -2,6 +2,8 @@ use super::*;
 use hashbrown::HashMap;
 use proptest::prelude::*;
 
+mod touching;
+
 fn flat(points: &[[Real; 2]]) -> Vec<Point3r> {
     points
         .iter()

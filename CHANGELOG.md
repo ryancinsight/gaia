@@ -22,7 +22,8 @@
   and left holes: a hexagon imported with 33% less area and every quad with one
   half doubled. A polygon that the fan from its first vertex does not cover,
   such as one with a notch, a bridged hole or straight corners, is triangulated
-  by a sweep on exact predicates in `O(n log n)`. A face that crosses itself has
+  by a sweep on exact predicates in `O(n log n)`. Repeated vertices and spikes
+  are allowed, and take triangles without area. A face that crosses itself has
   no exact covering; it keeps its outline and vector area, at the same cost.
   See [#276](https://github.com/ryancinsight/gaia/issues/276).
 - `read_obj` accepts negative indices, which count back from the face record. A

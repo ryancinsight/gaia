@@ -55,8 +55,9 @@ pub(super) struct Sweep {
     /// Vertices from left to right, and the place of each in that order.
     order: Vec<usize>,
     rank: Vec<usize>,
-    /// Vertices that share a place, each after its phase there.
-    phases: Vec<(u8, usize)>,
+    /// Vertices that share a place. Those whose edges both lead right have the
+    /// far ends of the two, the lower one first.
+    wedges: Vec<(Option<[usize; 2]>, usize)>,
     /// The interval each edge currently bounds.
     owner: Vec<usize>,
     intervals: Vec<Interval>,
@@ -65,16 +66,20 @@ pub(super) struct Sweep {
 }
 
 impl Sweep {
-    /// Cut the counter-clockwise loop `plane` into triangles.
+    /// Cut the counter-clockwise loop `plane` into triangles. No vertex may be in
+    /// the same place as the one before it.
     ///
-    /// A simple polygon gives `plane.len() - 2` triangles, none of them
-    /// clockwise. A corner is not cut off by itself while it is straight to
-    /// within `straight`, the sine of the angle it turns by; cutting it off
+    /// A loop that does not cross itself gives `plane.len() - 2` triangles, none
+    /// of them clockwise. A corner is not cut off by itself while it is straight
+    /// to within `straight`, the sine of the angle it turns by; cutting it off
     /// would make a triangle of no height. Such corners wait to be joined to a
     /// vertex across the polygon. With `straight == 0` only corners that are
-    /// exactly straight wait, which never costs a simple polygon its covering.
+    /// exactly straight wait, which never costs a polygon its covering.
     ///
-    /// Any other loop gives some number of triangles of either orientation.
+    /// Any other loop gives some number of triangles of either orientation. So
+    /// may one that walks a line more than twice: the walks are told apart by
+    /// where they lead, and those that lead the same way are taken for the two
+    /// sides of one bridge.
     pub(super) fn triangulate(
         &mut self,
         plane: &[[Real; 2]],
@@ -95,10 +100,10 @@ impl Sweep {
             triangles,
         };
         for place in 0..count {
+            self.settle_tie(plane, place);
             let vertex = self.order[place];
             // Edge `before` ends at `vertex`, and edge `vertex` leaves it.
-            let before = if vertex == 0 { count - 1 } else { vertex - 1 };
-            let after = if vertex + 1 == count { 0 } else { vertex + 1 };
+            let [before, after] = neighbours(vertex, count);
             match (self.rank[before] < place, self.rank[after] < place) {
                 (true, false) => self.advance(LOWER, before, vertex, vertex, &mut cut),
                 (false, true) => self.advance(UPPER, vertex, before, vertex, &mut cut),
@@ -117,35 +122,20 @@ impl Sweep {
 
     /// Order the vertices from left to right, and upward where `x` is equal.
     ///
-    /// Where a loop touches itself several vertices share a place. The edges
-    /// that end there come first, so that the ones still open lead on and tell
-    /// on which side of them a new one lies. Then comes the corner that has the
-    /// interior on its left, of which a loop that does not cross itself has at
-    /// most one, and last the corners that begin an interval in what it leaves.
+    /// Where a loop touches itself several vertices share a place. Those at
+    /// which an edge ends come first, so that the edges still open lead on and
+    /// tell on which side of them a new one lies. The two edges of each of the
+    /// others lead right and bound a wedge there. For a loop that does not
+    /// cross itself any two of these wedges are apart or one is in the other,
+    /// and the outer one comes first, because its vertex begins or splits the
+    /// interval that the inner one falls in.
+    ///
     /// The index settles the rest: the order is strict, which keeps the
     /// bookkeeping consistent for every loop.
     fn sort(&mut self, plane: &[[Real; 2]]) {
-        let count = plane.len();
-        let compare = |a: usize, b: usize| {
-            plane[a][0]
-                .total_cmp(&plane[b][0])
-                .then(plane[a][1].total_cmp(&plane[b][1]))
-        };
-        let phase = |vertex: usize| {
-            let before = if vertex == 0 { count - 1 } else { vertex - 1 };
-            let after = if vertex + 1 == count { 0 } else { vertex + 1 };
-            if compare(before, vertex).is_lt() || compare(after, vertex).is_lt() {
-                0
-            } else if orient_2d_arr(plane[before], plane[vertex], plane[after])
-                == Orientation::Positive
-            {
-                2
-            } else {
-                1
-            }
-        };
+        let compare = |a: usize, b: usize| compare(plane[a], plane[b]);
         self.order.clear();
-        self.order.extend(0..count);
+        self.order.extend(0..plane.len());
         self.order
             .sort_unstable_by(|&a, &b| compare(a, b).then(a.cmp(&b)));
         for shared in self
@@ -153,11 +143,36 @@ impl Sweep {
             .chunk_by_mut(|&a, &b| compare(a, b).is_eq())
             .filter(|shared| shared.len() > 1)
         {
-            self.phases.clear();
-            self.phases
-                .extend(shared.iter().map(|&vertex| (phase(vertex), vertex)));
-            self.phases.sort_unstable();
-            for (vertex, (_, sorted)) in shared.iter_mut().zip(&self.phases) {
+            self.wedges.clear();
+            self.wedges.extend(shared.iter().map(|&vertex| {
+                let [before, after] = neighbours(vertex, plane.len());
+                let is_open = compare(before, vertex).is_gt() && compare(after, vertex).is_gt();
+                let turn = orient_2d_arr(plane[before], plane[vertex], plane[after]);
+                let wedge = if turn == Orientation::Positive {
+                    [after, before]
+                } else {
+                    [before, after]
+                };
+                (is_open.then_some(wedge), vertex)
+            }));
+            // The order of two directions to the right, from down to up.
+            let foot = plane[shared[0]];
+            let rise = |a: usize, b: usize| match orient_2d_arr(foot, plane[a], plane[b]) {
+                Orientation::Positive => Ordering::Less,
+                Orientation::Negative => Ordering::Greater,
+                Orientation::Degenerate => Ordering::Equal,
+            };
+            self.wedges
+                .sort_unstable_by(|(a, a_vertex), (b, b_vertex)| {
+                    match (a, b) {
+                        (Some([a_low, a_high]), Some([b_low, b_high])) => {
+                            rise(*a_low, *b_low).then_with(|| rise(*b_high, *a_high))
+                        }
+                        _ => a.is_some().cmp(&b.is_some()),
+                    }
+                    .then(a_vertex.cmp(b_vertex))
+                });
+            for (vertex, (_, sorted)) in shared.iter_mut().zip(&self.wedges) {
                 *vertex = *sorted;
             }
         }
@@ -165,6 +180,50 @@ impl Sweep {
         self.rank.resize(plane.len(), 0);
         for (place, &vertex) in self.order.iter().enumerate() {
             self.rank[vertex] = place;
+        }
+    }
+
+    /// Decide which of the vertices at `at` and after it is the outer one if
+    /// they share a place and the same wedge.
+    ///
+    /// One of them has the interior in the wedge and the other has it around
+    /// the wedge. If they are inside an interval, it is a gap that the second
+    /// opens and the first fills. If not, it is an interval that the first
+    /// begins and the second divides again. Only the sweep can tell.
+    fn settle_tie(&mut self, plane: &[[Real; 2]], at: usize) {
+        let Some(&[first, second]) = self.order[at..].first_chunk() else {
+            return;
+        };
+        if compare(plane[first], plane[second]).is_ne() {
+            return;
+        }
+        let ends = [first, second].map(|vertex| neighbours(vertex, plane.len()));
+        let [[before, after], [other_before, other_after]] = ends;
+        let is_along = |a: usize, b: usize| {
+            orient_2d_arr(plane[first], plane[a], plane[b]) == Orientation::Degenerate
+        };
+        if ends.as_flattened().iter().any(|&end| self.rank[end] < at)
+            || !is_along(before, other_after)
+            || !is_along(after, other_before)
+        {
+            return;
+        }
+        let is_first_around = match orient_2d_arr(plane[before], plane[first], plane[after]) {
+            Orientation::Positive => false,
+            Orientation::Negative => true,
+            Orientation::Degenerate => return,
+        };
+        let (around, ends) = if is_first_around {
+            (first, ends[0])
+        } else {
+            (second, ends[1])
+        };
+        let is_inside = self
+            .locate(plane, around, ends, true)
+            .is_some_and(|(_, side)| side.is_eq());
+        if is_inside != is_first_around {
+            self.order.swap(at, at + 1);
+            self.rank.swap(first, second);
         }
     }
 
@@ -322,6 +381,11 @@ impl Sweep {
 
     /// Join `vertex` to the `side` end of a chain, first cutting off the
     /// triangles it completes there.
+    ///
+    /// A corner that leads straight on waits, for a vertex across the interval
+    /// may still give it a triangle with area. One that is folded has no inside
+    /// for such a triangle to be in. It has to be cut off without area, or it
+    /// would hide all that is behind it on the chain.
     fn join(&mut self, interval: usize, side: usize, vertex: usize, cut: &mut Cut) {
         let inward = 1 - side;
         let mut end = self.intervals[interval].ends[side];
@@ -336,7 +400,9 @@ impl Sweep {
             } else {
                 [vertex, corner, far]
             };
-            if !cut.is_sound(triangle) {
+            if !cut.is_sound(triangle)
+                && !is_folded([far, corner, vertex].map(|vertex| cut.plane[vertex]))
+            {
                 break;
             }
             cut.triangles.push(triangle);
@@ -352,6 +418,14 @@ impl Sweep {
     }
 }
 
+/// The vertices before and after `vertex` on a loop of `count`.
+pub(super) fn neighbours(vertex: usize, count: usize) -> [usize; 2] {
+    [
+        if vertex == 0 { count - 1 } else { vertex - 1 },
+        if vertex + 1 == count { 0 } else { vertex + 1 },
+    ]
+}
+
 /// What the sweep cuts, and into what.
 struct Cut<'a> {
     plane: &'a [[Real; 2]],
@@ -363,6 +437,19 @@ impl Cut<'_> {
     fn is_sound(&self, triangle: [usize; 3]) -> bool {
         is_sound(triangle.map(|vertex| self.plane[vertex]), self.straight)
     }
+}
+
+/// Whether the corner at `b` turns back on itself or shares a place with one of
+/// its neighbours, rather than leading straight on. A triangle that cuts it off
+/// has no area, and nor has any other triangle at a corner without an inside.
+pub(super) fn is_folded([a, b, c]: [[Real; 2]; 3]) -> bool {
+    let (to, from) = (compare(a, b), compare(b, c));
+    orient_2d_arr(a, b, c) == Orientation::Degenerate && (to != from || to.is_eq())
+}
+
+/// The order in which the line reaches two places.
+fn compare(a: [Real; 2], b: [Real; 2]) -> Ordering {
+    a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]))
 }
 
 /// Whether a triangle is counter-clockwise, and its widest corner is short of

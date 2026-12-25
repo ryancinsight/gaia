@@ -13,11 +13,11 @@
 //! counter-clockwise triangle contributes one inside and zero outside, and one
 //! without area contributes nothing. ∎
 //!
-//! A simple counter-clockwise polygon winds once around its interior and not at
-//! all around its exterior, so `T` tiles it: no overlap, no hole, no triangle
-//! across a notch. [`PolygonTriangulator`] therefore asks one question of a
-//! candidate triangulation, whichever way it was found, and answers it with the
-//! exact orientation predicate in linear time.
+//! A counter-clockwise polygon that does not cross itself winds once around its
+//! interior and not at all around its exterior, so `T` tiles it: no overlap, no
+//! hole, no triangle across a notch. [`PolygonTriangulator`] therefore asks one
+//! question of a candidate triangulation, whichever way it was found, and
+//! answers it with the exact orientation predicate in linear time.
 //!
 //! # Why not the CSG hole filler or the Delaunay triangulation
 //!
@@ -32,7 +32,7 @@
 mod status;
 mod sweep;
 
-use self::sweep::{is_sound, Sweep};
+use self::sweep::{is_folded, is_sound, Sweep};
 use crate::domain::core::scalar::{Point3r, Real, Vector3r};
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 
@@ -51,6 +51,10 @@ const FAR_FROM_SIMPLE: Real = 4.0;
 pub(crate) struct PolygonTriangulator {
     /// The loop, projected so that it winds counter-clockwise.
     plane: Vec<[Real; 2]>,
+    /// The vertices of the loop that [`Self::plane`] holds.
+    kept: Vec<usize>,
+    /// The triangles that cut off the others.
+    flat: Vec<[usize; 3]>,
     sweep: Sweep,
     triangles: Vec<[usize; 3]>,
     /// The best triangulation so far of a loop that has no exact one.
@@ -64,21 +68,28 @@ impl PolygonTriangulator {
     /// The oriented boundary of the result is the loop, edge for edge, whatever
     /// the input. Beyond that:
     ///
-    /// - **A simple polygon is covered exactly**, in the projection below. If
-    ///   the fan from the first vertex does that without a needlessly flat
-    ///   triangle, as for a convex polygon, it is the fan. A polygon that
-    ///   touches itself without crossing, such as one joined to its hole by a
-    ///   bridge edge, is covered exactly as well.
-    /// - **Corners that are straight** give no triangle of zero area. A corner
-    ///   that rounding has moved off the line by less than about `1e-5` of its
-    ///   sides is treated the same where the polygon allows it. That is a
-    ///   preference and not a promise: when only a covering with such a flat
-    ///   triangle is found, it is returned, because the covering is exact.
-    /// - **A loop that crosses itself** has no exact covering in general. The
-    ///   result is the one that inverts the least area of a fixed few: the fan,
-    ///   and sweeps from up to four directions. The vector area, and hence the
-    ///   volume enclosed by a closed mesh, is that of the loop in any case. A
-    ///   loop without area is fanned.
+    /// - **A loop that does not cross itself is covered exactly**, in the
+    ///   projection below. It may be concave, repeat a vertex, and touch itself:
+    ///   at a vertex, along an edge that bridges it to a hole, or along a spike
+    ///   or a crack of no width. Such a spike may even cross the rest, for it
+    ///   encloses nothing. If the fan from the first vertex does it
+    ///   without a needlessly flat triangle, as for a convex polygon, the result
+    ///   is the fan.
+    /// - **Triangles without area** are there only where the loop has no width: one
+    ///   for each vertex that repeats the one before it, and those along spikes
+    ///   and along bridges between separate parts. Straight corners and cracks
+    ///   give none. The exception is a loop with a crossing spike or a line
+    ///   walked more than twice, where a crack may be cut off without area too.
+    /// - **Corners that are nearly straight**, moved off the line by rounding by
+    ///   less than about `1e-5` of their sides, give no triangle of that height
+    ///   where the polygon allows it. That is a preference and not a promise:
+    ///   when only a covering with such a flat triangle is found, it is
+    ///   returned, because the covering is exact.
+    /// - **A loop that crosses itself**, be it by rounding, has no exact covering
+    ///   in general. The result is the one that inverts the least area of a fixed
+    ///   few: the fan, and sweeps from up to four directions. The vector area,
+    ///   and hence the volume enclosed by a closed mesh, is that of the loop in
+    ///   any case. A loop without area is fanned.
     ///
     /// Fewer than three points give no triangles.
     ///
@@ -94,19 +105,81 @@ impl PolygonTriangulator {
     /// orientation tests are exact for the flattened polygon.
     pub(crate) fn triangulate(&mut self, points: &[Point3r]) -> &[[usize; 3]] {
         let count = points.len();
-        if count > 3 && self.flatten(points) && !self.fan_is_sound() {
-            // The first try holds out for triangles that all have area; the
-            // second takes any exact covering.
-            if !self.sweep_covers(STRAIGHT, Orientation::Positive)
-                && !self.sweep_covers(0.0, Orientation::Degenerate)
-            {
-                self.invert_least(count);
-            }
-        } else {
-            self.triangles.clear();
+        self.triangles.clear();
+        if count <= 3 || !self.flatten(points) {
             self.triangles.extend(fan(count));
+            return &self.triangles;
+        }
+        self.kept.clear();
+        self.kept.extend(0..count);
+        self.flat.clear();
+        // A vertex in the place of the one before it is a corner of no size.
+        self.cut_flat(|[a, b, c]| same_place(a, b) || same_place(b, c));
+        // The first sweep holds out for triangles that all have area; the
+        // second takes any exact covering. Spikes that cross the rest of the
+        // loop, and lines it walks more than twice, can defeat both. The last
+        // does without every corner at which the loop turns back on itself.
+        if self.fan_is_sound() {
+            self.triangles.extend(fan(self.plane.len()));
+        } else {
+            let is_covered = self.sweep_covers(STRAIGHT, Orientation::Positive)
+                || self.sweep_covers(0.0, Orientation::Degenerate)
+                || (self.cut_flat(is_folded) && self.sweep_covers(0.0, Orientation::Degenerate));
+            if !is_covered {
+                self.invert_least();
+            }
+        }
+        if self.kept.len() < count {
+            for triangle in &mut self.triangles {
+                *triangle = triangle.map(|vertex| self.kept[vertex]);
+            }
+            self.triangles.append(&mut self.flat);
         }
         &self.triangles
+    }
+
+    /// Cut off every corner that `is_flat`, each as a triangle of no area, and
+    /// return whether there were any. Cutting one can make a neighbour flat,
+    /// which is then cut as well.
+    ///
+    /// Such a triangle lies on a line, so the winding numbers of what is left
+    /// of [`Self::plane`] are those of the whole loop, and an exact covering of
+    /// it completes to one of the loop.
+    fn cut_flat(&mut self, is_flat: impl Fn([[Real; 2]; 3]) -> bool) -> bool {
+        let count = self.plane.len();
+        // The vertices that stay are moved up to `start..end` as they are read.
+        let (mut start, mut end) = (0, 0);
+        for read in 0..count {
+            while end >= 2 && self.cut_if([end - 2, end - 1, read], &is_flat) {
+                end -= 1;
+            }
+            self.plane[end] = self.plane[read];
+            self.kept[end] = self.kept[read];
+            end += 1;
+        }
+        // Then the corners that involve both ends.
+        while end - start > 3 {
+            if self.cut_if([end - 2, end - 1, start], &is_flat) {
+                end -= 1;
+            } else if self.cut_if([end - 1, start, start + 1], &is_flat) {
+                start += 1;
+            } else {
+                break;
+            }
+        }
+        self.plane.truncate(end);
+        self.plane.drain(..start);
+        self.kept.truncate(end);
+        self.kept.drain(..start);
+        self.plane.len() < count
+    }
+
+    fn cut_if(&mut self, corner: [usize; 3], is_flat: impl Fn([[Real; 2]; 3]) -> bool) -> bool {
+        let is_cut = is_flat(self.corners(corner));
+        if is_cut {
+            self.flat.push(corner.map(|vertex| self.kept[vertex]));
+        }
+        is_cut
     }
 
     /// Sweep the loop, and check by the module theorem that the result covers
@@ -115,7 +188,7 @@ impl PolygonTriangulator {
         self.triangles.clear();
         self.sweep
             .triangulate(&self.plane, straight, &mut self.triangles);
-        self.triangles.len() == self.plane.len() - 2
+        self.triangles.len() + 2 == self.plane.len()
             && self.triangles.iter().all(|&triangle| {
                 let [a, b, c] = self.corners(triangle);
                 let orientation = orient_2d_arr(a, b, c);
@@ -132,7 +205,8 @@ impl PolygonTriangulator {
     /// or for something else, depending on the direction it comes from. A loop
     /// that is nowhere near simple gains nothing from the other directions, and
     /// is left at the first.
-    fn invert_least(&mut self, count: usize) {
+    fn invert_least(&mut self) {
+        let count = self.plane.len();
         let enclosed = fan(count)
             .map(|triangle| self.doubled_area(triangle))
             .sum::<Real>()
@@ -150,7 +224,7 @@ impl PolygonTriangulator {
                     .triangulate(&self.plane, 0.0, &mut self.triangles);
             }
             let area = self.unsigned_area(&self.triangles);
-            if self.triangles.len() == count - 2 && area < least {
+            if self.triangles.len() + 2 == count && area < least {
                 least = area;
                 std::mem::swap(&mut self.best, &mut self.triangles);
             }
@@ -209,6 +283,14 @@ impl PolygonTriangulator {
         let [a, b, c] = self.corners(triangle);
         (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
     }
+}
+
+#[expect(
+    clippy::float_cmp,
+    reason = "two vertices share a place only if their coordinates are identical"
+)]
+fn same_place(a: [Real; 2], b: [Real; 2]) -> bool {
+    a == b
 }
 
 /// The fan of a loop of `count` vertices from its first.
