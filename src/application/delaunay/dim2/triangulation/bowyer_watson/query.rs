@@ -5,7 +5,6 @@ use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId}
 use crate::application::delaunay::dim2::triangulation::triangle::{
     Triangle, TriangleId, GHOST_TRIANGLE,
 };
-use crate::domain::core::scalar::Real;
 
 impl DelaunayTriangulation {
     // ── Public query API ──────────────────────────────────────────────────
@@ -34,7 +33,7 @@ impl DelaunayTriangulation {
     /// Check if a triangle is incident to a super-triangle vertex.
     #[inline]
     fn is_super_triangle(&self, tri: &Triangle) -> bool {
-        tri.vertices.iter().any(|v| self.super_verts.contains(v))
+        tri.vertices.iter().any(|&v| self.is_super_vertex(v))
     }
 
     /// Iterate over all interior (non-super) alive triangles.
@@ -87,50 +86,36 @@ impl DelaunayTriangulation {
         &self.triangles
     }
 
-    /// Mutable access to the triangle slice.
-    pub(crate) fn triangles_mut(&mut self) -> &mut Vec<Triangle> {
-        &mut self.triangles
-    }
-
-    /// Insert a new vertex into the vertex pool and return its ID.
+    /// Add a vertex to the pool and return its ID.
     ///
-    /// Used by the refinement algorithm.
+    /// The vertex is not part of any triangle until `insert_in_triangle` or
+    /// `insert_on_edge` places it.
     pub(crate) fn add_vertex(&mut self, v: PslgVertex) -> PslgVertexId {
         let id = PslgVertexId::from_usize(self.vertices.len());
         self.vertices.push(v);
         self.vert_to_tri.push(GHOST_TRIANGLE);
+        self.num_real_vertices += 1;
         id
     }
 
-    /// Insert a Steiner point into the triangulation.
+    /// IDs of all vertices except the three of the super triangle.
     ///
-    /// Returns the new vertex ID.
-    pub(crate) fn insert_steiner(&mut self, x: Real, y: Real) -> PslgVertexId {
-        let vid = self.add_vertex(PslgVertex::new(x, y));
-        self.insert_vertex(vid);
-        self.num_real_vertices += 1;
-        vid
+    /// Vertices inserted after construction follow the super vertices in the
+    /// pool, so the real ones are not a prefix of it.
+    pub(crate) fn real_vertices(&self) -> impl Iterator<Item = PslgVertexId> + '_ {
+        (0..self.vertices.len())
+            .map(PslgVertexId::from_usize)
+            .filter(|&v| !self.is_super_vertex(v))
     }
 
     /// Read-only access to the vertex→triangle hint array.
     ///
     /// For each vertex `v`, `vert_to_tri_slice()[v.idx()]` holds one alive
-    /// triangle incident to `v` (or [`GHOST_TRIANGLE`] if the vertex has not
-    /// been inserted yet).
+    /// triangle incident to `v`, or [`GHOST_TRIANGLE`] if the vertex has none:
+    /// it duplicates an earlier vertex, or lies outside the domain of a CDT.
     ///
-    /// # Invariant — Vertex-to-Triangle Validity
-    ///
-    /// **Statement**: After every insertion, for every inserted real vertex
-    /// `$v_i$` with `$i < n$`, `$\text{vert\_to\_tri}[i]$` refers to an alive
-    /// triangle whose vertex list contains $`v_i`$.
-    ///
-    /// **Proof**: Each of `insert_in_triangle`, `insert_on_edge`, and
-    /// `insert_on_hull_edge` explicitly sets `vert_to_tri[v]` for every
-    /// vertex of every newly created triangle.  The subsequent `flip_fix`
-    /// calls update the hints for all four affected vertices after each
-    /// flip.  Since flips only rearrange existing alive triangles (marking
-    /// old ones dead and rewriting in-place), the hint is always updated
-    /// to an alive triangle containing the vertex.  ∎
+    /// Insertion and flips set the hint of every vertex of every triangle they
+    /// write, and region removal recomputes all of them.
     #[must_use]
     pub fn vert_to_tri_slice(&self) -> &[TriangleId] {
         &self.vert_to_tri

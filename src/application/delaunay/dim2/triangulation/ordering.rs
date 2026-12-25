@@ -1,27 +1,34 @@
-//! Hilbert-curve vertex insertion ordering for optimal Delaunay performance.
+//! Biased randomized insertion order along a Hilbert curve (BRIO).
 //!
-//! # Theorem — Hilbert-Curve Insertion Optimality
+//! # Theorem — Expected cost of a biased randomized insertion order
 //!
-//! **Statement**: By sorting 2D points along a Hilbert space-filling curve
-//! before incremental insertion, the expected Lawson walk distance per
-//! insertion is reduced from $O(\sqrt{n})$ to near-$O(1)$, yielding an
-//! overall expected construction time of $O(n \log n)$.
+//! **Statement** (Amenta, Choi & Rote 2003): Put each vertex into the last
+//! round with probability 1/2, into the one before with probability 1/4, and
+//! so on, and insert the rounds in turn. Whatever the order within a round,
+//! the expected number of flips is that of a random insertion order up to a
+//! constant factor. That is $O(n)$ for a Delaunay triangulation in the plane,
+//! for any set of vertices.
 //!
-//! **Proof sketch**: The Hilbert curve preserves 2D locality — nearby points
-//! on the curve are nearby in 2D.  Since the Lawson walk starts from the
-//! last-inserted triangle (the walk hint), consecutive spatially-adjacent
-//! insertions traverse only $O(1)$ triangles on average.  The $\log n$
-//! factor arises from the curve's recursive quadrant structure, which
-//! ensures the maximum distance between consecutive insertions scales
-//! logarithmically with the number of points at each recursion level.
+//! **Proof sketch**: A triangle with few conflicting vertices appears during
+//! the construction only if its corners fall into earlier rounds than all of
+//! its conflicts. The coin tosses make that as unlikely as a random
+//! permutation does, up to a constant factor. ∎
+//!
+//! The freedom within a round goes into locality. Sorting it along a Hilbert
+//! curve puts consecutive insertions next to each other, so the walk to the
+//! next one takes $O(1)$ expected steps, and the triangles it touches are
+//! still in the cache.
+//!
+//! The curve alone, without rounds, does not bound the number of flips. For
+//! points on two facing curves it visits one curve first and then rebuilds the
+//! fans of its vertices with every point of the other, which takes $O(n^2)$.
 //!
 //! # Reference
 //!
-//! - Liu, Y. & Yan, D. (2013). "Fast Delaunay triangulation via
-//!   kd-tree parent walk hints."
-//! - Amenta, N., Choi, S., Rote, G. (2003). "Incremental constructions
-//!   with biased randomized insertion order (BRIO)."
+//! - Amenta, N., Choi, S. & Rote, G. (2003). Incremental constructions con
+//!   BRIO. *19th Symposium on Computational Geometry*, 211–219.
 
+use crate::application::delaunay::core::scatter;
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
 use crate::domain::core::scalar::Real;
 
@@ -37,12 +44,18 @@ fn normalized_hilbert_coord(value: Real, min: Real, range: Real, scale: u32) -> 
     rounded_coord((((value - min) / range) * f64::from(scale)).clamp(0.0, f64::from(scale)))
 }
 
-/// Compute a Hilbert-curve-based insertion order for a set of 2D vertices.
+/// The insertion round of a vertex: 64 for half of them, 63 for a quarter, and
+/// so on.
+fn insertion_round(index: usize) -> u64 {
+    u64::from(u64::BITS - scatter(index).leading_zeros())
+}
+
+/// Compute the insertion order for a set of 2D vertices.
 ///
 /// 1. Maps each vertex to integer coordinates in a $2^{16} \times 2^{16}$ grid.
 /// 2. Computes the Hilbert index for each grid cell.
-/// 3. Sorts vertices by Hilbert index; returns the sorted permutation.
-pub(crate) fn hilbert_order(vertices: &[PslgVertex]) -> Vec<usize> {
+/// 3. Sorts vertices by round, then by Hilbert index; returns the permutation.
+pub(crate) fn insertion_order(vertices: &[PslgVertex]) -> Vec<usize> {
     if vertices.is_empty() {
         return Vec::new();
     }
@@ -69,7 +82,7 @@ pub(crate) fn hilbert_order(vertices: &[PslgVertex]) -> Vec<usize> {
     let range_y = (max_y - min_y).max(1e-30);
     let scale = (1u32 << 16) - 1;
 
-    // Compute Hilbert index for each vertex.
+    // Compute the sort key of each vertex. The Hilbert index has 32 bits.
     let mut indexed: Vec<(u64, usize)> = vertices
         .iter()
         .enumerate()
@@ -77,11 +90,11 @@ pub(crate) fn hilbert_order(vertices: &[PslgVertex]) -> Vec<usize> {
             let ix = normalized_hilbert_coord(v.x, min_x, range_x, scale);
             let iy = normalized_hilbert_coord(v.y, min_y, range_y, scale);
             let hilbert_idx = xy_to_hilbert(ix.min(scale), iy.min(scale), 16);
-            (hilbert_idx, i)
+            (insertion_round(i) << 32 | hilbert_idx, i)
         })
         .collect();
 
-    indexed.sort_unstable_by_key(|&(hilbert_idx, _)| hilbert_idx);
+    indexed.sort_unstable();
     indexed.into_iter().map(|(_, i)| i).collect()
 }
 
@@ -131,19 +144,19 @@ mod tests {
             PslgVertex::new(0.5, 1.0),
             PslgVertex::new(0.5, 0.3),
         ];
-        let order1 = hilbert_order(&verts);
-        let order2 = hilbert_order(&verts);
+        let order1 = insertion_order(&verts);
+        let order2 = insertion_order(&verts);
         assert_eq!(order1, order2);
     }
 
     #[test]
     fn hilbert_empty() {
-        assert!(hilbert_order(&[]).is_empty());
+        assert!(insertion_order(&[]).is_empty());
     }
 
     #[test]
     fn hilbert_single() {
-        let order = hilbert_order(&[PslgVertex::new(42.0, 7.0)]);
+        let order = insertion_order(&[PslgVertex::new(42.0, 7.0)]);
         assert_eq!(order, vec![0]);
     }
 
@@ -152,7 +165,7 @@ mod tests {
         let verts: Vec<PslgVertex> = (0..20)
             .map(|i| PslgVertex::new(f64::from(i) * 0.1, f64::from(i) * 0.05))
             .collect();
-        let order = hilbert_order(&verts);
+        let order = insertion_order(&verts);
         assert_eq!(order.len(), 20);
         let mut sorted = order.clone();
         sorted.sort_unstable();

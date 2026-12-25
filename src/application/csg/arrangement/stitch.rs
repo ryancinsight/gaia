@@ -18,9 +18,7 @@
 use hashbrown::HashMap;
 
 use super::mesh_ops::{boundary_half_edges, dedup_faces_unordered};
-use crate::application::csg::clip::polygon2d::geometry::{
-    point_in_polygon, point_in_triangle, winding_ccw,
-};
+use crate::application::csg::clip::polygon2d::geometry::{point_in_triangle, winding_ccw};
 use crate::application::csg::coplanar::basis::PlaneBasis;
 #[cfg(test)]
 use crate::application::csg::diagnostics::trace_enabled;
@@ -278,38 +276,14 @@ pub(crate) fn cdt_fill_loop(
         return 0;
     };
 
-    // Collect candidate triangles from CDT interior cells whose centroid lies
-    // inside the boundary polygon (filters convex-hull exterior triangles for
-    // concave loops).
+    // The loop is the outline of the CDT, so its triangles fill the loop and
+    // nothing else, concave loops included.
     let mut candidates: Vec<[VertexId; 3]> = Vec::new();
     for (_, tri) in cdt.triangulation().interior_triangles() {
         let [a_id, b_id, c_id] = tri.vertices;
-        let (ai, bi, ci) = (a_id.idx(), b_id.idx(), c_id.idx());
-        if ai >= n || bi >= n || ci >= n {
-            // Super-structure vertex from CDT triangulation; skip this triangle
-            // rather than aborting the entire fill operation.
-            continue;
-        }
-        let a2 = pts2d[ai];
-        let b2 = pts2d[bi];
-        let c2 = pts2d[ci];
-        let tcx = (a2[0] + b2[0] + c2[0]) / 3.0;
-        let tcy = (a2[1] + b2[1] + c2[1]) / 3.0;
-        if !point_in_polygon(tcx, tcy, &pts2d) {
-            continue;
-        }
-
-        let ori = orient_2d_arr(a2, b2, c2);
-        if ori == Orientation::Degenerate {
-            continue;
-        }
-        let tri_ccw = ori == Orientation::Positive;
-        let tri_verts = if tri_ccw == poly_ccw {
-            [poly[ai], poly[bi], poly[ci]]
-        } else {
-            [poly[ai], poly[ci], poly[bi]]
-        };
-        candidates.push(tri_verts);
+        let (va, vb, vc) = (poly[a_id.idx()], poly[b_id.idx()], poly[c_id.idx()]);
+        // CDT triangles are counter-clockwise.
+        candidates.push(if poly_ccw { [va, vb, vc] } else { [va, vc, vb] });
     }
 
     if candidates.is_empty() {

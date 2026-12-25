@@ -19,12 +19,12 @@
 //! │   ├── locate          Point-location via Lawson walk
 //! │   └── bowyer_watson   Incremental Bowyer-Watson insertion
 //! ├── constraint/        Constrained Delaunay extension
-//! │   ├── enforce         Edge-flip constraint enforcement
-//! │   └── cavity          Cavity polygon re-triangulation
+//! │   ├── enforce         Segment recovery, domain and segment splitting
+//! │   └── cavity          Stand-alone polygon triangulation
 //! ├── refinement/        Ruppert's algorithm with quality guarantees
 //! │   ├── quality         Triangle quality metrics (radius-edge ratio)
 //! │   ├── circumcenter    Circumcenter and off-center computation
-//! │   ├── encroachment    Diametral lens segment encroachment tests
+//! │   ├── encroachment    Diametral circle segment encroachment tests
 //! │   └── ruppert         Main refinement loop with termination proof
 //! └── convert/           Mesh format conversions
 //!     ├── indexed_mesh    Emit an IndexedMesh from the triangulation
@@ -53,21 +53,22 @@
 //! unique (up to co-circular degeneracies).
 //!
 //! **Proof sketch**: After inserting all PSLG vertices into a Delaunay
-//! triangulation, each missing constraint edge can be recovered by a
-//! sequence of edge flips across the cavity of triangles that intersect the
-//! constraint.  The resulting triangulation is "Delaunay among all
+//! triangulation, each missing constraint edge can be recovered by replacing
+//! the triangles that intersect the constraint with constrained Delaunay
+//! triangulations of the two polygons that they leave on either side.  The
+//! resulting triangulation is "Delaunay among all
 //! triangulations that contain the constraint edges" — i.e., no vertex
 //! lies inside the circumcircle of a triangle unless blocked by a
 //! constraint segment.
 //!
 //! ### Theorem — Ruppert's Refinement Termination & Quality
 //!
-//! **Statement** (Ruppert 1995, Shewchuk 1997): For any PSLG with minimum
-//! input angle ≥ 60° and a user-specified radius-edge ratio bound
-//! $B \geq \sqrt{2}$, Ruppert's algorithm terminates in $O(n)$ Steiner
-//! point insertions (where $n$ is the output size) and produces a mesh
-//! where:
-//! 1. Every triangle has radius-edge ratio $\leq B$.
+//! **Statement** (Ruppert 1995; Miller, Pav & Walkington 2003): For any PSLG
+//! and a user-specified radius-edge ratio bound $B \geq \sqrt{2}$, Ruppert's
+//! algorithm terminates in $O(n)$ Steiner point insertions (where $n$ is the
+//! output size) and produces a mesh where:
+//! 1. Every triangle has radius-edge ratio $\leq B$, except across input
+//!    angles below 60° (see `ruppert`).
 //! 2. No segment is encroached (no vertex lies in the diametral circle).
 //! 3. The triangulation is a CDT of the refined PSLG.
 //!
@@ -128,6 +129,8 @@ pub use dim2::triangulation::triangle::TriangleId;
 
 /// Constrained Delaunay Triangulation.
 pub use dim2::constraint::enforce::Cdt;
+/// The part of the plane that a CDT covers.
+pub use dim2::constraint::enforce::CdtDomain;
 
 /// Ruppert's mesh refinement engine.
 pub use dim2::refinement::ruppert::RuppertRefiner;

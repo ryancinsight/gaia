@@ -240,7 +240,7 @@ fn cdt_constraint_recovery_internal_segments() {
     let v1 = pslg.add_vertex(1.0, 0.0);
     let v2 = pslg.add_vertex(1.0, 1.0);
     let v3 = pslg.add_vertex(0.0, 1.0);
-    let _v4 = pslg.add_vertex(0.5, 0.5);
+    let v4 = pslg.add_vertex(0.5, 0.5);
 
     // Boundary.
     pslg.add_segment(v0, v1);
@@ -254,10 +254,14 @@ fn cdt_constraint_recovery_internal_segments() {
     let cdt = Cdt::from_pslg(&pslg);
     let dt = cdt.triangulation();
 
-    // The diagonal (v0, v2) must exist and be constrained.
+    // The interior point is on the diagonal, so the mesh has its two halves.
     assert!(
-        cdt.is_constrained(v0, v2),
+        cdt.is_constrained(v0, v4) && cdt.is_constrained(v4, v2),
         "Internal diagonal constraint not recovered"
+    );
+    assert!(
+        !cdt.is_constrained(v0, v2),
+        "no edge can pass through a vertex"
     );
     // Interior point should be present.
     assert!(dt.vertex_count() >= 5);
@@ -401,22 +405,21 @@ fn macro_scale_cdt() {
 /// Statement: In a constrained Delaunay triangulation, every non-constrained
 /// edge satisfies the empty-circumcircle (in-circle) criterion.
 ///
-/// This test builds a square with 4 interior points and a diagonal
-/// constraint.  The constraint cuts through the unconstrained Delaunay
-/// triangulation, and `restore_delaunay_near_constraint` must flip the
-/// surrounding edges so all non-constrained edges pass the in-circle test.
+/// This test builds a 3 × 3 grid whose sides and diagonal are constrained.
+/// Each of these segments has a grid point halfway, so it is present as two
+/// constrained edges, and all other edges must pass the in-circle test.
 #[test]
 fn cdt_constraint_restores_delaunay() {
     let mut pslg = Pslg::new();
     // 3 × 3 grid points.
     let v00 = pslg.add_vertex(0.0, 0.0);
-    let _v10 = pslg.add_vertex(1.0, 0.0);
+    let v10 = pslg.add_vertex(1.0, 0.0);
     let v20 = pslg.add_vertex(2.0, 0.0);
-    let _v01 = pslg.add_vertex(0.0, 1.0);
-    let _v11 = pslg.add_vertex(1.0, 1.0);
-    let _v21 = pslg.add_vertex(2.0, 1.0);
+    let v01 = pslg.add_vertex(0.0, 1.0);
+    let v11 = pslg.add_vertex(1.0, 1.0);
+    let v21 = pslg.add_vertex(2.0, 1.0);
     let v02 = pslg.add_vertex(0.0, 2.0);
-    let _v12 = pslg.add_vertex(1.0, 2.0);
+    let v12 = pslg.add_vertex(1.0, 2.0);
     let v22 = pslg.add_vertex(2.0, 2.0);
 
     // Boundary.
@@ -431,21 +434,22 @@ fn cdt_constraint_restores_delaunay() {
     let cdt = Cdt::from_pslg(&pslg);
     let dt = cdt.triangulation();
 
-    assert!(
-        cdt.is_constrained(v00, v22),
-        "Diagonal constraint must be enforced"
-    );
+    for (from, middle, to) in [
+        (v00, v11, v22),
+        (v00, v10, v20),
+        (v20, v21, v22),
+        (v22, v12, v02),
+        (v02, v01, v00),
+    ] {
+        assert!(cdt.is_constrained(from, middle) && cdt.is_constrained(middle, to));
+        assert_eq!(cdt.segment_of(from, middle), cdt.segment_of(middle, to));
+    }
     assert!(
         dt.is_delaunay(),
         "CDT with grid + diagonal should be Delaunay"
     );
     // All 9 points should be in the triangulation.
     assert!(dt.vertex_count() >= 9);
-    // Verify other boundary constraints.
-    assert!(cdt.is_constrained(v00, v20));
-    assert!(cdt.is_constrained(v20, v22));
-    assert!(cdt.is_constrained(v22, v02));
-    assert!(cdt.is_constrained(v02, v00));
 }
 
 // ── PSLG rejects coincident vertices ──────────────────────────────────────

@@ -23,18 +23,16 @@
 //!
 //! # Theorem — Local Encroachment Sufficiency (CDT Optimisation)
 //!
-//! **Statement**: In a CDT where segment $(a,b)$ is a constraint edge,
-//! the only vertices that can encroach $(a,b)$ are the opposite vertices
-//! of the (at most two) triangles incident on that edge.
+//! **Statement**: In a CDT where segment $(a,b)$ is a constraint edge, if any
+//! vertex that sees the segment encroaches it, then so does the opposite
+//! vertex of one of the (at most two) triangles incident on that edge.
 //!
-//! **Proof sketch**: Let $D$ be the diametral circle of $(a,b)$.  In a
-//! CDT, $(a,b)$ is shared by at most two triangles $`t_1` = (a,b,c)$ and
-//! $`t_2` = (a,b,d)$.  Any other vertex $v$ strictly inside $D$ would
-//! violate the constrained empty-circumdisk property: $v$ would be inside
-//! the circumcircle of $`t_1`$ or $`t_2`$ (since $D$ is contained in both
-//! circumcircles when the triangle exists), and visibility through the
-//! constraint edge is unrestricted for the opposite vertex.  Hence only
-//! $c$ and $d$ need to be tested.  ∎
+//! **Proof sketch**: Let $D$ be the diametral circle of $(a,b)$ and $(a,b,c)$
+//! the triangle on the side of the encroaching vertex $v$.  If $c$ is not
+//! inside $D$, the circumcircle of $(a,b,c)$ contains the half of $D$ on that
+//! side, and with it $v$.  That contradicts the constrained empty-circle
+//! property, because $v$ sees the segment.  Hence only the opposite vertices
+//! need to be tested.  ∎
 //!
 //! **Complexity**: $O(1)$ per segment (two opposite-vertex lookups) vs
 //! the naïve $O(T)$ full scan.
@@ -42,6 +40,7 @@
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
 use crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTriangulation;
 use crate::domain::core::scalar::Real;
+use crate::domain::geometry::predicates::{in_diametral_circle, Orientation};
 
 /// Check if the segment `(a, b)` is encroached by any vertex in the
 /// triangulation.
@@ -78,90 +77,48 @@ pub fn encroaching_vertex(
     a: PslgVertexId,
     b: PslgVertexId,
 ) -> Option<PslgVertexId> {
-    let va = dt.vertex(a);
-    let vb = dt.vertex(b);
-
-    let cx = (va.x + vb.x) * 0.5;
-    let cy = (va.y + vb.y) * 0.5;
-    let rsq = va.dist_sq(vb) * 0.25;
+    let (va, vb) = (dt.vertex(a), dt.vertex(b));
+    let encroaches = |vid: PslgVertexId| {
+        let v = dt.vertex(vid);
+        vid != a
+            && vid != b
+            && !dt.is_super_vertex(vid)
+            && point_encroaches_segment(va, vb, v.x, v.y)
+    };
 
     // Fast path: find the ≤2 triangles sharing edge (a,b) via vertex-star.
     let star_a = dt.triangles_around_vertex(a);
     let mut found_edge = false;
-
     for &tid in &star_a {
         let tri = dt.triangle(tid);
         if !tri.contains_vertex(b) {
             continue;
         }
         found_edge = true;
-        // The opposite vertex is the one that is neither a nor b.
-        for &vid in &tri.vertices {
-            if vid == a || vid == b || dt.super_verts.contains(&vid) {
-                continue;
-            }
-            if vertex_in_diametral(dt.vertex(vid), cx, cy, rsq) {
-                return Some(vid);
-            }
+        if let Some(vid) = tri.vertices.into_iter().find(|&vid| encroaches(vid)) {
+            return Some(vid);
         }
     }
-
     if found_edge {
         return None;
     }
 
     // Fallback: edge (a,b) is not in the triangulation.  Scan all
     // unique neighbours of a and b — still O(deg(a) + deg(b)).
-    let star_b = dt.triangles_around_vertex(b);
-    for star in [&star_a, &star_b] {
-        for &tid in star {
-            let tri = dt.triangle(tid);
-            for &vid in &tri.vertices {
-                if vid == a || vid == b || dt.super_verts.contains(&vid) {
-                    continue;
-                }
-                if vertex_in_diametral(dt.vertex(vid), cx, cy, rsq) {
-                    return Some(vid);
-                }
-            }
-        }
-    }
-    None
-}
-
-/// Core diametral-circle test: returns `true` if point `(px, py)` lies strictly
-/// inside the circle with centre `(cx, cy)` and squared radius `rsq`.
-///
-/// Uses a scale-relative tolerance: $\varepsilon = \max(r^2, 1) \cdot 10^{-14}$
-/// so that the threshold adapts to the coordinate magnitude.
-#[inline]
-fn in_diametral_circle(px: Real, py: Real, cx: Real, cy: Real, rsq: Real) -> bool {
-    let dx = px - cx;
-    let dy = py - cy;
-    let tol = rsq.max(1.0) * 1e-14;
-    dx * dx + dy * dy < rsq - tol
-}
-
-/// Test whether vertex `v` lies strictly inside the diametral circle
-/// centred at `(cx, cy)` with squared radius `rsq`.
-///
-/// Uses a scale-relative tolerance: $\varepsilon_{\text{rel}} =
-/// \max(r^2, 1) \cdot 10^{-14}$ so that the threshold adapts to the
-/// coordinate magnitude.
-#[inline]
-fn vertex_in_diametral(v: &PslgVertex, cx: Real, cy: Real, rsq: Real) -> bool {
-    in_diametral_circle(v.x, v.y, cx, cy, rsq)
+    star_a
+        .into_iter()
+        .chain(dt.triangles_around_vertex(b))
+        .flat_map(|tid| dt.triangle(tid).vertices)
+        .find(|&vid| encroaches(vid))
 }
 
 /// Check if a point `(px, py)` encroaches the segment between vertices
-/// `a` and `b`.
+/// `a` and `b`, that is, lies strictly inside its diametral circle.
 ///
-/// Uses a scale-relative tolerance so the test is stable across
-/// different coordinate ranges.
+/// The test is exact, so it holds at every scale: the midpoint of a segment
+/// encroaches it however short it is, and its endpoints never do.
 #[must_use]
 pub fn point_encroaches_segment(va: &PslgVertex, vb: &PslgVertex, px: Real, py: Real) -> bool {
-    let cx = (va.x + vb.x) * 0.5;
-    let cy = (va.y + vb.y) * 0.5;
-    let rsq = va.dist_sq(vb) * 0.25;
-    in_diametral_circle(px, py, cx, cy, rsq)
+    let p = PslgVertex::new(px, py).to_point2();
+    in_diametral_circle(&va.to_point2(), &vb.to_point2(), &p) == Orientation::Positive
 }
