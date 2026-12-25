@@ -6,7 +6,7 @@ use gaia::domain::geometry::normal::newell_normal;
 use leto::geometry::{Point3, Vector3};
 
 /// The accumulation loop of `newell_normal`, kept here as the reference its
-/// results are pinned to.
+/// directions are pinned to.
 fn legacy_sum<T: Scalar>(vertices: &[Point3<T>]) -> Vector3<T> {
     let mut normal = Vector3::<T>::zeros();
     for (curr, next) in vertices.iter().zip(vertices.iter().cycle().skip(1)) {
@@ -24,12 +24,9 @@ fn is_finite<T: Scalar>(normal: &Vector3<T>) -> bool {
 fn assert_legacy<T: Scalar>(vertices: &[Point3<T>]) {
     let sum = legacy_sum(vertices);
     let len = sum.norm();
-    // NaN passes the legacy `len < tolerance` degeneracy test.
-    let expected = if len < T::tolerance().into_base() {
-        None
-    } else {
-        Some(sum / len)
-    };
+    // None of these polygons has a sum near its rounding error, and a sum that
+    // is not finite passes the degeneracy test.
+    let expected = Some(sum / len);
     match (newell_normal(vertices), expected) {
         (None, None) => {}
         (Some(actual), Some(expected)) => {
@@ -67,18 +64,18 @@ fn assert_exact_variants<T: Scalar>(vertices: &[Point3<T>], expected: Option<Vec
     }
 }
 
-/// Triangles with exact doubled areas 9, 2, 1 and `T::tolerance().into_base()` under a
-/// large height. `1 + length` is not representable (the Two-Diff residual
-/// keeps it) and the native product `(half - 1)(half + 1)` rounds to `half^2`
-/// (the fused residual restores `half^2 - 1`), where `half = length / 2` is
-/// the largest power of two with `half + 1` representable. The unchanged
-/// `len < tolerance` test admits a doubled area equal to the tolerance (leto's
-/// scaled norm of `(0, 0, a)` is exactly `a`) and rejects half of it. The
-/// sliver's unscaled fan products `side^2` overflow; its doubled area
-/// `side^2 EPSILON` does not.
+/// Triangles with exact doubled areas 9, 2, 1 and `EPSILON^2` under a large
+/// height. `1 + length` is not representable (the Two-Diff residual keeps it)
+/// and the native product `(half - 1)(half + 1)` rounds to `half^2` (the fused
+/// residual restores `half^2 - 1`), where `half = length / 2` is the largest
+/// power of two with `half + 1` representable. Here the sum is exact, so the
+/// thin triangle has a normal, and only one with collinear corners has none.
+/// It used to be compared with `Scalar::tolerance`, a length, which made any
+/// triangle degenerate in a small enough unit. The sliver's unscaled fan
+/// products `side^2` overflow; its doubled area `side^2 EPSILON` does not.
 fn verify_exact_triangles<T: Scalar>(length: T, height: T, side: T) {
     let (z, one, three) = (T::from_int(0), T::from_int(1), T::from_int(3));
-    let (half, tolerance) = (length / T::from_int(2), T::tolerance().into_base());
+    let (half, thin) = (length / T::from_int(2), T::EPSILON * T::EPSILON);
     let at = |x, y| Point3::new(x, y, height);
     let tip = side + side * T::EPSILON;
     let sliver = |h| [(z, z), (side, side), (side, tip)].map(|(x, y)| Point3::new(x, y, h));
@@ -86,14 +83,14 @@ fn verify_exact_triangles<T: Scalar>(length: T, height: T, side: T) {
         [at(z, z), at(three, z), at(z, three)],
         [at(one, -length), at(-one, one), at(-one, z)],
         [at(z, z), at(half, half - one), at(half + one, half)],
-        [at(z, z), at(one, z), at(z, tolerance)],
+        [at(z, z), at(one, z), at(z, thin)],
         sliver(height),
         sliver(z),
     ] {
         assert_exact_variants(&triangle, Some(unit_z(1)));
     }
-    let rejected = [at(z, z), at(one, z), at(z, tolerance / T::from_int(2))];
-    assert_exact_variants(&rejected, None);
+    let collinear = [at(z, z), at(one, one), at(three, three)];
+    assert_exact_variants(&collinear, None);
 }
 
 /// Closed subloops through one shared vertex, so their doubled areas add to
@@ -128,10 +125,11 @@ fn verify_cancelling_subloops<T: Scalar>(length: T, height: T) {
 /// the pinned bits: at shift 0 the x term of the edge from `(0, 3 s, 2 s)`
 /// to the origin is the product of the stored `3 s` and `2 s`, whose odd
 /// parts multiply to more bits than `T` holds, while the first edge's x
-/// term, `(0 - 0) (0 + s)`, is exact in every operation. The doubled areas
-/// of the two slivers are the tolerance, which the `len < tolerance` test
-/// admits (leto's scaled norm of `(0, 0, a)` is exactly `a`), and half of it,
-/// which that test rejects.
+/// term, `(0 - 0) (0 + s)`, is exact in every operation. The slivers have one
+/// corner at the origin and doubled area `a`, and their z terms are `a` alone.
+/// The sums are exact there, so they have a normal at any thickness. Moved by
+/// `s = 1 / EPSILON` along `y`, the z terms are `-2 s` and `2 s + a`, which
+/// rounds to `2 s` for `a <= 1`, and the sum holds nothing but that error.
 fn verify_legacy_bits<T: Scalar>(large: T) {
     let (z, one) = (T::from_int(0), T::from_int(1));
     let seventh = one / T::from_int(7);
@@ -144,14 +142,13 @@ fn verify_legacy_bits<T: Scalar>(large: T) {
         assert_legacy(&points);
         assert_legacy(&points.map(|p| Point3::new(p.x * seventh, p.y * seventh, p.z * seventh)));
     }
-    let sliver = |area| [(z, z), (one, z), (z, area)].map(|(x, y)| Point3::new(x, y, z));
-    let (admitted, rejected) = (
-        T::tolerance().into_base(),
-        T::tolerance().into_base() / T::from_int(2),
-    );
+    let sliver =
+        |shift, area| [(z, z), (one, z), (z, area)].map(|(x, y)| Point3::new(x, y + shift, z));
     let up = Some(Vector3::new(z, z, one));
-    assert_eq!(newell_normal(&sliver(admitted)), up);
-    assert_eq!(newell_normal(&sliver(rejected)), None);
+    for area in [one, T::EPSILON, T::EPSILON * T::EPSILON] {
+        assert_eq!(newell_normal(&sliver(z, area)), up);
+        assert_eq!(newell_normal(&sliver(one / T::EPSILON, area)), None);
+    }
     for invalid in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for k in 0..9 {
             let mut points = [Point3::new(large, large, large); 3];
@@ -175,9 +172,8 @@ fn verify_legacy_bits<T: Scalar>(large: T) {
 /// cancelling; for `f64` that bit survives the whole scale, so the `f64` call
 /// checks that the four loop areas cancel and not the sharing. A difference
 /// `2 MAX` overflows before any scaling (once against only zero factors);
-/// beside it `faint` gives a doubled area `faint MAX` at least the tolerance,
-/// and for `f64` under four times it, so the halved vertices must count
-/// twice in the degeneracy test. The last sum, `root^2`, is not
+/// beside it `faint` gives a doubled area `faint MAX`, far below 1, that must
+/// survive the halving. The last sum, `root^2`, is not
 /// representable while its direction is. Each corner `(height, 0, 0),
 /// (-back, a, a), (0, 0, 0)` has an exact sum, a power of two times
 /// `(0, -1, 1)`, and exact scaled products, so its unit normal is

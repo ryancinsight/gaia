@@ -1,7 +1,5 @@
 //! Normal computation for triangles and polygon fans — generic over `T: Scalar`.
 
-use aequitas::systems::si::quantities::Area;
-
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::{Point3, Vector3};
 
@@ -10,7 +8,20 @@ use expansion::ExactSum;
 
 /// Compute the face normal of a triangle (CCW winding → outward).
 ///
-/// Returns `None` if the triangle is degenerate.
+/// Returns `None` if the triangle is degenerate; see [`triangle_cross`] for the
+/// condition.
+///
+/// # Example
+///
+/// ```
+/// use gaia::domain::geometry::normal::triangle_normal;
+/// use leto::geometry::{Point3, Vector3};
+///
+/// // A face with 1 µm edges, stored in metres.
+/// let (o, h) = (Point3::new(0.0_f32, 0.0, 0.0), 1e-6_f32);
+/// let normal = triangle_normal(&o, &Point3::new(h, 0.0, 0.0), &Point3::new(0.0, h, 0.0));
+/// assert_eq!(normal, Some(Vector3::new(0.0, 0.0, 1.0)));
+/// ```
 #[inline]
 #[must_use]
 pub fn triangle_normal<T: Scalar>(
@@ -24,12 +35,27 @@ pub fn triangle_normal<T: Scalar>(
 /// The cross product `(b − a) × (c − a)` of a triangle and its length (twice
 /// the area), or `None` if the triangle is degenerate.
 ///
-/// The one degeneracy gate for triangle normals: [`triangle_normal`] and
-/// vertex-normal recomputation both use it, so a face is either degenerate
-/// everywhere or nowhere. A face is degenerate when twice its area is below
-/// [`Scalar::tolerance`] read as an area — the historical numeric threshold;
-/// squaring the length tolerance would change which faces are degenerate
-/// (#267).
+/// The one degeneracy gate for triangles: [`triangle_normal`], vertex-normal
+/// recomputation and the removal of degenerate faces all use it, so a face is
+/// either degenerate everywhere or nowhere.
+///
+/// # Condition
+///
+/// A triangle is degenerate when its shortest altitude is at most
+/// `4 T::EPSILON` times its longest edge, that is when
+/// `|cross| ≤ 4 ε L²`. Both sides are areas, so the unit of length does not
+/// matter: the condition holds for a triangle exactly if it holds for its image
+/// under any scaling by a power of two that keeps the squared edges in the
+/// normal range of `T`. The order of the corners does not matter either, up to
+/// the rounding of `|cross|`.
+///
+/// The factor is where the computed direction stops being meaningful. Each
+/// component `p − q` of the cross product takes three roundings per product and
+/// one for the difference, so its error is at most `2 ε (|p| + |q|)`. By the
+/// Cauchy–Schwarz inequality the error vector is no longer than
+/// `2 √2 ε |b − a| |c − a| < 3 ε L²`. A triangle that passes therefore has a
+/// normal within 45° of that of its stored corners, and the error falls in
+/// proportion as the altitude grows; one that fails may have any.
 #[inline]
 #[must_use]
 pub fn triangle_cross<T: Scalar>(
@@ -37,10 +63,16 @@ pub fn triangle_cross<T: Scalar>(
     b: &Point3<T>,
     c: &Point3<T>,
 ) -> Option<(Vector3<T>, T)> {
-    let cross = (b - a).cross(c - a);
+    let (ab, ac) = (b - a, c - a);
+    let cross = ab.cross(ac);
     let len = cross.norm();
-    if Area::from_base(len) < Area::from_base(T::tolerance().into_base()) {
-        return None;
+    let (first, second) = (ab.norm_squared(), ac.norm_squared());
+    // `L² ≤ 2 (|ab|² + |ac|²)` spares most triangles the third edge.
+    if len <= T::from_int(8) * T::EPSILON * (first + second) {
+        let longest_squared = first.max_scalar(second).max_scalar((c - b).norm_squared());
+        if len <= T::from_int(4) * T::EPSILON * longest_squared {
+            return None;
+        }
     }
     Some((cross, len))
 }
@@ -198,10 +230,11 @@ fn finite_point<T: Scalar>(point: &Point3<T>) -> bool {
 ///
 /// # Contract
 ///
-/// - Finite accumulated components give the legacy result bit for bit,
-///   rounding error included: a distant polygon whose sums stay finite is
-///   not corrected. A nonfinite vertex also gives the legacy result, so NaN
-///   and infinity propagate as before.
+/// - Finite accumulated components give the direction of the plain sum bit
+///   for bit, rounding error included: a distant polygon whose sums stay finite
+///   is not corrected, only recognized as degenerate once its sum is all
+///   rounding error. A nonfinite vertex also gives the result of the plain sum,
+///   so NaN and infinity propagate.
 /// - Otherwise a cold path recomputes the Newell sum `S` as the fan anchored
 ///   at the first vertex, scaled by a power of two `c^2 <= 1` under which no
 ///   operation overflows. Differences from the anchor are unevaluated pairs
@@ -213,10 +246,14 @@ fn finite_point<T: Scalar>(point: &Point3<T>) -> bool {
 ///   Dividing by `c^2`, terms of `S` below `eta / c^2` are lost: a polygon
 ///   whose sum is that small beside differences that large can be reported
 ///   degenerate or misdirected.
-/// - The polygon is degenerate when the rounded length of the expansion
-///   values, divided by `c^2`, is below the tolerance. A length that
-///   overflows is not degenerate, so a direction is returned even where `S`
-///   is not representable.
+/// - The polygon is degenerate when `S` cannot be told from zero, whatever
+///   the unit of length. A finite sum of `n` terms carries an error of up to
+///   `(n + 2) EPSILON / 2` times the sum of the magnitudes of its terms: three
+///   roundings per term and one per addition. It is degenerate when its length
+///   is not above that. On the cold path the sum is exact up to the bound
+///   above, and only a zero one is degenerate. A length that overflows is not
+///   degenerate, so a direction is returned even where `S` is not
+///   representable.
 /// - Expansion values all below 1 are first multiplied by `1 / EPSILON`,
 ///   exactly, so their length is never subnormal. Summing each expansion, the
 ///   length and the division round; no bound on those is stated here.
@@ -231,12 +268,21 @@ pub fn newell_normal<T: Scalar>(vertices: &[Point3<T>]) -> Option<Vector3<T>> {
     }
     let mut normal = Vector3::<T>::zeros();
     let n = vertices.len();
+    // Error of one operation, scaled into each term so that it cannot overflow.
+    let half_epsilon = T::EPSILON / T::from_int(2);
+    let mut error = <T as eunomia::NumericElement>::ZERO;
     for i in 0..n {
         let curr = &vertices[i];
         let next = &vertices[(i + 1) % n];
-        normal[0] += (curr.y - next.y) * (curr.z + next.z);
-        normal[1] += (curr.z - next.z) * (curr.x + next.x);
-        normal[2] += (curr.x - next.x) * (curr.y + next.y);
+        let terms = [
+            (curr.y - next.y) * (curr.z + next.z),
+            (curr.z - next.z) * (curr.x + next.x),
+            (curr.x - next.x) * (curr.y + next.y),
+        ];
+        for (axis, term) in terms.into_iter().enumerate() {
+            normal[axis] += term;
+            error += term.abs() * half_epsilon;
+        }
     }
     if ![normal.x, normal.y, normal.z]
         .into_iter()
@@ -245,7 +291,7 @@ pub fn newell_normal<T: Scalar>(vertices: &[Point3<T>]) -> Option<Vector3<T>> {
         return recover_newell(vertices, normal);
     }
     let len = normal.norm();
-    if len < T::tolerance().into_base() {
+    if len <= error * T::from_usize(n + 2) {
         return None;
     }
     Some(normal / len)
@@ -255,28 +301,26 @@ pub fn newell_normal<T: Scalar>(vertices: &[Point3<T>]) -> Option<Vector3<T>> {
 #[inline(never)]
 fn recover_newell<T: Scalar>(vertices: &[Point3<T>], legacy: Vector3<T>) -> Option<Vector3<T>> {
     let one = <T as eunomia::NumericElement>::ONE;
-    let (sum, grow) = if vertices.iter().all(finite_point) {
+    let sum = if vertices.iter().all(finite_point) {
         scaled_fan_sum(vertices)
     } else {
-        (legacy, one)
+        legacy
     };
     // A subnormal length rounds to a multiple of `eta`, far from the true one.
     // Values all below 1 take the power of two `lift = 1 / EPSILON` exactly;
     // the largest is then zero or at least `eta / EPSILON`, the least normal
     // value. A legacy sum has a nonfinite component and keeps its bits.
     let small = (0..3).all(|axis| sum[axis].abs() < one);
-    let lift = if small { one / T::EPSILON } else { one };
-    let normal = if small { sum * lift } else { sum };
+    let normal = if small { sum * (one / T::EPSILON) } else { sum };
     let len = normal.norm();
-    // `grow = 1 / c` and `lift` are powers of two: each product is exact or infinite.
-    if len * grow * grow < T::tolerance().into_base() * lift {
+    if len == <T as eunomia::NumericElement>::ZERO {
         return None;
     }
     Some(normal / len)
 }
 
-/// The collapsed expansions of `c^2 S` and `1 / c`; see `newell_normal`.
-fn scaled_fan_sum<T: Scalar>(vertices: &[Point3<T>]) -> (Vector3<T>, T) {
+/// The collapsed expansions of `c^2 S`; see `newell_normal`.
+fn scaled_fan_sum<T: Scalar>(vertices: &[Point3<T>]) -> Vector3<T> {
     let (zero, one, two) = (T::from_int(0), T::from_int(1), T::from_int(2));
     let (half, origin) = (one / two, &vertices[0]);
     // Half the largest coordinate difference from the anchor, up to rounding;
@@ -287,10 +331,10 @@ fn scaled_fan_sum<T: Scalar>(vertices: &[Point3<T>]) -> (Vector3<T>, T) {
         .fold(zero, T::max_scalar);
     // Vertices are halved only where a difference could overflow; `shrink`
     // is then so small that the bit a subnormal loses stays far below `eta`.
-    let (pre, mut grow) = if reach < T::max_value() / T::from_int(4) {
-        (one, one)
+    let pre = if reach < T::max_value() / T::from_int(4) {
+        one
     } else {
-        (half, two)
+        half
     };
     // A difference is at most `2 reach`, so a scaled product is at most
     // `4 (reach shrink)^2`. Each of the `n - 2` fan triangles adds, per axis,
@@ -304,7 +348,6 @@ fn scaled_fan_sum<T: Scalar>(vertices: &[Point3<T>]) -> (Vector3<T>, T) {
     let mut shrink = one;
     while (reach * shrink) * (reach * shrink) > budget {
         shrink *= half;
-        grow *= two;
     }
     let mut previous = compensated_difference(&vertices[1], origin, pre);
     let mut sums: [ExactSum<T>; 3] = core::array::from_fn(|_| ExactSum::new());
@@ -321,7 +364,7 @@ fn scaled_fan_sum<T: Scalar>(vertices: &[Point3<T>]) -> (Vector3<T>, T) {
         }
         previous = current;
     }
-    (Vector3::from(sums.map(|sum| sum.estimate())), grow)
+    Vector3::from(sums.map(|sum| sum.estimate()))
 }
 
 // Two-Diff of `pre`-scaled coordinates: each low part is the exact rounding
@@ -344,41 +387,50 @@ fn compensated_difference<T: Scalar>(
 
 /// Compute vertex normal by averaging adjacent face normals.
 ///
-/// Returns normalised average, or `None` if all normals cancel.
+/// Returns the normalised average, or `None` if the normals cancel, that is if
+/// their sum is no longer than the rounding error it may carry. The length of
+/// the normals does not matter to that decision.
 #[inline]
 pub fn average_normal<'a, T: Scalar + 'a>(
     face_normals: impl Iterator<Item = &'a Vector3<T>>,
 ) -> Option<Vector3<T>> {
-    let mut sum = Vector3::<T>::zeros();
-    let mut count = 0usize;
-    for n in face_normals {
-        sum += *n;
-        count += 1;
-    }
-    if count == 0 {
-        return None;
-    }
-    let len = sum.norm();
-    if len < T::tolerance().into_base() {
-        return None;
-    }
-    Some(sum / len)
+    direction_of_sum(face_normals.copied())
 }
 
 /// Angle-weighted vertex normal: weight each face normal by the interior angle.
 ///
 /// `faces`: iterator of `(face_normal, angle_at_vertex)` pairs.
+///
+/// Returns `None` if the weighted normals cancel, as [`average_normal`] does.
+/// A small total angle is not a reason: the normal at the tip of a needle is
+/// as well defined as any other.
 #[inline]
 pub fn angle_weighted_normal<T: Scalar>(
     faces: impl Iterator<Item = (Vector3<T>, T)>,
 ) -> Option<Vector3<T>> {
+    direction_of_sum(faces.map(|(normal, angle)| normal * angle))
+}
+
+/// The unit vector along a sum, or `None` if the terms cancel.
+///
+/// `n` additions and one earlier rounding of each term leave an error of up to
+/// `n EPSILON` times the summed lengths.
+#[inline]
+fn direction_of_sum<T: Scalar>(terms: impl Iterator<Item = Vector3<T>>) -> Option<Vector3<T>> {
     let mut sum = Vector3::<T>::zeros();
-    for (normal, angle) in faces {
-        sum += normal * angle;
+    let mut lengths = <T as eunomia::NumericElement>::ZERO;
+    let mut count = 0usize;
+    for term in terms {
+        sum += term;
+        lengths += term.norm();
+        count += 1;
     }
     let len = sum.norm();
-    if len < T::tolerance().into_base() {
+    if len <= T::from_usize(count) * T::EPSILON * lengths {
         return None;
     }
     Some(sum / len)
 }
+
+#[cfg(test)]
+mod tests;
