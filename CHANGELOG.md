@@ -4,6 +4,10 @@
 
 ### Changed
 
+- `CellQualityReport` has a new field, `folded_face_count`, so code that builds
+  one by hand has to name it. `high_skewness_count` counts faces above
+  `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness is now on;
+  it was 0.85 on another scale.
 - Indexed Booleans no longer copy out-of-band operands to normalize them.
   Positions are read through the coordinate transform as they are welded into
   the shared pool, the vertex remap is a flat table instead of a hash map, and
@@ -111,6 +115,25 @@
   exits with 1. See [#338](https://github.com/ryancinsight/gaia/issues/338).
 - Welding a vertex more than about 9e18 weld cells from the origin no longer
   overflows the neighbour search, which panicked in builds with overflow checks.
+- `TetrahedralQualityCriteria::classify` accepts a normalized volume up to
+  `1 + 32 EPSILON`. The regular tetrahedron has the largest one, exactly 1, and
+  a quarter of regular cells in `f64` and 40% in `f32` were `Invalid`, as theirs
+  was rounded up. See [#264](https://github.com/ryancinsight/gaia/issues/264).
+- `face_non_orthogonality` keeps the sign of the angle, as OpenFOAM does. A cell
+  folded back over its neighbour gives up to 180° instead of 0°, and a face
+  without area 90°. `CellQualityReport::folded_face_count` counts every face with
+  both cells on one side, including folds too shallow for the angle to show.
+  See [#265](https://github.com/ryancinsight/gaia/issues/265).
+- `face_skewness` is OpenFOAM's: the distance is divided by the extent of the
+  face in that direction, or a fifth of the distance between the cells, and no
+  longer by the distance from the owner. `cell_centroid` is the volume centroid
+  of any cell with closed faces, instead of the mean of its corners, which is off
+  for all but tetrahedra and parallelepipeds. `cell_quality_report` finds each
+  centroid once, and takes 25 ms for 135k tetrahedra instead of 150 ms.
+  See [#266](https://github.com/ryancinsight/gaia/issues/266).
+- The documentation of `QualityThresholds::max_aspect_ratio` names its default,
+  10.0, and its scale. The value is unchanged.
+  See [#270](https://github.com/ryancinsight/gaia/issues/270).
 
 ### Added
 
@@ -123,6 +146,8 @@
 - `stl::read_stl_bytes` reads an STL already in memory without copying it, and
   `stl::StlFormat::detect` tells the two encodings apart by the size rule
   `read_stl` uses.
+- `triangle::verdict_aspect_ratio` is the aspect ratio of the Verdict library, 1
+  for an equilateral triangle, for limits that other tools state on that scale.
 
 ## [0.12.0] - 2026-12-21
 
