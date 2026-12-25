@@ -93,22 +93,13 @@ fn retain_largest_component_skips_reconstruction_when_all_components_are_kept() 
     assert_eq!(mesh.boundary_label(FaceId::from_usize(0)), Some("first"));
 }
 
-/// `orient_outward` seeds every component from its own extremal face.
+/// `orient_outward` repairs every component on its own.
 ///
-/// The seed rule is "the unvisited non-degenerate face with the maximum
-/// centroid X", re-evaluated for each component.  The three cubes below are
-/// added in the order `x = 10`, `x = 5`, `x = 20`, and each is wound
-/// inward, so every component needs repair and the seed order
-/// (`20`, `10`, `5`) is not the face-index order.  A cube is used rather
-/// than a tetrahedron because a tetrahedron's three apex faces tie for the
-/// maximum centroid X, which leaves the seed's sign heuristic free to pick
-/// either winding; a cube's `+X` face is the unique maximum.
-///
-/// Each cube has volume 1, so three repaired components sum to 3.  A cursor
-/// that fails to advance past a visited entry — or a single global ordering
-/// — leaves one component inward, which reads 1 instead.
+/// The three cubes below are added in the order `x = 10`, `x = 5`, `x = 20`,
+/// and each is wound inward. Each has volume 1, so three repaired components
+/// sum to 3. One left inward reads 1 instead.
 #[test]
-fn orient_outward_seeds_each_component_from_its_own_extremum() {
+fn orient_outward_repairs_each_component() {
     let mut mesh: IndexedMesh<f64> = IndexedMesh::with_cell_size(1.0e-6);
 
     for offset_x in [10.0_f64, 5.0, 20.0] {
@@ -161,8 +152,7 @@ fn orient_outward_seeds_each_component_from_its_own_extremum() {
     );
     assert!(
         (volume - 3.0).abs() < 1.0e-9,
-        "three outward unit cubes must sum to 3; got {volume}, which means \
-             a component was seeded from the wrong extremum"
+        "three outward unit cubes must sum to 3; got {volume}"
     );
 }
 
@@ -236,14 +226,13 @@ fn inward_tet() -> IndexedMesh<f64> {
 /// **Statement**: For a closed, orientable triangulated manifold,
 /// the divergence-theorem signed volume is positive iff all face
 /// normals point outward.  `orient_outward` must correct a
-/// fully-inward mesh to positive signed volume via the global
-/// flip fallback.
+/// fully-inward mesh to positive signed volume.
 ///
 /// **Proof**: The signed volume integral
 /// $V = \frac{1}{6} \sum_f \mathbf{a} \cdot (\mathbf{b} \times \mathbf{c})$
 /// changes sign under face reversal (swapping two vertices negates
-/// the cross product).  `orient_outward`'s signed-volume check
-/// detects $V < 0$ and flips every face, yielding $V > 0$.
+/// the cross product).  `orient_outward` detects $V < 0$ for the
+/// component and flips its faces, yielding $V > 0$.
 #[allow(clippy::doc_markdown)] // LaTeX math identifiers, not Rust items
 #[test]
 fn orient_outward_corrects_all_inward_tet() {
@@ -316,14 +305,14 @@ fn orient_outward_preserves_correct_winding() {
 
 /// # Theorem — BFS Disconnected-Component Completeness
 ///
-/// **Statement**: The outer loop in `orient_outward` re-seeds BFS
-/// for every connected component.  Two disjoint tetrahedra must
+/// **Statement**: `orient_outward` starts a BFS in every
+/// connected component.  Two disjoint tetrahedra must
 /// both be oriented outward, with total positive signed volume
 /// equal to the sum of their individual volumes.
 ///
 /// **Proof**: After the first component's BFS exhausts its connected
-/// faces, the seed-search finds the next unvisited non-degenerate
-/// face and starts a fresh BFS.  Inductive application shows all
+/// faces, the search finds the next unvisited face and starts a
+/// fresh BFS.  Inductive application shows all
 /// components are covered.
 #[test]
 fn orient_outward_two_disjoint_tets() {

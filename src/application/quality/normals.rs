@@ -6,41 +6,33 @@
 //!
 //! ## Algorithm
 //!
-//! 1. Build a half-edge adjacency map `(v_i, v_j) → face_idx`.
-//! 2. Identify the face with the most extreme vertex (maximum X coordinate).
-//!    For this face the outward direction is unambiguous: the face normal must
-//!    have a **positive X component** to point away from the solid.
-//! 3. Assign that seed face an `Outward` orientation based on sign of `n.x`.
-//! 4. **Manifold BFS flood**: propagate orientation to all adjacent faces via
-//!    the shared half-edge graph.  Two faces sharing edge (A→B) and (B→A) have
-//!    consistent winding (both outward or both inward); sharing (A→B) and (A→B)
-//!    (same direction) indicates a winding flip between the two faces.
-//! 5. Faces unreachable from the seed (disconnected patches) are re-seeded
-//!    from an unvisited extremal face.
-//! 6. Count outward / inward from BFS labels; compute vertex-normal alignment.
+//! A face counts as outward when [`IndexedMesh::orient_outward`] would keep its
+//! winding. Both use the same decision, made for each shell of the mesh from
+//! its own volume and its nesting depth:
 //!
-//! ## Properties
+//! - Separate bodies are judged separately.
+//! - The wall of a cavity is outward when its normals point into the cavity,
+//!   away from the material.
+//! - For a surface with a boundary, outward is away from the mean of its
+//!   corners, and a flat one is judged by the majority of its faces.
 //!
-//! - **Correct for non-convex meshes**: CSG difference, tori, concave shapes
-//!   all produce `inward_faces = 0` when winding is globally consistent.
-//! - **O(F + E)** time and space.
-//! - **No centroid**: eliminates the false-positive bias of the old heuristic.
+//! No single face decides, so non-convex shapes need no special treatment.
 //!
 //! ## Interpretation
 //!
-//! | `inward_faces / total_faces` | Likely cause                              |
-//! |------------------------------|-------------------------------------------|
-//! | 0%                           | Globally consistent outward winding       |
-//! | < 5%                         | Acceptable; isolated CDT seam artefacts   |
-//! | > 10%                        | Winding problem; check Boolean op result  |
-//! | ≈ 50%                        | Mixed winding; mesh likely non-manifold   |
+//! | `inward_faces / total_faces` | Likely cause                                   |
+//! |------------------------------|------------------------------------------------|
+//! | 0%                           | Every face outward                             |
+//! | < 5%                         | Acceptable; isolated CDT seam artefacts        |
+//! | > 10%                        | Winding problem; check Boolean op result       |
+//! | ≈ 50%                        | Mixed winding, or one of two bodies inside out |
 //!
 //! `face_vertex_alignment_mean` near 1.0 means stored vertex normals agree with
 //! computed face normals (good for smooth-shaded rendering and CFD post-processing).
 
-use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::{Real, Vector3r};
 use crate::domain::geometry::normal::triangle_normal;
+use crate::domain::mesh::shells::{face_windings, FaceWinding};
 use crate::domain::mesh::IndexedMesh;
 use eunomia::FloatElement;
 
@@ -58,11 +50,10 @@ use eunomia::FloatElement;
 ///   face whose stored vertex normals point opposite to the winding normal
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormalAnalysis {
-    /// Number of faces whose computed normal is consistent with the outward
-    /// manifold orientation (determined by BFS flood from the extremal seed face).
+    /// Number of faces whose normal points out of the solid.
     pub outward_faces: usize,
-    /// Number of faces whose computed normal is inconsistent with the outward
-    /// manifold orientation (flipped winding relative to neighbours).
+    /// Number of faces whose normal points into the solid; the faces that
+    /// [`IndexedMesh::orient_outward`] would flip.
     pub inward_faces: usize,
     /// Number of degenerate (zero-area) faces skipped during analysis.
     pub degenerate_faces: usize,
@@ -120,10 +111,11 @@ impl NormalAnalysis {
 
 /// Analyse the normal orientation of every face in `mesh`.
 ///
-/// Uses a **manifold BFS flood** seeded from the face with the most extreme
-/// vertex to determine globally consistent outward orientation.  This is
-/// correct for any closed orientable 2-manifold, including non-convex CSG
-/// difference solids, tori, and re-entrant geometries.
+/// The outward side is decided per shell from its signed volume and nesting
+/// depth, as [`IndexedMesh::orient_outward`] does; see the module docs. This is
+/// correct for any set of closed orientable 2-manifolds that do not cross,
+/// including non-convex CSG difference solids, tori, cavities and separate
+/// bodies.
 ///
 /// # Arguments
 ///
@@ -168,71 +160,20 @@ pub fn analyze_normals(mesh: &IndexedMesh) -> NormalAnalysis {
         face_normals.push(triangle_normal(a, b, c));
     }
 
-    // ── Step 2: build half-edge adjacency (directed edge → face index) ───────
-    //
-    // half_edge[(v_i, v_j)] = face_idx of the face that has directed edge i→j.
-    // For a manifold mesh every directed edge appears in exactly one face.
-    //
-    // Uses `hashbrown::HashMap` for consistent performance with the rest of
-    // the mesh pipeline (lower overhead than std HashMap).
-    let mut half_edge: hashbrown::HashMap<(VertexId, VertexId), usize> =
-        hashbrown::HashMap::with_capacity(n_faces * 3);
-    for (fi, face) in face_list.iter().enumerate() {
-        let v = face.vertices;
-        for k in 0..3 {
-            let j = (k + 1) % 3;
-            half_edge.insert((v[k], v[j]), fi);
+    // Faces without area have no normal to point anywhere.
+    let (mut outward, mut inward, mut degen) = (0usize, 0usize, 0usize);
+    for (winding, normal) in face_windings(&mesh.vertices, face_list)
+        .into_iter()
+        .zip(&face_normals)
+    {
+        match (winding, normal) {
+            (FaceWinding::Outward, Some(_)) => outward += 1,
+            (FaceWinding::Inward, Some(_)) => inward += 1,
+            _ => degen += 1,
         }
     }
 
-    // ── Step 3: BFS flood orientation from extremal seeds ───────────────────
-    let orientation = flood_orientation_bfs(face_list, &face_normals, &half_edge, mesh);
-
-    // ── Step 4: count outward / inward / degenerate ──────────────────────────
-    let mut outward = 0usize;
-    let mut inward = 0usize;
-    let mut degen = 0usize;
-
-    for fi in 0..n_faces {
-        if face_normals[fi].is_none() {
-            degen += 1;
-        } else {
-            match orientation[fi] {
-                Some(true) => outward += 1,
-                Some(false) => inward += 1,
-                None => degen += 1, // unreachable non-manifold fragment
-            }
-        }
-    }
-
-    // ── Signed-volume verification ──────────────────────────────────────────
-    //
-    // The max-vertex-X seed heuristic assumes the extreme face's outward
-    // normal has non-negative X.  This fails for concave CSG results
-    // (e.g., N-ary Intersection/Difference producing pocket-like shapes).
-    //
-    // The divergence-theorem signed volume is the ground truth:
-    //   - signed_vol > 0 → winding is outward  → BFS should label majority as outward
-    //   - signed_vol < 0 → winding is inward   → BFS should label majority as inward
-    //
-    // When BFS disagrees with the signed-volume sign, the seed heuristic
-    // was wrong.  Swap outward ↔ inward to match reality.
-    let signed_vol: Real = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, face)| {
-            (
-                mesh.vertices.position(face.vertices[0]),
-                mesh.vertices.position(face.vertices[1]),
-                mesh.vertices.position(face.vertices[2]),
-            )
-        }),
-    );
-    let bfs_says_outward = outward >= inward;
-    let vol_says_outward = signed_vol >= 0.0;
-    if bfs_says_outward != vol_says_outward {
-        std::mem::swap(&mut outward, &mut inward);
-    }
-
-    // ── Step 5: face ↔ vertex-normal alignment statistics ───────────────────
+    // Face ↔ vertex-normal alignment statistics.
     let mut asum: Real = 0.0;
     let mut acnt = 0usize;
     let mut amin: Real = 1.0;
@@ -265,86 +206,6 @@ pub fn analyze_normals(mesh: &IndexedMesh) -> NormalAnalysis {
         },
         face_vertex_alignment_min: if acnt > 0 { amin } else { 0.0 },
     }
-}
-
-// ── Private helpers ───────────────────────────────────────────────────────────
-
-use crate::infrastructure::storage::face_store::FaceData;
-
-/// BFS orientation flood from extremal seeds.
-///
-/// Returns `orientation[fi]`: `Some(true)` = outward-consistent, `Some(false)` =
-/// inward-consistent, `None` = degenerate or unreachable non-manifold fragment.
-///
-/// Handles disconnected components via a cursor-based outer loop — O(F) total work.
-fn flood_orientation_bfs(
-    face_list: &[FaceData],
-    face_normals: &[Option<Vector3r>],
-    half_edge: &hashbrown::HashMap<(VertexId, VertexId), usize>,
-    mesh: &IndexedMesh,
-) -> Vec<Option<bool>> {
-    let n_faces = face_list.len();
-    let mut orientation: Vec<Option<bool>> = vec![None; n_faces];
-    let mut seed_cursor = 0usize;
-    let mut queue = std::collections::VecDeque::with_capacity(n_faces);
-
-    loop {
-        while seed_cursor < n_faces
-            && (orientation[seed_cursor].is_some() || face_normals[seed_cursor].is_none())
-        {
-            seed_cursor += 1;
-        }
-        if seed_cursor >= n_faces {
-            break;
-        }
-        let mut best_x = f64::NEG_INFINITY;
-        let mut seed_fi = seed_cursor;
-        for fi in seed_cursor..n_faces {
-            if orientation[fi].is_some() || face_normals[fi].is_none() {
-                continue;
-            }
-            for &vid in &face_list[fi].vertices {
-                let px = mesh.vertices.position(vid).x;
-                if px > best_x {
-                    best_x = px;
-                    seed_fi = fi;
-                }
-            }
-        }
-        // Invariant: face_normals[seed_fi].is_some() — cursor exits with is_some();
-        // scan only updates seed_fi for is_some() faces.
-        let Some(seed_normal) = face_normals[seed_fi] else {
-            continue;
-        };
-        orientation[seed_fi] = Some(seed_normal.x >= 0.0);
-        queue.clear();
-        queue.push_back(seed_fi);
-        while let Some(fi) = queue.pop_front() {
-            // Invariant: orientation is set before each push_back.
-            let Some(is_outward) = orientation[fi] else {
-                continue;
-            };
-            let v = face_list[fi].vertices;
-            for k in 0..3 {
-                let j = (k + 1) % 3;
-                let va = v[k];
-                let vb = v[j];
-                if let Some(&nfi) = half_edge.get(&(vb, va)) {
-                    if orientation[nfi].is_none() && face_normals[nfi].is_some() {
-                        orientation[nfi] = Some(is_outward);
-                        queue.push_back(nfi);
-                    }
-                } else if let Some(&nfi) = half_edge.get(&(va, vb))
-                    && orientation[nfi].is_none()
-                    && face_normals[nfi].is_some()
-                {
-                    orientation[nfi] = Some(!is_outward);
-                    queue.push_back(nfi);
-                }
-            }
-        }
-    }
-    orientation
 }
 
 #[cfg(test)]
