@@ -11,9 +11,52 @@
   of rebuilding it at once. Results are unchanged; operand preparation for two
   80k-vertex spheres takes 59 ms instead of 77 ms and no longer holds a second
   copy of each operand. See [#402](https://github.com/ryancinsight/gaia/issues/402).
+- A `Cdt` covers what the segments enclose. The notches of a non-convex outline
+  are no longer meshed, refined and exported: an L-shape of area 3 came out as
+  its hull of area 3.5. `Cdt::try_from_pslg_in` with `CdtDomain::ConvexHull`
+  gives the former domain. Segments that enclose nothing still leave the convex
+  hull. See [#310](https://github.com/ryancinsight/gaia/issues/310).
+- `Cdt::constrained_edges` and `is_constrained` name edges of the mesh only. A
+  segment with vertices on it is present as the edges between them, and one
+  outside the domain not at all.
+- Building a CDT and refining it no longer has quadratic parts. Validation
+  compared all pairs of vertices and of segments, refinement searched all
+  segments for every vertex, and each hole swept all triangles. Vertices go in
+  in randomized rounds, so points on facing curves take expected `O(n log n)`
+  as well. With 100k vertices in a square, a CDT takes 0.2 s instead of 5.5 s.
 
 ### Fixed
 
+- Every segment of a valid PSLG is in the CDT. Flips could lose the edges still
+  to be crossed, a Steiner point put on the segment made it impossible to
+  recover, and a vertex lying on a segment left it out, which let the hole fill
+  delete the whole domain. All of these reported success. A segment now becomes
+  a chain of constrained edges between the vertices on it, no vertex is added,
+  and the mesh is constrained Delaunay after every segment.
+  See [#301](https://github.com/ryancinsight/gaia/issues/301),
+  [#305](https://github.com/ryancinsight/gaia/issues/305),
+  [#329](https://github.com/ryancinsight/gaia/issues/329) and
+  [#333](https://github.com/ryancinsight/gaia/issues/333).
+- `RuppertRefiner` keeps the segments it refines and leaves no triangle above
+  the bound. New vertices erased the constraint of the edges around them, so
+  later flips removed input segments, and a triangle whose circumcenter was
+  rejected was forgotten. Refinement ends for any input angle; triangles across
+  an angle below 60° stay, as in Shewchuk's Triangle.
+  See [#320](https://github.com/ryancinsight/gaia/issues/320) and
+  [#324](https://github.com/ryancinsight/gaia/issues/324).
+- `off_center` is Üngör's off-center, at `l(β + √(β² − ¼))` from the shortest
+  edge instead of `β·l`, which replaced circumcenters that were near enough.
+  See [#325](https://github.com/ryancinsight/gaia/issues/325).
+- Refinement does not depend on the unit of length. Encroachment is decided
+  exactly, and a triangle is degenerate relative to its own size. Below 2e-7 no
+  segment was ever encroached and every triangle counted as bad.
+  See [#308](https://github.com/ryancinsight/gaia/issues/308).
+- `DelaunayTriangulation` covers the convex hull. Flat hull triangles were
+  missing if their circumcircle reached the super triangle, and
+  `convex_hull_vertices` named interior vertices next to them.
+  See [#299](https://github.com/ryancinsight/gaia/issues/299).
+- `is_k_connected` and `min_vertex_connectivity` look at all vertices of a
+  refined mesh. They took the super triangle for the last three.
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
   ray parameters overflow. The selected outgoing face is returned with an
   infinite distance.
@@ -71,6 +114,12 @@
 
 ### Added
 
+- `Cdt::segment_of` tells which segment of the PSLG a constrained edge is part
+  of, also after refinement has split it.
+- `RuppertRefiner::unrefined_triangles` counts the triangles that still exceed
+  the bounds, for a run that stops at the limit on Steiner points.
+- `predicates::in_diametral_circle` is an exact test for the circle on a
+  segment.
 - `stl::read_stl_bytes` reads an STL already in memory without copying it, and
   `stl::StlFormat::detect` tells the two encodings apart by the size rule
   `read_stl` uses.
