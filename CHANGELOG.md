@@ -23,7 +23,7 @@
   compared all pairs of vertices and of segments, refinement searched all
   segments for every vertex, and each hole swept all triangles. Vertices go in
   in randomized rounds, so points on facing curves take expected `O(n log n)`
-  as well. With 100k vertices in a square, a CDT takes 0.2 s instead of 5.5 s.
+  as well. With 100k vertices in a square, a CDT takes 0.3 s instead of 5.5 s.
 
 ### Fixed
 
