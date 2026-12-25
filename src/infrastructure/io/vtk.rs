@@ -6,6 +6,7 @@ use hashbrown::HashMap;
 use std::io::Write;
 
 use crate::domain::core::error::{MeshError, MeshResult};
+use crate::domain::core::index::{HalfEdgeKey, VertexKey};
 use crate::domain::mesh::{HalfEdgeMesh, IndexedMesh};
 use crate::infrastructure::permission::GhostToken;
 use crate::infrastructure::storage::face_store::FaceStore;
@@ -80,11 +81,17 @@ pub fn write_vtk_indexed<W: Write>(writer: &mut W, mesh: &IndexedMesh) -> MeshRe
 
 /// Write a [`HalfEdgeMesh`] as a VTK legacy ASCII unstructured grid.
 ///
-/// Vertex keys are mapped to sequential indices 0..n in iteration order.
-/// Only triangular faces (those with exactly 3 vertices) are emitted.
-/// The VTK cell type is always `5` (`VTK_TRIANGLE`).
+/// Vertex keys are mapped to sequential indices 0..n in iteration order. Every
+/// face is written as one cell with the vertices of its half-edge loop: a
+/// triangle as `VTK_TRIANGLE` (type 5), a longer loop as `VTK_POLYGON`
+/// (type 7).
 ///
 /// # Errors
+///
+/// Returns [`MeshError::Other`] if a face's half-edge loop is broken: it runs
+/// into a key that is not in the mesh, never returns to its first half-edge, or
+/// has fewer than three vertices. The loops are walked before anything is
+/// written, so `writer` is untouched in that case.
 ///
 /// Returns [`MeshError::Io`] if writing the VTK header, point list, cell
 /// connectivity, or cell-type table fails.
@@ -94,16 +101,29 @@ pub fn write_vtk_he<'id, W: Write>(
     token: &GhostToken<'id>,
 ) -> MeshResult<()> {
     // Build a sequential index for every vertex key.
-    let vertex_keys: Vec<_> = mesh.vertex_keys().collect();
-    let n_verts = vertex_keys.len();
-    let vertex_index: HashMap<_, usize> = vertex_keys
-        .iter()
+    let vertex_index: HashMap<VertexKey, usize> = mesh
+        .vertex_keys()
         .enumerate()
-        .map(|(i, &k)| (k, i))
+        .map(|(index, key)| (key, index))
         .collect();
 
-    let face_keys: Vec<_> = mesh.face_keys().collect();
-    let n_faces = face_keys.len();
+    // The size of the cell table comes before the table, so the loops are
+    // walked first: vertex indices end to end, and where each face's stop.
+    let n_faces = mesh.face_count();
+    let mut connectivity: Vec<usize> = Vec::with_capacity(n_faces * 3);
+    let mut ends: Vec<usize> = Vec::with_capacity(n_faces);
+    for (face, cell) in mesh.faces.iter() {
+        let first = cell.borrow(token).half_edge;
+        append_loop(mesh, token, first, &vertex_index, &mut connectivity).map_err(|defect| {
+            MeshError::Other(format!("the half-edge loop of face {face:?} {defect}"))
+        })?;
+        ends.push(connectivity.len());
+    }
+    let cells = || {
+        ends.iter().scan(0, |start, &end| {
+            Some(&connectivity[std::mem::replace(start, end)..end])
+        })
+    };
 
     writeln!(writer, "# vtk DataFile Version 3.0").map_err(MeshError::Io)?;
     writeln!(writer, "gaia output").map_err(MeshError::Io)?;
@@ -111,32 +131,66 @@ pub fn write_vtk_he<'id, W: Write>(
     writeln!(writer, "DATASET UNSTRUCTURED_GRID").map_err(MeshError::Io)?;
 
     // Points
-    writeln!(writer, "POINTS {n_verts} double").map_err(MeshError::Io)?;
-    for &vk in &vertex_keys {
-        let p = mesh
-            .vertex_pos(vk, token)
-            .unwrap_or_else(|| crate::domain::core::scalar::Point3r::new(0.0, 0.0, 0.0));
+    writeln!(writer, "POINTS {} double", mesh.vertex_count()).map_err(MeshError::Io)?;
+    for cell in mesh.vertices.values() {
+        let p = cell.borrow(token).position;
         writeln!(writer, "{} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
     }
 
-    // Cells (connectivity list: count + indices per row)
-    let cell_data_size = n_faces * 4;
-    writeln!(writer, "CELLS {n_faces} {cell_data_size}").map_err(MeshError::Io)?;
-    for &fk in &face_keys {
-        let verts = mesh.face_vertices(fk, token);
-        if let [v0, v1, v2] = verts.as_slice() {
-            let i0 = vertex_index.get(v0).copied().unwrap_or(0);
-            let i1 = vertex_index.get(v1).copied().unwrap_or(0);
-            let i2 = vertex_index.get(v2).copied().unwrap_or(0);
-            writeln!(writer, "3 {i0} {i1} {i2}").map_err(MeshError::Io)?;
+    // Cells: a vertex count and that many indices per row.
+    writeln!(writer, "CELLS {n_faces} {}", n_faces + connectivity.len()).map_err(MeshError::Io)?;
+    for cell in cells() {
+        write!(writer, "{}", cell.len()).map_err(MeshError::Io)?;
+        for index in cell {
+            write!(writer, " {index}").map_err(MeshError::Io)?;
         }
+        writeln!(writer).map_err(MeshError::Io)?;
     }
 
     // Cell types
     writeln!(writer, "CELL_TYPES {n_faces}").map_err(MeshError::Io)?;
-    for _ in 0..n_faces {
-        writeln!(writer, "5").map_err(MeshError::Io)?; // VTK_TRIANGLE
+    for cell in cells() {
+        let cell_type = if cell.len() == 3 { 5 } else { 7 }; // VTK_TRIANGLE, VTK_POLYGON
+        writeln!(writer, "{cell_type}").map_err(MeshError::Io)?;
     }
 
     Ok(())
+}
+
+/// Append the indices of the vertices on the loop from `first` to
+/// `connectivity`, or say what is wrong with the loop.
+///
+/// Unlike [`HalfEdgeMesh::face_vertices`] this tells a loop that closes from
+/// one that stops short, and it ends on a loop that never closes.
+fn append_loop<'id>(
+    mesh: &HalfEdgeMesh<'id>,
+    token: &GhostToken<'id>,
+    first: HalfEdgeKey,
+    vertex_index: &HashMap<VertexKey, usize>,
+    connectivity: &mut Vec<usize>,
+) -> Result<(), &'static str> {
+    let start = connectivity.len();
+    let mut current = first;
+    // A loop visits each half-edge once, so it cannot be longer than this.
+    for _ in 0..mesh.half_edge_count().max(1) {
+        let half_edge = mesh
+            .half_edges
+            .get(current)
+            .ok_or("leads to a half-edge that is not in the mesh")?
+            .borrow(token);
+        connectivity.push(
+            *vertex_index
+                .get(&half_edge.vertex)
+                .ok_or("names a vertex that is not in the mesh")?,
+        );
+        current = half_edge.next;
+        if current == first {
+            return if connectivity.len() - start < 3 {
+                Err("has fewer than 3 vertices")
+            } else {
+                Ok(())
+            };
+        }
+    }
+    Err("never returns to its first half-edge")
 }

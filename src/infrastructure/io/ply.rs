@@ -1,35 +1,49 @@
 //! Stanford PLY import and export.
 //!
-//! Supports ASCII PLY with vertex positions, normals, and triangular faces.
+//! Reads vertex positions, normals and polygonal faces from ASCII and binary
+//! files of either byte order, following the header's own description of the
+//! body. Writes ASCII.
+
+mod header;
+mod source;
 
 use hashbrown::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
-
-use eunomia::NumericElement;
+use std::io::{BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
-use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
+use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::scalar::{Point3r, Real, Scalar, Vector3r};
+use crate::domain::geometry::polygon::PolygonTriangulator;
 use crate::domain::mesh::IndexedMesh;
 
+use self::header::{Element, Encoding, Header, IntegerType, Layout, ScalarType};
+use self::source::{AsciiSource, BinarySource, RecordSource};
 use super::parse;
 
 /// Write the ASCII PLY header for an indexed mesh.
-fn write_ply_header<W: Write>(
+///
+/// The declared type is the mesh's own: a reader that parses into the declared
+/// type would otherwise round `f64` coordinates back to single precision.
+fn write_ply_header<W: Write, T: Scalar>(
     writer: &mut W,
     vertex_count: usize,
     face_count: usize,
 ) -> MeshResult<()> {
+    let real = if size_of::<T>() == size_of::<f32>() {
+        "float"
+    } else {
+        "double"
+    };
     writeln!(writer, "ply").map_err(MeshError::Io)?;
     writeln!(writer, "format ascii 1.0").map_err(MeshError::Io)?;
     writeln!(writer, "comment exported by gaia").map_err(MeshError::Io)?;
     writeln!(writer, "element vertex {vertex_count}").map_err(MeshError::Io)?;
-    writeln!(writer, "property float x").map_err(MeshError::Io)?;
-    writeln!(writer, "property float y").map_err(MeshError::Io)?;
-    writeln!(writer, "property float z").map_err(MeshError::Io)?;
-    writeln!(writer, "property float nx").map_err(MeshError::Io)?;
-    writeln!(writer, "property float ny").map_err(MeshError::Io)?;
-    writeln!(writer, "property float nz").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} x").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} y").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} z").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} nx").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} ny").map_err(MeshError::Io)?;
+    writeln!(writer, "property {real} nz").map_err(MeshError::Io)?;
     writeln!(writer, "element face {face_count}").map_err(MeshError::Io)?;
     writeln!(writer, "property list uchar int vertex_indices").map_err(MeshError::Io)?;
     writeln!(writer, "end_header").map_err(MeshError::Io)?;
@@ -40,23 +54,14 @@ fn write_ply_header<W: Write>(
 fn write_ply_vertices<W: Write, T: Scalar>(
     writer: &mut W,
     mesh: &IndexedMesh<T>,
-) -> MeshResult<HashMap<crate::domain::core::index::VertexId, usize>> {
+) -> MeshResult<HashMap<VertexId, usize>> {
     let mut id_to_idx = HashMap::with_capacity(mesh.vertex_count());
     for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
         id_to_idx.insert(vid, idx);
         let p = &vdata.position;
         let n = &vdata.normal;
-        writeln!(
-            writer,
-            "{:.7} {:.7} {:.7} {:.7} {:.7} {:.7}",
-            <T as NumericElement>::to_f64(p.x),
-            <T as NumericElement>::to_f64(p.y),
-            <T as NumericElement>::to_f64(p.z),
-            <T as NumericElement>::to_f64(n.x),
-            <T as NumericElement>::to_f64(n.y),
-            <T as NumericElement>::to_f64(n.z),
-        )
-        .map_err(MeshError::Io)?;
+        writeln!(writer, "{} {} {} {} {} {}", p.x, p.y, p.z, n.x, n.y, n.z)
+            .map_err(MeshError::Io)?;
     }
     Ok(id_to_idx)
 }
@@ -65,7 +70,7 @@ fn write_ply_vertices<W: Write, T: Scalar>(
 fn write_ply_faces<W: Write, T: Scalar>(
     writer: &mut W,
     mesh: &IndexedMesh<T>,
-    id_to_idx: &HashMap<crate::domain::core::index::VertexId, usize>,
+    id_to_idx: &HashMap<VertexId, usize>,
 ) -> MeshResult<()> {
     for (_fid, face) in mesh.faces.iter_enumerated() {
         let i0 = id_to_idx[&face.vertices[0]];
@@ -82,7 +87,9 @@ fn write_ply_faces<W: Write, T: Scalar>(
 
 /// Write an [`IndexedMesh`] as ASCII PLY.
 ///
-/// Generic over scalar `T`; existing callers with `IndexedMesh<f64>` are unchanged.
+/// Generic over scalar `T`. Each value is written as the shortest decimal that
+/// parses back to the same `T`, and the header declares `float` or `double` to
+/// match, so no coordinate loses precision at any scale.
 ///
 /// # Errors
 ///
@@ -91,7 +98,7 @@ fn write_ply_faces<W: Write, T: Scalar>(
 pub fn write_ply<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> MeshResult<()> {
     let vertex_count = mesh.vertex_count();
     let face_count = mesh.face_count();
-    write_ply_header(writer, vertex_count, face_count)?;
+    write_ply_header::<W, T>(writer, vertex_count, face_count)?;
     let id_to_idx = write_ply_vertices(writer, mesh)?;
     write_ply_faces(writer, mesh, &id_to_idx)?;
 
@@ -112,168 +119,276 @@ pub fn write_ply<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// normally.
 const SPECULATIVE_RESERVE_CAP: usize = 1 << 16;
 
-/// Parse the ASCII PLY header and return `(vertex_count, face_count, has_normals)`.
+/// The vertex properties the reader keeps, in the order [`read_vertices`]
+/// gathers them. Any other property is stepped over.
+const VERTEX_FIELDS: [&str; 6] = ["x", "y", "z", "nx", "ny", "nz"];
+
+/// Names in use for the list of a face's vertices.
+const FACE_LISTS: [&str; 2] = ["vertex_indices", "vertex_index"];
+
+/// Read a PLY file into a new [`IndexedMesh`].
 ///
-/// Advances `lines` past the `end_header` sentinel.  Detects vertex-position
-/// and optional per-vertex normal properties; ignores all other header fields.
-fn parse_ply_header(
-    lines: &mut std::io::Lines<BufReader<impl Read>>,
-) -> MeshResult<(usize, usize, bool)> {
-    let mut vertex_count = 0usize;
-    let mut face_count = 0usize;
-    let mut in_vertex_props = false;
-    let mut normal_prop_count = 0usize;
-
-    let magic = next_line(lines)?;
-    if magic.trim() != "ply" {
-        return Err(MeshError::Other("not a PLY file".to_owned()));
-    }
-
-    loop {
-        let line = next_line(lines)?;
-        let trimmed = line.trim();
-        if trimmed == "end_header" {
-            break;
-        }
-        if trimmed.starts_with("element vertex") {
-            vertex_count = trimmed
-                .split_whitespace()
-                .nth(2)
-                .ok_or_else(|| MeshError::Other("bad vertex count".to_owned()))?
-                .parse()
-                .map_err(|_| MeshError::Other("bad vertex count".to_owned()))?;
-            in_vertex_props = true;
-        } else if trimmed.starts_with("element face") {
-            face_count = trimmed
-                .split_whitespace()
-                .nth(2)
-                .ok_or_else(|| MeshError::Other("bad face count".to_owned()))?
-                .parse()
-                .map_err(|_| MeshError::Other("bad face count".to_owned()))?;
-            in_vertex_props = false;
-        } else if trimmed.starts_with("element") {
-            in_vertex_props = false;
-        }
-        if in_vertex_props
-            && trimmed.starts_with("property")
-            && (trimmed.contains(" nx") || trimmed.contains(" ny") || trimmed.contains(" nz"))
-        {
-            normal_prop_count += 1;
-        }
-    }
-
-    Ok((vertex_count, face_count, normal_prop_count >= 3))
-}
-
-/// Read an ASCII PLY file into a new [`IndexedMesh`].
+/// ASCII, little-endian and big-endian files are read. Properties are found by
+/// name: `x`, `y`, `z` and, when all three are present, `nx`, `ny`, `nz` of the
+/// `vertex` element, and the `vertex_indices` (or `vertex_index`) list of the
+/// `face` element. Every other property and element is stepped over by its
+/// declared type and count, wherever it stands in the file.
+///
+/// A face with more than three vertices is cut into triangles that cover the
+/// polygon exactly, convex or not, and are wound the same way. A polygon that
+/// crosses itself has no such covering; the triangles then keep its outline and
+/// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
 /// # Strictness
 ///
-/// The header's `element` counts bound the loops that read the body, and a
-/// body line that cannot supply the record it belongs to is an error rather
-/// than a silent omission: a face declaring fewer than three vertices, a face
-/// naming a vertex the file never declared, and a blank line where a face was
-/// expected all fail the read.
+/// The header describes the body, so a header this function cannot follow is an
+/// error: a missing or unknown `format`, an unknown line or type, a vertex
+/// element without `x`, `y` and `z`, or a face element without a vertex list.
+///
+/// A record that cannot supply what it belongs to is an error rather than a
+/// silent omission: a body shorter than the header declares, a face declaring
+/// fewer than three vertices, a face naming a vertex the file never declared,
+/// and a blank line where a record was expected all fail the read.
 ///
 /// # Errors
-/// Returns [`MeshError::Other`] for a malformed header or record, and
-/// [`MeshError::InvalidCoordinate`] if a position is NaN or infinite.
+/// Returns [`MeshError::Io`] if reading fails, [`MeshError::Other`] for a
+/// malformed header or record, and [`MeshError::InvalidCoordinate`] if a
+/// position or normal is NaN or infinite.
 pub fn read_ply<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
-    let buf = BufReader::new(reader);
-    let mut lines = buf.lines();
+    let mut reader = BufReader::new(reader);
+    let header = Header::read(&mut reader)?;
+    match header.encoding {
+        Encoding::Ascii => read_body(&header, AsciiSource::new(reader)),
+        Encoding::BinaryLittleEndian => read_body(&header, BinarySource::<_, false>::new(reader)),
+        Encoding::BinaryBigEndian => read_body(&header, BinarySource::<_, true>::new(reader)),
+    }
+}
 
-    let (vertex_count, face_count, has_normals) = parse_ply_header(&mut lines)?;
-
-    let mut positions: Vec<Point3r> = Vec::with_capacity(vertex_count.min(SPECULATIVE_RESERVE_CAP));
-    let mut normals_vec = Vec::with_capacity(if has_normals {
-        vertex_count.min(SPECULATIVE_RESERVE_CAP)
-    } else {
-        0
-    });
-
-    for ordinal in 0..vertex_count {
-        let line = next_line(&mut lines)?;
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() < 3 {
-            return Err(MeshError::Other("vertex line too short".to_owned()));
+/// Read the elements in file order into a mesh.
+fn read_body<'header, S: RecordSource<'header>>(
+    header: &'header Header,
+    mut source: S,
+) -> MeshResult<IndexedMesh> {
+    let mut mesh = IndexedMesh::new();
+    let mut vertices = None;
+    let mut faces = None;
+    for element in &header.elements {
+        match element.name.as_str() {
+            "vertex" if vertices.is_none() => {
+                vertices = Some(read_vertices(element, &mut source, &mut mesh)?);
+            }
+            // Faces normally follow the vertices and are added as they are
+            // read. The format allows them first, and then they have to wait.
+            "face" if faces.is_none() => {
+                let mut loops = FaceLoops::default();
+                read_faces(element, &mut source, |indices| {
+                    if let Some(vertices) = &vertices {
+                        loops.add(&mut mesh, vertices, indices)
+                    } else {
+                        loops.defer(indices);
+                        Ok(())
+                    }
+                })?;
+                faces = Some(loops);
+            }
+            "vertex" | "face" => {
+                return Err(MeshError::Other(format!(
+                    "PLY element {} is declared twice",
+                    element.name
+                )));
+            }
+            _ => source.skip_element(element)?,
         }
-        positions.push(parse::parse_point([parts[0], parts[1], parts[2]], ordinal)?);
-
-        if has_normals && parts.len() >= 6 {
-            normals_vec.push(parse::parse_normal(
-                [parts[3], parts[4], parts[5]],
-                ordinal,
-            )?);
+        // Nothing after the last element of interest needs reading.
+        if vertices.is_some() && faces.is_some() {
+            break;
         }
     }
+    if let Some(mut faces) = faces {
+        faces.add_deferred(&mut mesh, &vertices.unwrap_or_default())?;
+    }
+    Ok(mesh)
+}
 
-    // Build indexed mesh from vertices.
-    let mut mesh = IndexedMesh::new();
-    let region = RegionId::from_usize(0);
+/// The vertices in file order: where the file puts each one, and the id it has
+/// in the mesh, which welding may have given to an earlier one as well.
+#[derive(Default)]
+struct Vertices {
+    positions: Vec<Point3r>,
+    ids: Vec<VertexId>,
+}
 
-    let vertex_ids: Vec<_> = (0..positions.len())
-        .map(|i| {
-            let n = normals_vec.get(i).copied().unwrap_or_else(Vector3r::zeros);
-            mesh.add_vertex(positions[i], n)
-        })
-        .collect();
+/// What to do with one property of a vertex record.
+#[derive(Clone, Copy)]
+enum VertexColumn {
+    /// Keep it as this entry of [`VERTEX_FIELDS`].
+    Keep(usize, ScalarType),
+    Skip(Layout),
+}
 
-    // Read face data.
-    for _ in 0..face_count {
-        let line = next_line(&mut lines)?;
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.is_empty() {
-            // A blank line where a face is expected consumes one of the
-            // declared faces, so the last face in the file would be dropped
-            // without a word.
-            return Err(MeshError::Other(
-                "blank line where a face was expected".to_owned(),
-            ));
+fn read_vertices<'header, S: RecordSource<'header>>(
+    element: &'header Element,
+    source: &mut S,
+    mesh: &mut IndexedMesh,
+) -> MeshResult<Vertices> {
+    let mut columns = Vec::with_capacity(element.properties.len());
+    let mut present = [false; VERTEX_FIELDS.len()];
+    for property in &element.properties {
+        let field = VERTEX_FIELDS.iter().position(|name| *name == property.name);
+        columns.push(match (field, property.layout) {
+            (Some(field), Layout::Scalar(scalar)) => {
+                if std::mem::replace(&mut present[field], true) {
+                    return Err(MeshError::Other(format!(
+                        "PLY vertex property `{}` is declared twice",
+                        property.name
+                    )));
+                }
+                VertexColumn::Keep(field, scalar)
+            }
+            (_, layout) => VertexColumn::Skip(layout),
+        });
+    }
+    if element.count > 0
+        && let Some(missing) = present[..3].iter().position(|present| !present)
+    {
+        return Err(MeshError::Other(format!(
+            "PLY vertex element has no scalar property `{}`",
+            VERTEX_FIELDS[missing]
+        )));
+    }
+    let has_normals = present[3..] == [true; 3];
+
+    let reserve = element.count.min(SPECULATIVE_RESERVE_CAP);
+    let mut vertices = Vertices {
+        positions: Vec::with_capacity(reserve),
+        ids: Vec::with_capacity(reserve),
+    };
+    for ordinal in 0..element.count {
+        source.begin_record(element)?;
+        let mut fields: [Real; VERTEX_FIELDS.len()] = [0.0; VERTEX_FIELDS.len()];
+        for column in &columns {
+            match *column {
+                VertexColumn::Keep(field, scalar) => fields[field] = source.real(scalar)?,
+                VertexColumn::Skip(layout) => source.skip_property(layout)?,
+            }
         }
-        let n_verts: usize = parts[0]
-            .parse()
-            .map_err(|_| MeshError::Other("bad face vertex count".to_owned()))?;
+        let [x, y, z, nx, ny, nz] = fields;
+        let position = parse::finite_point(Point3r::new(x, y, z), ordinal)?;
+        let normal = if has_normals {
+            parse::finite_vector(Vector3r::new(nx, ny, nz), ordinal)?
+        } else {
+            Vector3r::zeros()
+        };
+        vertices.positions.push(position);
+        vertices.ids.push(mesh.add_vertex(position, normal));
+    }
+    Ok(vertices)
+}
 
-        // A face needs three vertices to have any area, so fewer is a
-        // malformed record. (`windows(3)` below would simply produce nothing,
-        // which is why this is a strictness choice rather than a safety one.)
-        if n_verts < 3 {
-            return Err(MeshError::Other(format!(
-                "PLY face declares {n_verts} vertices; at least 3 are required"
-            )));
+/// Read each face's vertex list and hand it to `accept`.
+fn read_faces<'header, S: RecordSource<'header>>(
+    element: &'header Element,
+    source: &mut S,
+    mut accept: impl FnMut(&[usize]) -> MeshResult<()>,
+) -> MeshResult<()> {
+    if element.count == 0 {
+        return Ok(());
+    }
+    let mut list: Option<(usize, IntegerType, IntegerType)> = None;
+    for (column, property) in element.properties.iter().enumerate() {
+        if let Layout::List { count, item } = property.layout
+            && FACE_LISTS.contains(&property.name.as_str())
+        {
+            if list.is_some() {
+                return Err(MeshError::Other(
+                    "PLY face vertex list is declared twice".to_owned(),
+                ));
+            }
+            list = Some((column, count, item.integer("the PLY face vertex list")?));
         }
-        // Compare against `parts.len() - 1` rather than `n_verts + 1`: the
-        // count is file-controlled, and `n_verts + 1` overflows for
-        // `usize::MAX`.
-        if n_verts > parts.len() - 1 {
-            return Err(MeshError::Other("face line too short".to_owned()));
+    }
+    let Some((list_column, count_type, index_type)) = list else {
+        return Err(MeshError::Other(
+            "PLY face element has no `vertex_indices` list".to_owned(),
+        ));
+    };
+
+    let mut indices: Vec<usize> = Vec::new();
+    for _ in 0..element.count {
+        source.begin_record(element)?;
+        for (column, property) in element.properties.iter().enumerate() {
+            if column != list_column {
+                source.skip_property(property.layout)?;
+                continue;
+            }
+            // A face needs three vertices to have any area, so fewer is a
+            // malformed record.
+            let count = source.unsigned(count_type)?;
+            if count < 3 {
+                return Err(MeshError::Other(format!(
+                    "PLY face declares {count} vertices; at least 3 are required"
+                )));
+            }
+            // `count` is a claim, so the buffer grows only as values arrive.
+            indices.clear();
+            for _ in 0..count {
+                indices.push(source.unsigned(index_type)?);
+            }
         }
+        accept(&indices)?;
+    }
+    Ok(())
+}
 
-        let face_verts: Vec<usize> = parts
-            .iter()
-            .skip(1)
-            .take(n_verts)
-            .map(|s| {
-                s.parse::<usize>()
-                    .map_err(|_| MeshError::Other(format!("bad face index: {s}")))
-            })
-            .collect::<MeshResult<_>>()?;
+/// Turns vertex lists into mesh faces, keeping the buffers this takes, and the
+/// lists that came before the vertices they name.
+#[derive(Default)]
+struct FaceLoops {
+    triangulator: PolygonTriangulator,
+    positions: Vec<Point3r>,
+    ids: Vec<VertexId>,
+    deferred: Vec<usize>,
+    /// End of each deferred list in `deferred`.
+    deferred_ends: Vec<usize>,
+}
 
+impl FaceLoops {
+    fn defer(&mut self, indices: &[usize]) {
+        self.deferred.extend_from_slice(indices);
+        self.deferred_ends.push(self.deferred.len());
+    }
+
+    fn add_deferred(&mut self, mesh: &mut IndexedMesh, vertices: &Vertices) -> MeshResult<()> {
+        let indices = std::mem::take(&mut self.deferred);
+        let mut start = 0;
+        for end in std::mem::take(&mut self.deferred_ends) {
+            self.add(mesh, vertices, &indices[start..end])?;
+            start = end;
+        }
+        Ok(())
+    }
+
+    fn add(
+        &mut self,
+        mesh: &mut IndexedMesh,
+        vertices: &Vertices,
+        indices: &[usize],
+    ) -> MeshResult<()> {
         // Resolve every index before touching the mesh, so a face that fails
         // validation cannot leave half its triangles behind.
-        let ids: Vec<_> = face_verts
-            .iter()
-            .map(|&vi| parse::resolve(&vertex_ids, vi, "PLY face vertex"))
-            .collect::<MeshResult<_>>()?;
-
-        // Fan-triangulate. `windows(3)` states the "at least three vertices"
-        // invariant structurally, so no `len() - 1` is available to underflow.
-        for triangle in ids.windows(3) {
-            mesh.add_face_with_region(triangle[0], triangle[1], triangle[2], region);
+        self.positions.clear();
+        self.ids.clear();
+        for &index in indices {
+            self.ids
+                .push(parse::resolve(&vertices.ids, index, "PLY face vertex")?);
+            self.positions.push(vertices.positions[index]);
         }
+        for triangle in self.triangulator.triangulate(&self.positions) {
+            let [a, b, c] = triangle.map(|corner| self.ids[corner]);
+            mesh.add_face_with_region(a, b, c, RegionId::from_usize(0));
+        }
+        Ok(())
     }
-
-    Ok(mesh)
 }
 
 // =============================================================================
@@ -302,194 +417,9 @@ pub fn fuzz_read_ply(data: &[u8]) -> MeshResult<IndexedMesh> {
     read_ply(std::io::Cursor::new(data))
 }
 
-fn next_line(lines: &mut std::io::Lines<BufReader<impl Read>>) -> MeshResult<String> {
-    lines
-        .next()
-        .ok_or_else(|| MeshError::Other("unexpected end of PLY file".to_owned()))?
-        .map_err(MeshError::Io)
-}
-
 // =============================================================================
 //  Tests
 // =============================================================================
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::test_support::assert_rejects;
-
-    /// Assemble a minimal ASCII PLY from raw body text, so a test can put a
-    /// deliberately malformed record exactly where the reader will look for it.
-    fn ply_ascii(vertex_count: usize, vertices: &str, face_count: usize, faces: &str) -> String {
-        format!(
-            "ply\nformat ascii 1.0\n\
-             element vertex {vertex_count}\n\
-             property float x\nproperty float y\nproperty float z\n\
-             element face {face_count}\n\
-             property list uchar int vertex_indices\n\
-             end_header\n\
-             {vertices}{faces}"
-        )
-    }
-
-    #[test]
-    fn ply_round_trip() {
-        let mut mesh = IndexedMesh::new();
-        let v0 = mesh.add_vertex_pos(Point3r::new(0.0, 0.0, 0.0));
-        let v1 = mesh.add_vertex_pos(Point3r::new(1.0, 0.0, 0.0));
-        let v2 = mesh.add_vertex_pos(Point3r::new(0.0, 1.0, 0.0));
-        mesh.add_face(v0, v1, v2);
-
-        let mut buf = Vec::new();
-        write_ply(&mut buf, &mesh).unwrap();
-
-        let mesh2 = read_ply(std::io::Cursor::new(&buf)).unwrap();
-        assert_eq!(mesh2.vertex_count(), 3);
-        assert_eq!(mesh2.face_count(), 1);
-    }
-
-    #[test]
-    fn ply_quad_fan_triangulated() {
-        let ply = ply_ascii(4, "0 0 0\n1 0 0\n1 1 0\n0 1 0\n", 1, "4 0 1 2 3\n");
-        let mesh = read_ply(std::io::Cursor::new(ply.as_bytes())).unwrap();
-        assert_eq!(mesh.face_count(), 2);
-    }
-
-    // ── Malformed input is an error, never a panic ────────────────────────
-
-    /// Regression: the vertex index was read with `vertex_ids[face_verts[0]]`,
-    /// so a face naming a vertex the file never declared panicked.
-    #[test]
-    fn ply_out_of_range_vertex_index_is_an_error() {
-        for face in ["3 0 1 99\n", "3 18446744073709551615 1 2\n"] {
-            let ply = ply_ascii(3, "0 0 0\n1 0 0\n0 1 0\n", 1, face);
-            assert_rejects(
-                &read_ply(std::io::Cursor::new(ply.as_bytes())),
-                "out of range",
-            );
-        }
-    }
-
-    /// Regression: `parts[1..=0]` is a reversed range, and slicing it panics.
-    #[test]
-    fn ply_zero_vertex_face_is_an_error() {
-        let ply = ply_ascii(3, "0 0 0\n1 0 0\n0 1 0\n", 1, "0\n");
-        assert_rejects(
-            &read_ply(std::io::Cursor::new(ply.as_bytes())),
-            "at least 3",
-        );
-    }
-
-    /// Regression: `parts.len() < n_verts + 1` overflowed before it compared.
-    #[test]
-    fn ply_face_vertex_count_of_usize_max_does_not_overflow() {
-        let ply = ply_ascii(
-            3,
-            "0 0 0\n1 0 0\n0 1 0\n",
-            1,
-            "18446744073709551615 0 1 2\n",
-        );
-        assert_rejects(
-            &read_ply(std::io::Cursor::new(ply.as_bytes())),
-            "face line too short",
-        );
-    }
-
-    /// Regression: a blank line used to consume one of the declared faces, so
-    /// the last face in the file was dropped without a word.
-    #[test]
-    fn ply_blank_line_where_a_face_was_expected_is_an_error() {
-        let ply = ply_ascii(3, "0 0 0\n1 0 0\n0 1 0\n", 1, "\n3 0 1 2\n");
-        assert_rejects(
-            &read_ply(std::io::Cursor::new(ply.as_bytes())),
-            "blank line",
-        );
-    }
-
-    #[test]
-    fn ply_non_finite_vertex_is_an_error() {
-        for spelling in ["nan", "inf", "-inf"] {
-            let ply = ply_ascii(1, &format!("{spelling} 0 0\n"), 0, "");
-            assert_rejects(
-                &read_ply(std::io::Cursor::new(ply.as_bytes())),
-                "invalid coordinate at vertex 0",
-            );
-        }
-    }
-
-    /// The normal columns are finite-checked on the same terms as the position
-    /// columns. `parse_real` accepts `nan` and `inf`, and a non-finite normal is
-    /// stored per vertex exactly as a non-finite position is, so checking only
-    /// the position left this open.
-    #[test]
-    fn ply_non_finite_normal_is_an_error() {
-        for spelling in ["nan", "inf", "-inf"] {
-            let ply = format!(
-                "ply\nformat ascii 1.0\n\
-                 element vertex 1\n\
-                 property float x\nproperty float y\nproperty float z\n\
-                 property float nx\nproperty float ny\nproperty float nz\n\
-                 end_header\n0 0 0 {spelling} 0 0\n"
-            );
-            assert_rejects(
-                &read_ply(std::io::Cursor::new(ply.as_bytes())),
-                "invalid coordinate at vertex 0",
-            );
-        }
-    }
-
-    /// The header count is a claim. Without the cap this asks the allocator for
-    /// tens of terabytes and aborts the process instead of reporting an error.
-    #[test]
-    fn ply_absurd_vertex_count_does_not_pre_allocate() {
-        let ply = "ply\nformat ascii 1.0\n\
-                   element vertex 999999999999\n\
-                   property float x\nproperty float y\nproperty float z\n\
-                   end_header\n";
-        assert_rejects(
-            &read_ply(std::io::Cursor::new(ply.as_bytes())),
-            "unexpected end of PLY file",
-        );
-    }
-
-    /// Only `property` lines declare properties. These comments used to be
-    /// counted, claiming normals the file never declared — and the six-field
-    /// vertex lines then had their trailing columns read as those normals.
-    #[test]
-    fn ply_comment_mentioning_a_normal_property_declares_nothing() {
-        let ply = ply_ascii(3, "0 0 0 9 9 9\n1 0 0 9 9 9\n0 1 0 9 9 9\n", 1, "3 0 1 2\n");
-        let ply = ply.replace(
-            "property float z\n",
-            "property float z\ncomment nx\ncomment ny\ncomment nz\n",
-        );
-        let mesh = read_ply(std::io::Cursor::new(ply.as_bytes())).unwrap();
-        assert_eq!(mesh.vertex_count(), 3);
-        for (_vid, vertex) in mesh.vertices.iter() {
-            assert_eq!(vertex.normal.x.to_bits(), 0.0_f64.to_bits());
-            assert_eq!(vertex.normal.y.to_bits(), 0.0_f64.to_bits());
-            assert_eq!(vertex.normal.z.to_bits(), 0.0_f64.to_bits());
-        }
-    }
-
-    /// The fuzz entry point's contract: arbitrary bytes, no panic.
-    #[test]
-    fn fuzz_read_ply_never_panics_on_adversarial_input() {
-        let inputs: &[&[u8]] = &[
-            b"",
-            b"ply",
-            b"ply\nformat ascii 1.0\n",
-            b"ply\nformat ascii 1.0\nend_header\n",
-            b"ply\nformat ascii 1.0\nelement vertex 1\nend_header\n",
-            b"ply\nformat ascii 1.0\nelement face 1\nend_header\n0 0 0\n",
-            b"ply\nformat ascii 1.0\nelement vertex 1\nend_header\nnan nan nan\n",
-            b"ply\nformat ascii 1.0\nelement vertex 0\nelement face 1\n\
-              end_header\n18446744073709551615 0 0 0\n",
-            b"ply\nformat ascii 1.0\nelement vertex 3\n\
-              property float x\nproperty float y\nproperty float z\n\
-              end_header\n0 0 0\n1 0 0\n0 1 0\n",
-        ];
-        for input in inputs {
-            let _ = fuzz_read_ply(input);
-        }
-    }
-}
+mod tests;

@@ -1,13 +1,14 @@
 //! Wavefront OBJ import and export.
 //!
-//! Supports triangle meshes with vertex positions and normals.
+//! Reads vertex positions, normals and polygonal faces; writes triangles.
 
 use hashbrown::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
-use crate::domain::core::index::RegionId;
+use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
+use crate::domain::geometry::polygon::PolygonTriangulator;
 use crate::domain::mesh::IndexedMesh;
 
 use super::parse;
@@ -18,8 +19,8 @@ use super::parse;
 
 /// Write an [`IndexedMesh`] as Wavefront OBJ.
 ///
-/// Generic over scalar `T`; existing callers with `IndexedMesh<f64>` are unchanged.
-/// Coordinates are written as `f64` for consistent precision.
+/// Generic over scalar `T`. Each value is written as the shortest decimal that
+/// parses back to the same `T`, so no coordinate loses precision at any scale.
 ///
 /// Emits `v` (position), `vn` (normal), and `f` (face) records.
 /// OBJ uses 1-based indexing.
@@ -28,37 +29,21 @@ use super::parse;
 ///
 /// Returns [`MeshError::Io`] if writing any OBJ record to `writer` fails.
 pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> MeshResult<()> {
-    use eunomia::NumericElement;
     writeln!(writer, "# OBJ exported by gaia").map_err(MeshError::Io)?;
 
     // Build a contiguous index map: VertexId -> 0-based index.
-    let mut id_to_idx: HashMap<crate::domain::core::index::VertexId, usize> =
-        HashMap::with_capacity(mesh.vertex_count());
+    let mut id_to_idx: HashMap<VertexId, usize> = HashMap::with_capacity(mesh.vertex_count());
 
     // Emit vertices and normals in insertion order.
     for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
         id_to_idx.insert(vid, idx);
         let p = &vdata.position;
-        writeln!(
-            writer,
-            "v {:.7} {:.7} {:.7}",
-            <T as NumericElement>::to_f64(p.x),
-            <T as NumericElement>::to_f64(p.y),
-            <T as NumericElement>::to_f64(p.z),
-        )
-        .map_err(MeshError::Io)?;
+        writeln!(writer, "v {} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
     }
 
     for (_vid, vdata) in mesh.vertices.iter() {
         let n = &vdata.normal;
-        writeln!(
-            writer,
-            "vn {:.7} {:.7} {:.7}",
-            <T as NumericElement>::to_f64(n.x),
-            <T as NumericElement>::to_f64(n.y),
-            <T as NumericElement>::to_f64(n.z),
-        )
-        .map_err(MeshError::Io)?;
+        writeln!(writer, "vn {} {} {}", n.x, n.y, n.z).map_err(MeshError::Io)?;
     }
 
     // Emit faces (1-indexed).
@@ -83,111 +68,116 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// - `f v1//vn1 v2//vn2 v3//vn3` (position + normal)
 /// - `f v1/vt1/vn1 ...` (position + texcoord + normal, texcoord ignored)
 ///
-/// Polygonal faces with more than 3 vertices are fan-triangulated.
+/// An index may be negative, counting back from the last `v` or `vn` record
+/// before the face: `-1` is the most recent one.
+///
+/// A face with more than three vertices is cut into triangles that cover the
+/// polygon exactly, convex or not, and are wound the same way. A polygon that
+/// crosses itself has no such covering; the triangles then keep its outline and
+/// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
 /// # Strictness
 ///
 /// A record whose keyword this function understands must be well-formed;
 /// only records it does not model are skipped. A face with fewer than three
-/// vertices, a face naming a position the file never declared, and a `v`/`vn`
-/// record with too few fields are all errors rather than silent omissions.
-/// Dropping a `v` record silently would be worse than failing: it shifts every
-/// later position index, so faces would resolve to the *wrong* vertices rather
-/// than to none.
+/// vertices, a face naming a position or normal the file has not declared, and
+/// a `v`/`vn` record with too few fields are all errors rather than silent
+/// omissions. Dropping a `v` record silently would be worse than failing: it
+/// shifts every later position index, so faces would resolve to the *wrong*
+/// vertices rather than to none.
 ///
-/// A *missing* normal is tolerated — an out-of-range normal index yields a zero
-/// normal, since the face still has geometry without one — but a missing
-/// position cannot be, because it leaves nothing.
+/// A face that names no normal is well-formed, and its vertices get a zero
+/// normal.
 ///
 /// # Errors
 /// Returns [`MeshError::Io`] if reading fails, [`MeshError::Other`] if a record
-/// is malformed, and [`MeshError::InvalidCoordinate`] if a position is NaN or
-/// infinite.
+/// is malformed, and [`MeshError::InvalidCoordinate`] if a position or normal
+/// is NaN or infinite.
 pub fn read_obj<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
-    let buf = BufReader::new(reader);
+    let mut reader = BufReader::new(reader);
     let mut positions: Vec<Point3r> = Vec::new();
     let mut normals: Vec<Vector3r> = Vec::new();
     let mut mesh = IndexedMesh::new();
     let region = RegionId::from_usize(0);
 
-    for line in buf.lines() {
-        let line = line.map_err(MeshError::Io)?;
-        let trimmed = line.trim();
+    // Buffers reused by every record.
+    let mut line = String::new();
+    let mut face_positions: Vec<Point3r> = Vec::new();
+    let mut face_normals: Vec<Vector3r> = Vec::new();
+    let mut ids: Vec<VertexId> = Vec::new();
+    let mut triangulator = PolygonTriangulator::default();
 
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
+    loop {
+        line.clear();
+        if reader.read_line(&mut line).map_err(MeshError::Io)? == 0 {
+            break;
         }
-
-        let parts: Vec<&str> = trimmed.split_whitespace().collect();
-        match parts[0] {
-            "v" if parts.len() >= 4 => {
-                positions.push(parse::parse_point(
-                    [parts[1], parts[2], parts[3]],
-                    positions.len(),
-                )?);
-            }
-            "vn" if parts.len() >= 4 => {
-                // A normal is finite-checked on the same terms as a position:
-                // `parse_real` accepts `nan` and `inf`, and a non-finite normal
-                // is stored per vertex just as a non-finite position is.
-                normals.push(parse::parse_normal(
-                    [parts[1], parts[2], parts[3]],
-                    normals.len(),
-                )?);
-            }
-            "f" if parts.len() >= 4 => {
-                // Parse face vertex indices.
-                let verts: Vec<(usize, Option<usize>)> = parts
-                    .iter()
-                    .skip(1)
-                    .map(|s| parse_face_vertex(s))
-                    .collect::<MeshResult<_>>()?;
-
+        let mut fields = line.split_whitespace();
+        match fields.next() {
+            Some("v") => positions.push(parse::parse_point(
+                three_fields("v", fields)?,
+                positions.len(),
+            )?),
+            // A normal is finite-checked on the same terms as a position:
+            // `parse_real` accepts `nan` and `inf`, and a non-finite normal
+            // is stored per vertex just as a non-finite position is.
+            Some("vn") => normals.push(parse::parse_normal(
+                three_fields("vn", fields)?,
+                normals.len(),
+            )?),
+            Some("f") => {
                 // Resolve every index *before* touching the mesh, so a face
                 // that fails validation cannot leave half its vertices behind.
-                let resolved: Vec<(Point3r, Vector3r)> = verts
-                    .iter()
-                    .map(|&(pi, ni)| {
-                        let position = parse::resolve(&positions, pi, "OBJ face vertex position")?;
-                        let normal = ni
-                            .and_then(|i| normals.get(i).copied())
-                            .unwrap_or_else(Vector3r::zeros);
-                        Ok((position, normal))
-                    })
-                    .collect::<MeshResult<_>>()?;
-
-                let ids: Vec<_> = resolved
-                    .into_iter()
-                    .map(|(position, normal)| mesh.add_vertex(position, normal))
-                    .collect();
-
-                // Fan-triangulate. `windows(3)` states the "at least three
-                // vertices" invariant structurally, so no `len() - 1` is
-                // available to underflow.
-                for triangle in ids.windows(3) {
-                    mesh.add_face_with_region(triangle[0], triangle[1], triangle[2], region);
+                face_positions.clear();
+                face_normals.clear();
+                for corner in fields {
+                    let (position, normal) = parse_face_vertex(corner, &positions, &normals)?;
+                    face_positions.push(position);
+                    face_normals.push(normal);
                 }
-            }
-            "v" | "vn" => {
-                return Err(MeshError::Other(format!(
-                    "OBJ `{}` record has {} fields; 4 are required",
-                    parts[0],
-                    parts.len()
-                )));
-            }
-            "f" => {
-                return Err(MeshError::Other(format!(
-                    "OBJ face has {} vertices; at least 3 are required",
-                    parts.len() - 1
-                )));
+                if face_positions.len() < 3 {
+                    return Err(MeshError::Other(format!(
+                        "OBJ face has {} vertices; at least 3 are required",
+                        face_positions.len()
+                    )));
+                }
+
+                ids.clear();
+                ids.extend(
+                    face_positions
+                        .iter()
+                        .zip(&face_normals)
+                        .map(|(&position, &normal)| mesh.add_vertex(position, normal)),
+                );
+                for triangle in triangulator.triangulate(&face_positions) {
+                    let [a, b, c] = triangle.map(|corner| ids[corner]);
+                    mesh.add_face_with_region(a, b, c, region);
+                }
             }
             // Records this importer does not model carry no geometry it
             // claims to read: vt, mtllib, usemtl, o, g, s, l, p, vp, ...
+            // Comments and blank lines carry none at all.
             _ => {}
         }
     }
 
     Ok(mesh)
+}
+
+/// The first three fields after a record's keyword. A fourth (`w`) or a vertex
+/// colour may follow.
+fn three_fields<'a>(
+    keyword: &str,
+    fields: impl Iterator<Item = &'a str>,
+) -> MeshResult<[&'a str; 3]> {
+    let (leading, count) = parse::leading_three(fields);
+    if count < 3 {
+        return Err(MeshError::Other(format!(
+            "OBJ `{keyword}` record has {} fields; 4 are required",
+            count + 1
+        )));
+    }
+    Ok(leading)
 }
 
 // =============================================================================
@@ -216,41 +206,63 @@ pub fn fuzz_read_obj(data: &[u8]) -> MeshResult<IndexedMesh> {
     read_obj(std::io::Cursor::new(data))
 }
 
-/// Parse a face vertex specification like `v`, `v//vn`, or `v/vt/vn`.
-/// Returns `(position_index, optional_normal_index)`, converted to 0-based.
+/// Resolve a face vertex like `v`, `v/vt`, `v//vn`, or `v/vt/vn` against the
+/// records read so far. A corner without a normal gets a zero one.
 ///
 /// # Errors
 /// Returns [`MeshError::Other`] if the specification has more than the three
-/// slash-separated fields OBJ defines, or if an index is not a positive
-/// integer. OBJ indices are 1-based, so `0` is rejected rather than read as
-/// the last element.
-fn parse_face_vertex(s: &str) -> MeshResult<(usize, Option<usize>)> {
-    let parts: Vec<&str> = s.split('/').collect();
-    if parts.len() > 3 {
+/// slash-separated fields OBJ defines, or if an index is not a nonzero integer
+/// naming a declared record.
+fn parse_face_vertex(
+    corner: &str,
+    positions: &[Point3r],
+    normals: &[Vector3r],
+) -> MeshResult<(Point3r, Vector3r)> {
+    let mut fields = corner.split('/');
+    let position = fields.next().unwrap_or_default();
+    let normal = fields.nth(1).filter(|normal| !normal.is_empty());
+    if fields.next().is_some() {
         return Err(MeshError::Other(format!(
-            "invalid face vertex: {s} (at most 3 slash-separated fields)"
+            "invalid face vertex: {corner} (at most 3 slash-separated fields)"
         )));
     }
+    Ok((
+        resolve_index(positions, position, "OBJ face vertex position")?,
+        normal.map_or(Ok(Vector3r::zeros()), |normal| {
+            resolve_index(normals, normal, "OBJ face vertex normal")
+        })?,
+    ))
+}
 
-    let pos_idx: usize = parts[0]
-        .parse::<usize>()
-        .map_err(|_| MeshError::Other(format!("invalid face vertex: {s}")))?
-        .checked_sub(1)
-        .ok_or_else(|| MeshError::Other(format!("face vertex index 0 is invalid: {s}")))?;
-
-    let normal_idx = if parts.len() == 3 && !parts[2].is_empty() {
-        Some(
-            parts[2]
-                .parse::<usize>()
-                .map_err(|_| MeshError::Other(format!("invalid normal index: {s}")))?
-                .checked_sub(1)
-                .ok_or_else(|| MeshError::Other(format!("normal index 0 is invalid: {s}")))?,
-        )
-    } else {
-        None
+/// Look up an OBJ index: `1` is the first of `declared`, `-1` the last.
+///
+/// `declared` holds the records before the face, which is what a negative
+/// index counts back from.
+fn resolve_index<T: Copy>(declared: &[T], index: &str, what: &str) -> MeshResult<T> {
+    // Wide enough for any index a file could mean, whichever its sign.
+    let number: i128 = index
+        .parse()
+        .map_err(|_| MeshError::Other(format!("{what} index is not an integer: {index:?}")))?;
+    let offset = match number {
+        0 => {
+            return Err(MeshError::Other(format!(
+                "{what} index 0 is invalid: OBJ counts from 1"
+            )))
+        }
+        1.. => usize::try_from(number - 1).ok(),
+        ..0 => usize::try_from(number.unsigned_abs())
+            .ok()
+            .and_then(|back| declared.len().checked_sub(back)),
     };
-
-    Ok((pos_idx, normal_idx))
+    offset
+        .and_then(|offset| declared.get(offset))
+        .copied()
+        .ok_or_else(|| {
+            MeshError::Other(format!(
+                "{what} index {index} is out of range ({} declared)",
+                declared.len()
+            ))
+        })
 }
 
 // =============================================================================
@@ -331,8 +343,7 @@ mod tests {
         }
     }
 
-    /// A normal index out of range is tolerated, but a normal's *components*
-    /// are not. `parse_real` accepts `nan` and `inf`, and a non-finite normal
+    /// `parse_real` accepts `nan` and `inf`, and a non-finite normal
     /// is stored per vertex exactly as a non-finite position is, so the
     /// position check alone left this open.
     #[test]
@@ -346,18 +357,13 @@ mod tests {
         }
     }
 
-    /// The asymmetry with the position index is deliberate: a face still has
-    /// geometry without a normal.
+    /// A face may leave normals out, but one it names must exist, exactly as a
+    /// position must. This used to be read as a zero normal, which made a
+    /// damaged file indistinguishable from one without normals.
     #[test]
-    fn obj_out_of_range_normal_index_yields_zero_normal() {
+    fn obj_out_of_range_normal_index_is_an_error() {
         let obj = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1//99 2//99 3//99\n";
-        let mesh = read_obj(std::io::Cursor::new(&obj[..])).unwrap();
-        assert_eq!(mesh.face_count(), 1);
-        for (_vid, vertex) in mesh.vertices.iter() {
-            assert_eq!(vertex.normal.x.to_bits(), 0.0_f64.to_bits());
-            assert_eq!(vertex.normal.y.to_bits(), 0.0_f64.to_bits());
-            assert_eq!(vertex.normal.z.to_bits(), 0.0_f64.to_bits());
-        }
+        assert_rejects(&read_obj(std::io::Cursor::new(&obj[..])), "out of range");
     }
 
     #[test]

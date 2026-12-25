@@ -1,14 +1,15 @@
 //! Shared primitives for the mesh importers.
 //!
-//! OBJ and PLY are both line-oriented ASCII formats whose fields are
-//! file-supplied numbers and indices. Both importers have to make the same
-//! three decisions — how to read a field as a number, how to read three fields
-//! as a point, and what to do when a file names an index that is not there —
-//! so those decisions live here once rather than once per format.
+//! OBJ, PLY and ASCII STL are text formats whose fields are file-supplied
+//! numbers, and OBJ and PLY name vertices by file-supplied index. The importers
+//! have to make the same decisions about them — how to read a field as a
+//! number, how to read three fields as a point, and what to do when a file
+//! names an index that is not there — so those decisions live here once rather
+//! than once per format.
 //!
-//! The finiteness gate is shared with STL as well, including its binary reader.
-//! That reader has no field to parse and therefore nothing to hand to
-//! [`parse_point`], but it does have a point to check, so [`finite_point`] is
+//! The finiteness gate is shared with the binary STL and PLY readers as well.
+//! They have no field to parse and therefore nothing to hand to
+//! [`parse_point`], but they do have a point to check, so [`finite_point`] is
 //! exposed separately rather than folded into the parser.
 
 use crate::domain::core::error::{MeshError, MeshResult};
@@ -23,6 +24,22 @@ pub(crate) fn parse_real(field: &str) -> MeshResult<Real> {
     field
         .parse::<Real>()
         .map_err(|_| MeshError::Other(format!("invalid number: {field}")))
+}
+
+/// The first three of a record's fields, and how many it has in all.
+///
+/// The caller decides what a count other than three means for its format:
+/// OBJ allows further fields after a position, ASCII STL does not.
+pub(crate) fn leading_three<'a>(fields: impl Iterator<Item = &'a str>) -> ([&'a str; 3], usize) {
+    let mut leading = [""; 3];
+    let mut count = 0;
+    for field in fields {
+        if let Some(slot) = leading.get_mut(count) {
+            *slot = field;
+        }
+        count += 1;
+    }
+    (leading, count)
 }
 
 /// The diagnostic for a 3-component value that is not entirely finite.
@@ -45,9 +62,9 @@ fn invalid_coordinate(ordinal: usize, point: Point3r) -> MeshError {
 /// error so the diagnostic names a location in the source file rather than a
 /// post-weld mesh id, which welding may have merged with a different vertex.
 ///
-/// This is the whole of the finiteness rule; the text importers reach it
-/// through [`parse_point`], and the binary STL reader — which reads a record
-/// rather than a field — calls it directly.
+/// This is the whole of the finiteness rule; the line-oriented importers reach
+/// it through [`parse_point`], and the readers of typed records — binary STL,
+/// and PLY in every encoding — call it directly.
 ///
 /// Finiteness is checked separately from parsing because `Real`'s parser
 /// *accepts* `"nan"`, `"inf"` and `"-inf"`. A parser that only reports syntax
@@ -77,7 +94,7 @@ pub(crate) fn parse_point(fields: [&str; 3], ordinal: usize) -> MeshResult<Point
     finite_point(Point3r::new(x, y, z), ordinal)
 }
 
-/// Parse three fields as a normal whose components are all finite.
+/// Reject a normal if any component is not finite.
 ///
 /// A normal is not a position, but it is stored per vertex and used the same
 /// way: it is interpolated, shaded with, and compared for degeneracy, and a
@@ -85,6 +102,14 @@ pub(crate) fn parse_point(fields: [&str; 3], ordinal: usize) -> MeshResult<Point
 /// would. The check is therefore the same check, and the diagnostic reuses
 /// [`MeshError::InvalidCoordinate`] — a normal component is a coordinate in the
 /// same sense.
+///
+/// # Errors
+/// Returns [`MeshError::InvalidCoordinate`] if any component is NaN or infinite.
+pub(crate) fn finite_vector(vector: Vector3r, ordinal: usize) -> MeshResult<Vector3r> {
+    finite_point(Point3r::new(vector.x, vector.y, vector.z), ordinal).map(|_| vector)
+}
+
+/// Parse three fields as a normal whose components are all finite.
 ///
 /// # Errors
 /// Returns [`MeshError::Other`] if a field is not a number, and
@@ -100,10 +125,12 @@ pub(crate) fn parse_normal(fields: [&str; 3], ordinal: usize) -> MeshResult<Vect
 /// turns that into a panic — an input-dependent failure in library code. The
 /// crate's lint floor denies that class in principle, but the lint that would
 /// catch it (`clippy::indexing_slicing`) is not enabled, so the guard has to be
-/// explicit. Keeping it here means OBJ and PLY cannot disagree about it.
+/// explicit. `index` counts from zero, as PLY indices do; OBJ indices are
+/// one-based or relative, and the OBJ reader resolves them itself so that its
+/// message can quote the index as written.
 ///
-/// `what` names the referring construct, e.g. `"OBJ face vertex position"`, so
-/// the message identifies which index in the file was wrong.
+/// `what` names the referring construct, e.g. `"PLY face vertex"`, so the
+/// message identifies which index in the file was wrong.
 ///
 /// # Errors
 /// Returns [`MeshError::Other`] if `index` does not address `buf`.
@@ -139,6 +166,18 @@ mod tests {
         assert!(parse_real("nan").unwrap().is_nan());
         assert!(parse_real("inf").unwrap().is_infinite());
         assert!(parse_real("-inf").unwrap().is_infinite());
+    }
+
+    #[test]
+    fn leading_three_counts_every_field() {
+        for (text, leading, count) in [
+            ("", ["", "", ""], 0),
+            ("1 2", ["1", "2", ""], 2),
+            ("1 2 3", ["1", "2", "3"], 3),
+            ("1 2 3 4 5", ["1", "2", "3"], 5),
+        ] {
+            assert_eq!(leading_three(text.split_whitespace()), (leading, count));
+        }
     }
 
     #[test]
@@ -246,9 +285,9 @@ mod tests {
     #[test]
     fn resolve_rejects_past_the_end_and_empty_buffers() {
         let buf = [10, 20, 30];
-        let err = resolve(&buf, 3, "OBJ face vertex position").unwrap_err();
+        let err = resolve(&buf, 3, "PLY face vertex").unwrap_err();
         assert!(
-            err.to_string().contains("OBJ face vertex position index 3"),
+            err.to_string().contains("PLY face vertex index 3"),
             "message should name the construct and index: {err}"
         );
 
