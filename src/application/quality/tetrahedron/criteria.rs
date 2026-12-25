@@ -161,6 +161,13 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
     }
 
     /// Classify one measured tetrahedron against these criteria.
+    ///
+    /// A measurement outside the range of its metric is
+    /// [`Invalid`](TetrahedronQualityClass::Invalid). The regular tetrahedron
+    /// has the largest normalized volume, 1, and rounding may put it above.
+    /// [`tetrahedron_quality`](super::measure::tetrahedron_quality) stays within
+    /// `1 + 32 T::EPSILON`, and that much is accepted. The angle needs no such
+    /// margin, since `acos` does not exceed the rounded `π`.
     #[must_use]
     pub fn classify(&self, quality: TetrahedronQuality<T>) -> TetrahedronQualityClass {
         let finite = <T as eunomia::NumericElement>::is_finite(quality.volume)
@@ -176,7 +183,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
             || quality.min_dihedral_angle < zero
             || quality.min_dihedral_angle > pi
             || quality.normalized_volume < zero
-            || quality.normalized_volume > one
+            || quality.normalized_volume > one + T::from_int(32) * T::EPSILON
         {
             return TetrahedronQualityClass::Invalid;
         }

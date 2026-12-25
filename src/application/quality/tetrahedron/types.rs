@@ -11,7 +11,8 @@ pub struct TetrahedronQuality<T> {
     pub radius_edge_ratio: T,
     /// Smallest interior dihedral angle in radians.
     pub min_dihedral_angle: T,
-    /// Volume normalized so an equilateral tetrahedron has value one.
+    /// Volume normalized so an equilateral tetrahedron has value one, up to
+    /// rounding.
     pub normalized_volume: T,
 }
 
