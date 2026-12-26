@@ -4,6 +4,7 @@ use hashbrown::{hash_map::Entry, HashMap};
 
 use crate::domain::core::index::{FaceId, VertexId};
 use crate::domain::core::scalar::Scalar;
+use crate::domain::mesh::tetrahedral::positively_oriented;
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::{Cell, ElementType};
 use crate::infrastructure::storage::face_store::FaceStore;
@@ -213,6 +214,11 @@ impl HexToTetConverter {
     ///
     /// ## Face winding theorem
     ///
+    /// The corners are first put into an order of positive volume. The
+    /// decomposition patterns do not guarantee one: they are chosen by the
+    /// magnitude of the volumes, and the order recovered for a hexahedron may
+    /// be mirrored.
+    ///
     /// For a tetrahedron `[v0, v1, v2, v3]` with **positive** signed volume
     /// `(v1−v0)·((v2−v0)×(v3−v0)) > 0`, the outward face normals are:
     ///
@@ -231,8 +237,8 @@ impl HexToTetConverter {
         face_map: &mut HashMap<TriKey, FaceId>,
         nodes: [VertexId; 4],
     ) {
-        let [v0, v1, v2, v3] = nodes;
-        // Use outward-facing winding for a positive-volume tet.
+        // The decomposition only passes on tetrahedra with a volume.
+        let [v0, v1, v2, v3] = positively_oriented(mesh, nodes).unwrap_or(nodes);
         let f0 = Self::add_tri_face(mesh, face_map, [v0, v2, v1]).as_usize(); // opposite v3
         let f1 = Self::add_tri_face(mesh, face_map, [v0, v1, v3]).as_usize(); // opposite v2
         let f2 = Self::add_tri_face(mesh, face_map, [v0, v3, v2]).as_usize(); // opposite v1

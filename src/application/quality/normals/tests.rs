@@ -97,9 +97,8 @@ fn total_faces_matches_mesh() {
 
 // ── Adversarial BFS analysis tests ────────────────────────────────────
 
-/// Signed-volume correction: BFS labels all faces "outward" for a fully
-/// inward-wound mesh (consistent BFS), but the negative signed volume
-/// signals the seed was wrong. Swapping counts corrects the analysis.
+/// A tetrahedron wound inward throughout is consistent, and its negative
+/// volume tells that every face of it is inward.
 #[test]
 fn analyze_normals_all_inward_tet() {
     use crate::domain::mesh::IndexedMesh;
@@ -117,9 +116,6 @@ fn analyze_normals_all_inward_tet() {
 
     let r = analyze_normals(&mesh);
     assert_eq!(r.total_faces(), 4);
-    // All faces have the same (inward) winding, so BFS labels them
-    // consistently.  The signed-volume swap means all 4 are reported
-    // as "inward" after correction.
     assert_eq!(
         r.inward_faces, 4,
         "all-inward tet should report 4 inward faces, got {}",
@@ -128,8 +124,8 @@ fn analyze_normals_all_inward_tet() {
     assert_eq!(r.outward_faces, 0);
 }
 
-/// BFS re-seeds for each disconnected component, so the total face count
-/// must equal the sum across all components.
+/// Every component is analyzed, so the total face count must equal the sum
+/// across all components.
 #[test]
 fn analyze_normals_two_disjoint_cubes() {
     // Two separate cubes — both outward-wound.

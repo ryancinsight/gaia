@@ -467,8 +467,6 @@ fn indexed_nary_union_is_permutation_invariant() {
 
 // ── Y-junction trunk difference (curved × curved, Difference) ──────────
 // Diagnostic: verify watertight trunk difference has outward-only normals.
-// The BFS seed is the extremal (max-X) face — by the Jordan-Brouwer theorem
-// its outward normal must have nx ≥ 0, so BFS correctly orients the mesh.
 #[test]
 fn cylinder_difference_normals_check() {
     use crate::application::csg::CsgNode;

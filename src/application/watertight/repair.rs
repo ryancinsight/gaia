@@ -3,6 +3,7 @@
 use crate::application::csg::arrangement::snap_round;
 use crate::application::csg::arrangement::stitch;
 use crate::domain::core::index::FaceId;
+use crate::domain::geometry::normal::triangle_cross;
 use crate::domain::topology::orientation;
 use crate::infrastructure::storage::edge_store::EdgeStore;
 use crate::infrastructure::storage::face_store::FaceStore;
@@ -21,9 +22,12 @@ impl MeshRepair {
         orientation::fix_orientation(face_store, edge_store)
     }
 
-    /// Remove degenerate faces (zero-area triangles or faces with duplicate vertices).
+    /// Find degenerate faces: those that name a vertex twice, and those with no
+    /// normal by [`triangle_cross`].
     ///
-    /// Returns the IDs of removed faces.
+    /// The second condition depends on the shape of a face and not on its size,
+    /// so the result does not change with the unit of length. Returns the IDs
+    /// of the faces to remove.
     #[must_use]
     pub fn remove_degenerate_faces(
         face_store: &FaceStore,
@@ -41,13 +45,10 @@ impl MeshRepair {
                 continue;
             }
 
-            // Check for zero area
             let a = vertex_pool.position(face.vertices[0]);
             let b = vertex_pool.position(face.vertices[1]);
             let c = vertex_pool.position(face.vertices[2]);
-            let area = 0.5 * (b - a).cross(c - a).norm();
-
-            if area < crate::domain::core::scalar::TOLERANCE {
+            if triangle_cross(a, b, c).is_none() {
                 degenerate.push(fid);
             }
         }

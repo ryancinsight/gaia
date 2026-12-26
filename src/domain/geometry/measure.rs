@@ -11,13 +11,30 @@ pub fn triangle_area<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> 
     ab.cross(ac).norm() * <T as Scalar>::from_f64(0.5)
 }
 
-/// Signed volume contribution of one triangle (divergence theorem).
+/// Signed volume of the tetrahedron between the origin and one triangle.
 ///
-/// Summed over all faces of a closed mesh, this yields the enclosed volume.
-/// Formula: `V_i = (1/6) · v0 · (v1 × v2)`.
+/// Formula: `V_i = (1/6) · v0 · (v1 × v2)`. Summed over all faces of a closed
+/// mesh this gives the enclosed volume in exact arithmetic, but each term grows
+/// with the cube of the distance from the origin. Use [`total_signed_volume`]
+/// for a sum: it measures from a corner of the mesh.
 #[inline]
 pub fn signed_triangle_volume<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> T {
     a.coords().dot(b.coords().cross(*c.coords())) / T::from_int(6)
+}
+
+/// Six times the signed volume between `apex` and the triangle `(a, b, c)`.
+///
+/// Equal to `(a − r)·((b − r) × (c − r))`, which expands to this form because
+/// every extra term holds `a − r` twice. The edges are short, so the rounding
+/// error is proportional to the area of the triangle, not to `|a − r|³`.
+#[inline]
+fn six_signed_volume<T: Scalar>(
+    apex: &Point3<T>,
+    a: &Point3<T>,
+    b: &Point3<T>,
+    c: &Point3<T>,
+) -> T {
+    (a - apex).dot((b - a).cross(c - a))
 }
 
 /// Total surface area from an iterator of triangle vertex triples.
@@ -31,11 +48,28 @@ pub fn total_surface_area<'a, T: Scalar + 'a>(
 
 /// Total signed volume from an iterator of triangle vertex triples.
 ///
-/// Positive for outward-oriented closed meshes.
+/// Positive for outward-oriented closed meshes. By the divergence theorem the
+/// volumes between any one point and the triangles add up to it, and that point
+/// is the first corner of the first triangle here, so the result does not lose
+/// digits with the distance of the mesh from the origin. Each term is computed
+/// in `T`. They are added in `f64`, because a sum in `f32` drifts with the
+/// number of terms: at 330 000 faces by `3e-5` of the volume instead of `1e-10`.
+///
+/// A surface with a boundary encloses nothing. Its sum is the volume of the
+/// cone over it from that first corner.
 pub fn total_signed_volume<'a, T: Scalar + 'a>(
-    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
+    mut triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
 ) -> T {
-    triangles
-        .map(|(a, b, c)| signed_triangle_volume(a, b, c))
-        .fold(<T as eunomia::NumericElement>::ZERO, |acc, v| acc + v)
+    let Some((apex, b, c)) = triangles.next() else {
+        return <T as eunomia::NumericElement>::ZERO;
+    };
+    // The first term is zero, unless a corner is not finite.
+    let first = six_signed_volume(apex, apex, b, c);
+    let six_volumes = triangles
+        .map(|(a, b, c)| six_signed_volume(apex, a, b, c))
+        .fold(
+            <T as eunomia::NumericElement>::to_f64(first),
+            |sum, term| sum + <T as eunomia::NumericElement>::to_f64(term),
+        );
+    <T as Scalar>::from_f64(six_volumes / 6.0)
 }

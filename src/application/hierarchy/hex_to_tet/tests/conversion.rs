@@ -63,30 +63,38 @@ mod tests {
         assert_no_degenerate_tets(&tet_mesh);
     }
 
+    /// The corner of the tetrahedron behind each boundary face is on its inner
+    /// side. For a grid of 2 cells per side this held for 56 of 80 faces. The
+    /// report on normals said otherwise, because it was asked about the volume
+    /// mesh, whose inner faces have material on both sides.
     #[test]
     fn hex_to_tet_boundary_faces_are_outward_oriented() {
-        // After conversion, every boundary face must have a positive signed volume
-        // integral (outward-facing normal). The orient_outward pass in convert()
-        // must correct any inward-pointing boundary faces from the tet patterns.
-        use crate::application::quality::normals::analyze_normals;
-        let hex_mesh = StructuredHexGridBuilder::new(2, 2, 2).build();
-        let tet_mesh = HexToTetConverter::convert(&hex_mesh);
-
-        let analysis = analyze_normals(&tet_mesh);
-        assert_eq!(
-            analysis.inward_faces,
-            0,
-            "orient_outward must eliminate all inward-facing boundary faces; \
-                 got {}/{} inward (before: {}/{})",
-            analysis.inward_faces,
-            analysis.total_faces(),
-            analysis.outward_faces,
-            analysis.inward_faces,
-        );
-        assert!(
-            analysis.outward_faces > 0,
-            "converted tet mesh must have outward boundary faces"
-        );
+        use crate::domain::geometry::predicates::{orient_3d_pts, Orientation};
+        for cells in 1..=3 {
+            let hex_mesh = StructuredHexGridBuilder::new(cells, cells, cells).build();
+            let tet_mesh = HexToTetConverter::convert(&hex_mesh);
+            let boundary = tet_mesh.boundary_faces();
+            for cell in tet_mesh.cells() {
+                let corners = cell
+                    .faces
+                    .iter()
+                    .flat_map(|&face| tet_mesh.faces.get(FaceId::from_usize(face)).vertices);
+                for &face in &cell.faces {
+                    let face = FaceId::from_usize(face);
+                    if !boundary.contains(&face) {
+                        continue;
+                    }
+                    let vertices = tet_mesh.faces.get(face).vertices;
+                    let behind = corners
+                        .clone()
+                        .find(|corner| !vertices.contains(corner))
+                        .expect("a tetrahedron has a corner off each face");
+                    let [a, b, c] = vertices.map(|vertex| tet_mesh.vertices.position(vertex));
+                    let side = orient_3d_pts(a, b, c, tet_mesh.vertices.position(behind));
+                    assert_eq!(side, Orientation::Negative, "{cells} cells, face {face:?}");
+                }
+            }
+        }
     }
 
     #[test]

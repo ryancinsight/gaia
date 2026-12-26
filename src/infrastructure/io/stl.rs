@@ -17,7 +17,9 @@ use super::parse;
 ///
 /// Generic over the scalar type `T`. Each value is written as the shortest
 /// decimal that parses back to the same `T`, so no coordinate loses precision
-/// at any scale.
+/// at any scale. A facet without a normal of its own, one that is degenerate
+/// by [`triangle_cross`](crate::domain::geometry::normal::triangle_cross), gets
+/// `0 0 0`.
 ///
 /// # Errors
 ///
@@ -36,12 +38,8 @@ pub fn write_ascii_stl<W: Write, T: Scalar>(
         let b = vertex_pool.position(face.vertices[1]);
         let c = vertex_pool.position(face.vertices[2]);
 
-        let normal =
-            crate::domain::geometry::normal::triangle_normal(a, b, c).unwrap_or_else(|| {
-                let mut z = leto::geometry::Vector3::zeros();
-                z.z = T::ONE;
-                z
-            });
+        let normal = crate::domain::geometry::normal::triangle_normal(a, b, c)
+            .unwrap_or_else(leto::geometry::Vector3::zeros);
 
         writeln!(
             writer,
@@ -64,7 +62,8 @@ pub fn write_ascii_stl<W: Write, T: Scalar>(
 /// Write an indexed mesh as binary STL.
 ///
 /// Generic over the scalar type `T`; vertex coordinates and normals are stored
-/// as `f32` per the binary STL specification.
+/// as `f32` per the binary STL specification. A degenerate facet gets a zero
+/// normal, as in [`write_ascii_stl`].
 ///
 /// # Errors
 ///
@@ -94,12 +93,8 @@ pub fn write_binary_stl<W: Write, T: Scalar>(
         let b = vertex_pool.position(face.vertices[1]);
         let c = vertex_pool.position(face.vertices[2]);
 
-        let normal =
-            crate::domain::geometry::normal::triangle_normal(a, b, c).unwrap_or_else(|| {
-                let mut z = leto::geometry::Vector3::zeros();
-                z.z = T::ONE;
-                z
-            });
+        let normal = crate::domain::geometry::normal::triangle_normal(a, b, c)
+            .unwrap_or_else(leto::geometry::Vector3::zeros);
 
         // Normal (3 × f32) — eunomia's to_f32() is the explicit precision-reduction path
         write_f32(writer, normal.x.to_f32())?;
@@ -220,13 +215,7 @@ pub fn read_ascii_stl<R: Read>(
                 }
                 None => return Err(malformed(count, "ends without having begun")),
             }
-            let normal =
-                crate::domain::geometry::normal::triangle_normal(&verts[0], &verts[1], &verts[2])
-                    .unwrap_or_else(Vector3r::z);
-            face_store.push(FaceData {
-                vertices: verts.map(|vert| vertex_pool.insert_or_weld(vert, normal)),
-                region,
-            });
+            push_facet(verts, region, vertex_pool, face_store);
             count += 1;
         } else if is("facet") || is("solid") || is("endsolid") {
             if open_facet.is_some() {
@@ -245,6 +234,27 @@ pub fn read_ascii_stl<R: Read>(
         ));
     }
     Ok(count)
+}
+
+/// Add one facet. A vertex takes its normal from the first of its facets that
+/// has one, which is not a degenerate facet that happens to come before.
+fn push_facet(
+    corners: [Point3r; 3],
+    region: RegionId,
+    vertex_pool: &mut VertexPool,
+    face_store: &mut FaceStore,
+) {
+    let none = Vector3r::zeros();
+    let [a, b, c] = &corners;
+    let normal = crate::domain::geometry::normal::triangle_normal(a, b, c).unwrap_or(none);
+    let vertices = corners.map(|corner| {
+        let vertex = vertex_pool.insert_or_weld(corner, normal);
+        if *vertex_pool.normal(vertex) == none {
+            vertex_pool.set_normal(vertex, normal);
+        }
+        vertex
+    });
+    face_store.push(FaceData { vertices, region });
 }
 
 /// Write a single f32 in little-endian.
@@ -315,16 +325,7 @@ pub fn read_binary_stl<R: Read>(
             .read_exact(&mut attr)
             .map_err(MeshError::Io)?;
 
-        let normal =
-            crate::domain::geometry::normal::triangle_normal(&verts[0], &verts[1], &verts[2])
-                .unwrap_or_else(Vector3r::z);
-        let v0 = vertex_pool.insert_or_weld(verts[0], normal);
-        let v1 = vertex_pool.insert_or_weld(verts[1], normal);
-        let v2 = vertex_pool.insert_or_weld(verts[2], normal);
-        face_store.push(FaceData {
-            vertices: [v0, v1, v2],
-            region,
-        });
+        push_facet(verts, region, vertex_pool, face_store);
     }
     Ok(triangle_count)
 }

@@ -287,8 +287,9 @@ degenerate local geometry (zero-area faces in the 1-ring).
 use gaia::application::quality::{analyze_normals, NormalAnalysis};
 
 let analysis: NormalAnalysis = analyze_normals(&mesh);
-println!("All normals finite: {}", analysis.all_finite);
-println!("All normals unit:   {}", analysis.all_unit);
+println!("Faces into the solid: {}", analysis.inward_faces);
+println!("Faces without normal: {}", analysis.degenerate_faces);
+println!("Worst vertex normal:  {:.3}", analysis.face_vertex_alignment_min);
 ```
 
 ---

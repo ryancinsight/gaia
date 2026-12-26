@@ -8,6 +8,7 @@
 
 pub mod halfedge;
 pub mod indexed;
+pub(crate) mod shells;
 pub mod tetrahedral;
 
 pub use halfedge::{with_mesh, HalfEdgeMesh};

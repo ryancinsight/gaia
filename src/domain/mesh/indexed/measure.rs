@@ -26,6 +26,10 @@ impl<T: Scalar> IndexedMesh<T> {
     }
 
     /// Signed volume (positive for outward-oriented closed mesh).
+    ///
+    /// Shells wound as [`orient_outward`](Self::orient_outward) leaves them add
+    /// up to the volume of the material, with cavities subtracted. The result
+    /// does not lose digits when the mesh is far from the origin.
     pub fn signed_volume(&self) -> T {
         use crate::domain::geometry::measure;
         measure::total_signed_volume(self.faces.iter_enumerated().map(|(_, f)| {

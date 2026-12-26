@@ -39,6 +39,49 @@
 
 ### Fixed
 
+- `IndexedMesh::orient_outward` orients each shell by its own volume. It judged
+  a shell by one face, the one farthest along `x`, whose normal may point to
+  `−x`, and corrected all shells together if the total volume was negative. Two
+  sound bodies could come back with one inside out. Cavities face into the
+  cavity, bodies within cavities outward again, solids that touch along an edge
+  are kept apart, and a flat sheet keeps its winding. Whether a shell is inside
+  another is decided by how deep points all over it get on either side of the
+  other, so bodies that rest on each other stay bodies although their
+  coordinates are rounded, and so do pins of many sides in holes of few. It was
+  decided by a single point at an absolute distance. `analyze_normals` shares
+  the decision, so it counts exactly the faces `orient_outward` would flip; it
+  called half the faces of two sound bodies inward, and every wall of a cavity.
+  Repairing 100k faces takes 12 ms instead of 24 ms, 8000 separate bodies 12 ms
+  instead of 160 ms, 2000 nested boxes 0.07 s instead of 1.7 s, and a 45k-face
+  skin around 1000 cavities 16 ms instead of 2.9 s.
+  See [#268](https://github.com/ryancinsight/gaia/issues/268) and
+  [#269](https://github.com/ryancinsight/gaia/issues/269).
+- Searching a bounding volume hierarchy over primitives of very many sizes, such
+  as 3000 boxes each 10% larger than the last, no longer panics. The tree could
+  get deeper than the stack that walks it.
+- `signed_volume` and `measure::total_signed_volume` measure from a corner of
+  the mesh instead of the origin, and add in `f64`. An `f32` sphere of volume
+  0.519 at (1000, 1000, 1000) had volume −416. For a surface with a boundary,
+  which has no volume, the value changes to that of the cone from that corner.
+  See [#272](https://github.com/ryancinsight/gaia/issues/272).
+- `TetrahedralMeshBuilder` decides the orientation of a cell with the exact
+  predicate. A rounded product turned some flat cells inside out and accepted
+  some with exactly coplanar corners. `HexToTetConverter` winds the faces of its
+  tetrahedra the same way; up to a third of its boundary faces pointed inward.
+  See [#271](https://github.com/ryancinsight/gaia/issues/271).
+- Whether a triangle is degenerate depends on its shape and not on the unit of
+  length: its shortest altitude is at most `4 EPSILON` times its longest edge.
+  Twice its area was compared with a length, so an `f32` face with edges under
+  0.0034 had no normal, and a mesh of such faces kept stale vertex normals. This
+  holds for `triangle_normal`, `triangle_cross`, `recompute_normals`,
+  `MeshRepair::remove_degenerate_faces` and `inspect_stl`. `newell_normal`,
+  `average_normal` and `angle_weighted_normal` return `None` when the sum is not
+  above its rounding error. STL facets without a normal are written as `0 0 0`
+  instead of `0 0 1`. When read they give their vertices none, and the next
+  facet at a vertex does.
+  See [#267](https://github.com/ryancinsight/gaia/issues/267).
+- `inspect_stl` tells the walls of cavities from shells turned inside out, and
+  exits with 1 for the latter.
 - Every segment of a valid PSLG is in the CDT. Flips could lose the edges still
   to be crossed, a Steiner point put on the segment made it impossible to
   recover, and a vertex lying on a segment left it out, which let the hole fill

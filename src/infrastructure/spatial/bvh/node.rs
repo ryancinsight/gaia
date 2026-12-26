@@ -18,12 +18,14 @@ pub(super) const SAH_TRAVERSAL_COST: f64 = 1.2;
 /// loop is negligible relative to the query-dominated overall cost. ∎
 pub(super) const SAH_N_BINS: usize = 32;
 
-/// Maximum traversal stack depth for the iterative query loop.
+/// Capacity of the traversal stack of the iterative query loop.
 ///
-/// log₂(2^63) = 63; 64 guards against any conceivable input.  The forced
-/// median-split fallback in `build_recursive` ensures depth ≤
-/// ⌈log₂(N / `MAX_LEAF_PRIMITIVES`)⌉ + 1.
+/// Below an inner node at depth `d`, the root being at 0, at most `d` siblings
+/// and two children are waiting, so a tree of depth `D` takes `D + 1` entries.
 pub(super) const MAX_STACK_DEPTH: usize = 64;
+
+/// Maximum depth of a leaf, which `build_recursive` ensures for any input.
+pub(super) const MAX_DEPTH: usize = MAX_STACK_DEPTH - 1;
 
 /// Discriminates leaf nodes from inner nodes in the BVH arena.
 ///

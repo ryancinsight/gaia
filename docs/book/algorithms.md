@@ -199,17 +199,31 @@ for exact diagnostic values.
 ## Surface Normal Orientation Repair (`orient_outward`)
 
 After mesh construction or Boolean operations, some surface faces may have
-inward-pointing normals. `orient_outward` repairs this using BFS flood:
+inward-pointing normals. `orient_outward` repairs them shell by shell:
 
-1. Identify the face with the largest X-coordinate centroid (the *extremal face*).
-   For a convex solid, this face unambiguously points outward.
-2. BFS: propagate orientation from the seed. Two faces sharing directed edge
-   `(A→B)` and `(B→A)` have consistent winding; `(A→B)` and `(A→B)` (same
-   direction) indicates a flip.
-3. Check the signed-volume integral. If negative, all labels are flipped globally
-   (the seed heuristic was wrong for a fully inward-wound mesh).
+1. Faces joined across an edge of exactly two faces form a shell. A BFS makes
+   its windings consistent: two faces that run along their shared edge in
+   opposite directions agree, and two that run along it in the same direction do
+   not.
+2. The signed volume of that shell alone, taken about the mean of its corners,
+   tells whether it faces out. No single face can: one at the greatest X may
+   point to −X and still be outward. A shell without volume, such as a flat
+   sheet, keeps the winding of the majority of its faces.
+3. A shell inside an odd number of others is the wall of a cavity and faces into
+   it, so that `signed_volume` is that of the material. Each shell is compared
+   with those that its box fits into, from small to large, up to the first that
+   it is inside of. Rays with exact predicates tell on which side of the other
+   shell points of it are. How deep they get there decides, so bodies that rest
+   on each other are told from nested ones although their coordinates are
+   rounded.
 
-**Complexity**: O(F + E) time and space.
+`analyze_normals` makes the same decision, so it reports the faces that
+`orient_outward` would flip.
+
+**Complexity**: O(F) time and space, plus O(S log S) to find the S shells with
+nested bounding boxes. Comparing two shells usually takes one ray. The worst case
+is O(S F + F log F), if the boxes of all shells are nested but the shells are
+not.
 
 ---
 

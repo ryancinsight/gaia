@@ -49,12 +49,11 @@ impl<T: Scalar> IndexedMesh<T> {
 
     /// Recompute all vertex normals from face geometry with the given weighting.
     ///
-    /// Degenerate faces (twice the area below [`Scalar::tolerance`], the gate
-    /// of [`triangle_normal`](crate::domain::geometry::normal::triangle_normal))
-    /// contribute nothing. A vertex whose weighted sum is exactly zero or not
-    /// finite — no incident face, or contributions that cancel — keeps its
-    /// stored normal. The test is scale-free: any non-zero sum has a
-    /// direction, however small the mesh or its angles.
+    /// Degenerate faces, as told by [`triangle_cross`] from their shape and not
+    /// from their size, contribute nothing. A vertex whose weighted sum is
+    /// exactly zero or not finite — no incident face, or contributions that
+    /// cancel — keeps its stored normal. The test is scale-free: any non-zero
+    /// sum has a direction, however small the mesh or its angles.
     ///
     /// # Example
     ///
