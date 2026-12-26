@@ -89,6 +89,8 @@ pub mod revolution_sweep;
 // primitives, not a surface a consumer names.
 pub(crate) mod rings;
 pub mod rounded_cube;
+// The checks on the plane profile that the prism and the revolution share.
+mod profile;
 pub mod schwarz_d_sphere;
 pub mod schwarz_p_sphere;
 pub mod serpentine_tube;
