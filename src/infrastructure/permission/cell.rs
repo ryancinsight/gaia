@@ -14,30 +14,10 @@ use melinoe::MelinoeCell;
 ///
 /// The Rust borrow checker enforces that you cannot hold `&T` and `&mut T` simultaneously
 /// because that would require `&GhostToken` and `&mut GhostToken` at the same time.
+#[repr(transparent)]
 pub struct GhostCell<'brand, T: ?Sized> {
     pub(crate) inner: MelinoeCell<'brand, T>,
 }
-
-// SAFETY: GhostCell is Send/Sync when T is Send/Sync because access is
-// gated by the single-threaded token discipline.
-// The token itself is !Send + !Sync, so cross-thread access is prevented.
-//
-// However: for our mesh use-case, we want the *data* to be shareable across threads
-// while the token stays on one thread. This is safe because the token
-// prevents simultaneous mutable access.
-// We mark Send+Sync only when T: Send+Sync.
-
-// SAFETY: Access to the inner value is gated by GhostToken which ensures
-// exclusive mutable access through the borrow checker. When T: Send,
-// ownership transfer across threads is safe because, at any point,
-// only one thread can hold &mut GhostToken.
-unsafe impl<T: ?Sized + Send> Send for GhostCell<'_, T> {}
-
-// SAFETY: Shared references (&GhostCell) can exist on multiple threads,
-// but reading requires &GhostToken (which is !Sync by construction of the
-// invariant lifetime brand in PhantomData). Writing requires
-// &mut GhostToken. The borrow checker prevents data races.
-unsafe impl<T: ?Sized + Send + Sync> Sync for GhostCell<'_, T> {}
 
 impl<'brand, T> GhostCell<'brand, T> {
     /// Wrap a value in a `GhostCell`.
@@ -109,17 +89,10 @@ mod tests {
 
     /// A `GhostCell<T: Send>` can be sent to another thread.
     ///
-    /// # Theorem — Send safety
-    ///
-    /// `unsafe impl Send for GhostCell<'_, T> where T: Send` is sound because:
-    /// - `GhostToken` is `!Send` (invariant brand lifetime + non-`Send` inner).
-    ///   It cannot migrate between threads.
-    /// - Moving a `GhostCell` to another thread transfers *ownership* of `T`.
-    ///   The receiver has no matching token, so it cannot read or write through
-    ///   the cell — it can only hold it until ownership returns to the
-    ///   token-holding thread.
-    /// - No data race is possible: the moved cell is inaccessible without
-    ///   the token, which stays on the original thread.
+    /// `GhostCell` auto-derives `Send` when `T: Send` from its inner
+    /// `MelinoeCell<'brand, T>`. Moving a `GhostCell` transfers ownership of
+    /// `T`; without a matching token borrow the receiving thread cannot read or
+    /// write the payload, and only one unique `GhostToken` exists per brand.
     ///
     /// Uses `thread::scope` so the brand lifetime `'brand` does not need to
     /// be `'static` — the scope is tied to the outer frame where the token
@@ -149,18 +122,11 @@ mod tests {
     /// A shared reference `&GhostCell<T: Send + Sync>` can exist on multiple
     /// threads simultaneously — exercised via `thread::scope`.
     ///
-    /// # Theorem — Sync safety
-    ///
-    /// `unsafe impl Sync for GhostCell<'_, T> where T: Send + Sync` is sound
-    /// because:
-    /// - `&GhostCell` alone grants no read access to `T`.  Any read requires
-    ///   `&GhostToken` and any write requires `&mut GhostToken`.
-    /// - `GhostToken` is `!Sync`, so only the token-owning thread can produce
-    ///   a `&GhostToken` for reads.
-    /// - Concurrent `&GhostCell` holders on other threads hold an opaque
-    ///   reference and cannot observe `T` at all.
-    /// - The borrow-checker enforces that `&GhostToken` and `&mut GhostToken`
-    ///   cannot coexist, preventing data races.
+    /// `GhostCell` auto-derives `Sync` when `T: Send + Sync` from its inner
+    /// `MelinoeCell<'brand, T>`: `&GhostCell` alone grants no access, any read
+    /// requires `&GhostToken` (or `SharedGhostToken`), and any write requires
+    /// `&mut GhostToken`. The borrow checker prevents `&mut` and `&` permits
+    /// from coexisting, preventing data races.
     #[test]
     fn ghost_cell_sync_shared_ref_across_threads() {
         GhostToken::scope(|token| {

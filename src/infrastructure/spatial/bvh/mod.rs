@@ -220,12 +220,8 @@ fn build_tree<'brand, 'a>(aabbs: &'a [Aabb]) -> BvhTree<'brand, 'a> {
         &mut raw_kinds,
     );
 
-    // Transfer into PermissionedArena — one allocation, no per-element overhead.
-    let mut node_kinds: PermissionedArena<'brand, BvhNodeKind> =
-        PermissionedArena::with_capacity(raw_kinds.len());
-    for kind in raw_kinds {
-        node_kinds.push(kind);
-    }
+    // Zero-copy transfer into PermissionedArena — reuses `raw_kinds`' allocation in O(1).
+    let node_kinds: PermissionedArena<'brand, BvhNodeKind> = PermissionedArena::from(raw_kinds);
 
     BvhTree {
         node_aabbs,

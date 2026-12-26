@@ -39,6 +39,7 @@ impl<'brand> GhostToken<'brand> {
     /// });
     /// assert_eq!(result, 42);
     /// ```
+    #[inline]
     pub fn scope<R>(f: impl for<'new_brand> FnOnce(GhostToken<'new_brand>) -> R) -> R {
         melinoe::brand_scope(|token| f(GhostToken { inner: token }))
     }

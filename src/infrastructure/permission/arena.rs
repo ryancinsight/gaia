@@ -3,16 +3,15 @@
 //! This is the building block for vertex/face/edge pools where the data
 //! is stored contiguously but access is gated by a branded token.
 
-use super::cell::GhostCell;
 use super::token::{GhostToken, SharedGhostToken};
 
-/// A contiguous arena of `GhostCell`-wrapped values.
+/// A contiguous arena of Melinoe-branded values.
 ///
-/// Elements are appended and accessed by index. The arena itself can be
-/// shared, but reading/writing individual elements requires a
-/// `GhostToken<'brand>`.
+/// Backed by [`melinoe::BrandedVec`]. Elements are appended and accessed by
+/// index or zero-copy slice view. The arena itself can be shared, while
+/// reading/writing elements requires a `GhostToken<'brand>`.
 pub struct PermissionedArena<'brand, T> {
-    elements: Vec<GhostCell<'brand, T>>,
+    elements: melinoe::BrandedVec<'brand, T>,
 }
 
 impl<'brand, T> PermissionedArena<'brand, T> {
@@ -20,7 +19,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            elements: Vec::new(),
+            elements: melinoe::BrandedVec::new(),
         }
     }
 
@@ -28,7 +27,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     #[must_use]
     pub fn with_capacity(cap: usize) -> Self {
         Self {
-            elements: Vec::with_capacity(cap),
+            elements: melinoe::BrandedVec::with_capacity(cap),
         }
     }
 
@@ -49,8 +48,29 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     /// Push a new element, returning its index.
     pub fn push(&mut self, value: T) -> usize {
         let idx = self.elements.len();
-        self.elements.push(GhostCell::new(value));
+        self.elements.push(value);
         idx
+    }
+
+    /// View the whole arena as a zero-copy shared slice.
+    #[inline]
+    #[must_use]
+    pub fn as_slice<'a>(&'a self, token: &'a GhostToken<'brand>) -> &'a [T] {
+        self.elements.as_slice(&token.inner)
+    }
+
+    /// View the whole arena as a zero-copy shared slice using a shared read
+    /// token.
+    #[inline]
+    #[must_use]
+    pub fn as_slice_shared<'a>(&'a self, token: SharedGhostToken<'a, 'brand>) -> &'a [T] {
+        self.elements.as_slice(token.inner)
+    }
+
+    /// View the whole arena as a zero-copy mutable slice.
+    #[inline]
+    pub fn as_mut_slice<'a>(&'a self, token: &'a mut GhostToken<'brand>) -> &'a mut [T] {
+        self.elements.as_mut_slice(&mut token.inner)
     }
 
     /// Borrow element at `index` immutably.
@@ -60,7 +80,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     #[inline]
     #[must_use]
     pub fn get<'a>(&'a self, index: usize, token: &'a GhostToken<'brand>) -> &'a T {
-        self.elements[index].borrow(token)
+        &self.elements.as_slice(&token.inner)[index]
     }
 
     /// Borrow element at `index` immutably using a shared read token.
@@ -70,7 +90,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     #[inline]
     #[must_use]
     pub fn get_shared<'a>(&'a self, index: usize, token: SharedGhostToken<'a, 'brand>) -> &'a T {
-        self.elements[index].borrow_shared(token)
+        &self.elements.as_slice(token.inner)[index]
     }
 
     /// Borrow element at `index` mutably.
@@ -79,14 +99,14 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     /// Panics if `index >= len()`.
     #[inline]
     pub fn get_mut<'a>(&'a self, index: usize, token: &'a mut GhostToken<'brand>) -> &'a mut T {
-        self.elements[index].borrow_mut(token)
+        &mut self.elements.as_mut_slice(&mut token.inner)[index]
     }
 
     /// Try to borrow element at `index` immutably.
     #[inline]
     #[must_use]
     pub fn try_get<'a>(&'a self, index: usize, token: &'a GhostToken<'brand>) -> Option<&'a T> {
-        self.elements.get(index).map(|c| c.borrow(token))
+        self.elements.as_slice(&token.inner).get(index)
     }
 
     /// Try to borrow element at `index` immutably using a shared read token.
@@ -97,7 +117,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
         index: usize,
         token: SharedGhostToken<'a, 'brand>,
     ) -> Option<&'a T> {
-        self.elements.get(index).map(|c| c.borrow_shared(token))
+        self.elements.as_slice(token.inner).get(index)
     }
 
     /// Iterate over all elements immutably.
@@ -105,7 +125,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
         &'a self,
         token: &'a GhostToken<'brand>,
     ) -> impl Iterator<Item = &'a T> + use<'a, 'brand, T> {
-        self.elements.iter().map(move |c| c.borrow(token))
+        self.elements.as_slice(&token.inner).iter()
     }
 
     /// Iterate with indices.
@@ -113,10 +133,7 @@ impl<'brand, T> PermissionedArena<'brand, T> {
         &'a self,
         token: &'a GhostToken<'brand>,
     ) -> impl Iterator<Item = (usize, &'a T)> + use<'a, 'brand, T> {
-        self.elements
-            .iter()
-            .enumerate()
-            .map(move |(i, c)| (i, c.borrow(token)))
+        self.elements.as_slice(&token.inner).iter().enumerate()
     }
 
     /// Clear all elements.
@@ -128,6 +145,22 @@ impl<'brand, T> PermissionedArena<'brand, T> {
     pub fn reserve(&mut self, additional: usize) {
         self.elements.reserve(additional);
     }
+
+    /// Consume the arena and return the owned values without copying.
+    #[inline]
+    #[must_use]
+    pub fn into_vec(self) -> Vec<T> {
+        self.elements.into_vec()
+    }
+}
+
+impl<T> From<Vec<T>> for PermissionedArena<'_, T> {
+    #[inline]
+    fn from(values: Vec<T>) -> Self {
+        Self {
+            elements: melinoe::BrandedVec::from(values),
+        }
+    }
 }
 
 impl<T> Default for PermissionedArena<'_, T> {
@@ -138,40 +171,36 @@ impl<T> Default for PermissionedArena<'_, T> {
 
 /// Uniform, `Copy`, token-gated access to a [`PermissionedArena`].
 ///
-/// The arena exposes [`get`](PermissionedArena::get) for the exclusive
-/// [`GhostToken`] and [`get_shared`](PermissionedArena::get_shared) for the
-/// [`SharedGhostToken`] permit.  Any generic traversal that must run under both
-/// permits — the BVH query loop, for instance — otherwise has to be written
-/// twice, once per accessor.  `TokenAccess` unifies the two behind a single
-/// method so the traversal body is monomorphised once and driven by whichever
-/// permit the caller holds.
+/// The arena exposes [`as_slice`](PermissionedArena::as_slice) for the exclusive
+/// [`GhostToken`] and [`as_slice_shared`](PermissionedArena::as_slice_shared)
+/// for the [`SharedGhostToken`] permit.  Any generic traversal that must run
+/// under both permits — the BVH query loop, for instance — otherwise has to be
+/// written twice, once per accessor.  `TokenAccess` unifies the two behind a
+/// single method so the traversal body is monomorphised once and driven by
+/// whichever permit the caller holds.
 pub(crate) trait TokenAccess<'brand>: Copy {
-    /// Borrow element `index` immutably.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index >= arena.len()`.
-    fn get<'a, T>(self, arena: &'a PermissionedArena<'brand, T>, index: usize) -> &'a T
+    /// View the entire arena as a zero-copy shared slice.
+    fn as_slice<'a, T>(self, arena: &'a PermissionedArena<'brand, T>) -> &'a [T]
     where
         Self: 'a;
 }
 
 impl<'brand> TokenAccess<'brand> for &GhostToken<'brand> {
     #[inline]
-    fn get<'a, T>(self, arena: &'a PermissionedArena<'brand, T>, index: usize) -> &'a T
+    fn as_slice<'a, T>(self, arena: &'a PermissionedArena<'brand, T>) -> &'a [T]
     where
         Self: 'a,
     {
-        arena.get(index, self)
+        arena.as_slice(self)
     }
 }
 
 impl<'brand> TokenAccess<'brand> for SharedGhostToken<'_, 'brand> {
     #[inline]
-    fn get<'a, T>(self, arena: &'a PermissionedArena<'brand, T>, index: usize) -> &'a T
+    fn as_slice<'a, T>(self, arena: &'a PermissionedArena<'brand, T>) -> &'a [T]
     where
         Self: 'a,
     {
-        arena.get_shared(index, self)
+        arena.as_slice_shared(self)
     }
 }
