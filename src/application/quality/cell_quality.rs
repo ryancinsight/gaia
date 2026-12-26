@@ -1,33 +1,186 @@
 //! CFD volume-cell quality metrics.
 //!
-//! Two metrics that `OpenFOAM` reports for every internal face:
+//! The two metrics that `OpenFOAM`'s `checkMesh` reports for every internal
+//! face, by the definitions of its `primitiveMeshTools`:
 //!
-//! | Metric | Formula | Good | Acceptable | Invalid |
-//! |--------|---------|------|------------|---------|
-//! | Non-orthogonality | ∠(face normal, d) | < 70° | < 85° | ≥ 90° |
-//! | Skewness | \|fc - Pi\| / \|fc - `C_owner`\| | < 0.5 | < 0.85 | ≥ 1.0 |
+//! | Metric | Definition | Reported by `checkMesh` |
+//! |--------|------------|-------------------------|
+//! | Non-orthogonality | `∠(S, d)`, `cos θ = S·d / (\|S\| \|d\|)` | above 70°; an error from 90° |
+//! | Skewness | `\|s\| / max(0.2 \|d\|, maxₚ \|ŝ·(p − f)\|)` | above 4 |
 //!
-//! where **d** is the owner→neighbour centroid vector, **fc** is the face
-//! centre, and **Pi** is the point where **d** intersects the face plane.
+//! Here **d** leads from the owner's centre `Cₒ` to the neighbour's, **S** is
+//! the area vector of the face pointing out of the owner, `f` the face centre
+//! and `p` its corners. The skewness vector `s = f − Pᵢ` leads to the face
+//! centre from the point `Pᵢ = Cₒ + (S·(f − Cₒ) / S·d) d` where the line of
+//! centres meets the plane of the face, and `ŝ = s / |s|`. The denominator is
+//! the extent of the face in that direction, unless the cells are far apart
+//! compared with it.
+//!
+//! Cell centres are volume centroids; see [`cell_centroid`].
+//!
+//! # The outside of a cell
+//!
+//! An [`IndexedMesh`] does not tie the winding of a face to one of its cells.
+//! Which way **S** points is found from the closed surface around the owner: its
+//! faces are wound alike, and the sign of the volume tells which way that is.
+//! This does not depend on the shape of the cell. The centre of a concave one
+//! can lie beyond its own faces, and would tell their outside wrongly. It
+//! decides only for tetrahedra, which are convex, and for cells without a closed
+//! surface, with two triangles at every edge, or without a volume.
+//!
+//! # Folded cells
+//!
+//! In a sound mesh the two cells lie on either side of the face. If the
+//! neighbour is folded back to the owner's side and beyond the owner's centre,
+//! `S·d < 0` and the angle exceeds 90°. If it does not reach that far the angle
+//! is an ordinary one: orthogonality compares the centres with each other and
+//! not with the face. [`CellQualityReport::folded_face_count`] counts all faces
+//! with both cells on one side, by the outside of each. `checkMesh` finds them by
+//! the volumes of the pyramids from the centres over the faces, which are also
+//! negative at some faces of sound concave cells. The angle at such a face can
+//! exceed 90° too.
 
-use eunomia::{FloatElement, NumericElement};
-use leto::geometry::Point3;
+use eunomia::NumericElement;
+use leto::geometry::{Point3, Vector3};
 
 use crate::application::quality::metrics::QualityMetric;
-use crate::domain::core::index::{FaceId, VertexId};
+use crate::domain::core::index::FaceId;
 use crate::domain::core::scalar::{Real, Scalar};
 use crate::domain::mesh::IndexedMesh;
 
+mod surface;
+use self::surface::{survey, Buffers};
+
+/// Non-orthogonality above which `checkMesh` reports a face, in degrees
+/// (`primitiveMesh::nonOrthThreshold_`).
+pub const SEVERE_NON_ORTHOGONALITY_DEGREES: Real = 70.0;
+
+/// Skewness above which `checkMesh` reports a face
+/// (`primitiveMesh::skewThreshold_`).
+pub const HIGH_SKEWNESS: Real = 4.0;
+
+/// A cell as one of its faces sees it.
+#[derive(Clone, Copy)]
+struct Side<T: Scalar> {
+    centre: Point3<T>,
+    /// Whether the stored winding of the face points out of the cell, if its
+    /// surface tells.
+    outward: Option<bool>,
+}
+
+impl<T: Scalar> Side<T> {
+    /// Where `area`, the area vector by the stored winding, points at a face
+    /// with this centre: 1 out of the cell, −1 into it. Without a surface to
+    /// tell it is taken to point away from the centre of the cell, and 0 if that
+    /// is in the plane of the face.
+    fn sign(&self, face_centre: Point3<T>, area: Vector3<T>) -> i8 {
+        let zero = <T as NumericElement>::ZERO;
+        let height = area.dot(face_centre - self.centre);
+        match self.outward {
+            Some(true) => 1,
+            Some(false) => -1,
+            None => i8::from(height > zero) - i8::from(height < zero),
+        }
+    }
+}
+
+/// An internal face between its two cells.
+struct InternalFace<T: Scalar> {
+    corners: [Point3<T>; 3],
+    centre: Point3<T>,
+    /// Twice the area, pointing out of the owner.
+    area: Vector3<T>,
+    owner: Point3<T>,
+    /// From the owner's centre to the neighbour's.
+    d: Vector3<T>,
+    /// Whether both cells are on the same side of the face.
+    is_folded: bool,
+}
+
+impl<T: Scalar> InternalFace<T> {
+    /// The winding of a face is not tied to its owner in an [`IndexedMesh`], so
+    /// the normal is turned to where the owner says its outside is.
+    fn new(mesh: &IndexedMesh<T>, face: FaceId, owner: Side<T>, neighbour: Side<T>) -> Self {
+        let corners = mesh
+            .faces
+            .get(face)
+            .vertices
+            .map(|vertex| *mesh.vertices.position(vertex));
+        let [a, b, c] = corners;
+        let centre = triangle_centre(&corners);
+        let area = (b - a).cross(c - a);
+        let [out, back] = [owner, neighbour].map(|side| side.sign(centre, area));
+        Self {
+            corners,
+            centre,
+            area: if out < 0 || (out == 0 && back > 0) {
+                -area
+            } else {
+                area
+            },
+            owner: owner.centre,
+            d: neighbour.centre - owner.centre,
+            is_folded: out * back > 0,
+        }
+    }
+
+    /// The angle between `S` and `d`. A face without area or two cells with
+    /// one centre have no angle, and count as 90° as they do in `checkMesh`.
+    fn non_orthogonality(&self) -> T {
+        let one = <T as NumericElement>::ONE;
+        let lengths = self.d.norm() * self.area.norm();
+        let cosine = if lengths > <T as NumericElement>::ZERO {
+            self.d.dot(self.area) / lengths
+        } else {
+            <T as NumericElement>::ZERO
+        };
+        cosine.max_scalar(-one).min_scalar(one).acos()
+            * <T as Scalar>::from_f64(180.0 / std::f64::consts::PI)
+    }
+
+    fn skewness(&self) -> T {
+        let zero = <T as NumericElement>::ZERO;
+        let to_centre = self.centre - self.owner;
+        let (reach, height) = (self.area.dot(self.d), self.area.dot(to_centre));
+        let skew = if reach.abs() > zero {
+            to_centre - self.d * (height / reach)
+        } else if height.abs() > zero {
+            // The line of centres is parallel to the face and never meets it.
+            return <T as NumericElement>::INFINITY;
+        } else {
+            to_centre
+        };
+        let length = skew.norm();
+        if length <= zero {
+            return zero;
+        }
+        let extent = self
+            .corners
+            .iter()
+            .map(|corner| (skew.dot(corner - self.centre) / length).abs())
+            .fold(self.d.norm() * <T as Scalar>::from_f64(0.2), T::max_scalar);
+        length / extent
+    }
+}
+
+fn triangle_centre<T: Scalar>(corners: &[Point3<T>; 3]) -> Point3<T> {
+    let [a, b, c] = corners;
+    a + ((b - a) + (c - a)) / T::from_int(3)
+}
+
 // ── Per-face computations ─────────────────────────────────────────────────────
 
-/// Non-orthogonality in degrees: angle between the face normal and the
-/// owner→neighbour centroid vector **d**.
+/// Non-orthogonality in degrees, from 0 to 180: the angle between the owner's
+/// outward face normal and the vector **d** from the owner's centre to the
+/// neighbour's.
 ///
-/// Returns `None` when either cell identifier is not present.
-#[expect(
-    clippy::many_single_char_names,
-    reason = "standard face-vertex, normal, and direction-vector naming"
-)]
+/// `OpenFOAM`'s `faceOrthogonality` returns the cosine of this angle. A
+/// neighbour folded back beyond the owner's centre gives more than 90°; see the
+/// [module documentation](self) for one that is folded less far, and for how
+/// the outside of the owner is found. A face without area gives 90°.
+///
+/// Returns `None` when either cell identifier is not present, or a cell has no
+/// vertices.
 #[must_use]
 pub fn face_non_orthogonality<T: Scalar>(
     face: FaceId,
@@ -35,39 +188,21 @@ pub fn face_non_orthogonality<T: Scalar>(
     neighbour: usize,
     mesh: &IndexedMesh<T>,
 ) -> Option<T> {
-    let face_data = mesh.faces.get(face);
-    let [va, vb, vc] = face_data.vertices;
-    let a = mesh.vertices.position(va);
-    let b = mesh.vertices.position(vb);
-    let c = mesh.vertices.position(vc);
-    let eps = <T as Scalar>::from_f64(1e-30);
-
-    let n = (b - a).cross(c - a);
-    if n.norm_squared() < eps {
-        return Some(<T as NumericElement>::ZERO);
-    }
-    let n = n.normalize();
-
-    let c_owner = cell_centroid(owner, mesh)?;
-    let c_neigh = cell_centroid(neighbour, mesh)?;
-    let d = c_neigh - c_owner;
-    if d.norm_squared() < eps {
-        return Some(<T as NumericElement>::ZERO);
-    }
-    let d = d.normalize();
-
-    let cos_theta = n.dot(d).abs().min_scalar(<T as NumericElement>::ONE);
-    Some(cos_theta.acos() * <T as Scalar>::from_f64(180.0 / std::f64::consts::PI))
+    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
+    Some(InternalFace::new(mesh, face, owner, neighbour).non_orthogonality())
 }
 
-/// Skewness: ratio of (face-centre deviation from the owner→neighbour
-/// intersection point) to (distance from face centre to owner centroid).
+/// Skewness: the distance from the face centre to where the line of cell
+/// centres meets the plane of the face, divided by the extent of the face in
+/// that direction or a fifth of the distance between the centres, whichever is
+/// larger.
 ///
-/// Returns `None` when either cell identifier is not present.
-#[expect(
-    clippy::many_single_char_names,
-    reason = "standard face-vertex, normal, and line-parameter naming"
-)]
+/// This is `OpenFOAM`'s `faceSkewness`. It does not depend on which cell is the
+/// owner, except by rounding. It is infinite if that line is parallel to the
+/// face.
+///
+/// Returns `None` when either cell identifier is not present, or a cell has no
+/// vertices.
 #[must_use]
 pub fn face_skewness<T: Scalar>(
     face: FaceId,
@@ -75,195 +210,172 @@ pub fn face_skewness<T: Scalar>(
     neighbour: usize,
     mesh: &IndexedMesh<T>,
 ) -> Option<T> {
-    let face_data = mesh.faces.get(face);
-    let [va, vb, vc] = face_data.vertices;
-    let a = mesh.vertices.position(va);
-    let b = mesh.vertices.position(vb);
-    let c = mesh.vertices.position(vc);
-    let eps = <T as Scalar>::from_f64(1e-30);
+    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
+    Some(InternalFace::new(mesh, face, owner, neighbour).skewness())
+}
 
-    // Face centre = centroid of the triangle.
-    let fc = Point3::from_coords(
-        (*a.coords() + *b.coords() + *c.coords()) / <T as FloatElement>::from_count(3),
-    );
-
-    // Face normal (unnormalised; used for plane intersection).
-    let n = (b - a).cross(c - a);
-    if n.norm_squared() < eps {
-        return Some(<T as NumericElement>::ZERO);
-    }
-
-    let c_owner = cell_centroid(owner, mesh)?;
-    let c_neigh = cell_centroid(neighbour, mesh)?;
-
-    // Parametric intersection of the d-line with the face plane:
-    //   P(t) = c_owner + t * d,  and  n · (P(t) - fc) = 0
-    let d = c_neigh - c_owner;
-    let denom = n.dot(d);
-    if denom.abs() < eps {
-        return Some(<T as NumericElement>::ZERO);
-    }
-    let t = n.dot(fc - c_owner) / denom;
-    let p_i = c_owner + d * t; // intersection point on face plane
-
-    let deviation = (fc - p_i).norm();
-    let ref_dist = (fc - c_owner).norm();
-    if ref_dist < eps {
-        return Some(<T as NumericElement>::ZERO);
-    }
-    Some(deviation / ref_dist)
+fn sides<T: Scalar>(
+    face: FaceId,
+    owner: usize,
+    neighbour: usize,
+    mesh: &IndexedMesh<T>,
+) -> Option<[Side<T>; 2]> {
+    let side = |cell: usize| {
+        let cell = mesh.cells().get(cell)?;
+        let mut outward = None;
+        let centre = survey(cell, mesh, &mut Buffers::default(), |place, is_outward| {
+            if cell.faces[place] == face.as_usize() {
+                outward = Some(is_outward);
+            }
+        })?;
+        Some(Side { centre, outward })
+    };
+    Some([side(owner)?, side(neighbour)?])
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────
 
-/// Summary of volume-cell quality for an entire [`IndexedMesh`].
+/// Summary of volume-cell quality for an entire [`IndexedMesh`], as returned by
+/// [`cell_quality_report`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct CellQualityReport {
     /// Non-orthogonality statistics (degrees) over all internal faces.
     pub non_orthogonality: QualityMetric,
     /// Skewness statistics over all internal faces.
     pub skewness: QualityMetric,
-    /// Number of internal faces with non-orthogonality > 70°.
+    /// Number of internal faces with non-orthogonality above
+    /// [`SEVERE_NON_ORTHOGONALITY_DEGREES`].
     pub high_non_orthogonality_count: usize,
-    /// Number of internal faces with skewness > 0.85.
+    /// Number of internal faces with skewness above [`HIGH_SKEWNESS`].
     pub high_skewness_count: usize,
+    /// Number of internal faces whose two cells are on the same side of the
+    /// face, so that one is folded over the other. A mesh of closed cells that do
+    /// not overlap has none, whatever their shape; see the
+    /// [module documentation](self) for how the side is found.
+    pub folded_face_count: usize,
     /// Total internal faces evaluated.
     pub internal_face_count: usize,
 }
 
 /// Compute cell quality metrics for all internal faces.
 ///
+/// Of the cells that share a face, the first in the mesh is its owner.
+///
 /// Returns `None` when the mesh has no volumetric cells or no internal faces.
 #[must_use]
 pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQualityReport> {
-    if mesh.cell_count() == 0 {
-        return None;
-    }
-
-    // Build face → (owner, optional neighbour) map.
-    // hashbrown::HashMap is used for lower per-lookup overhead vs std HashMap.
-    let mut face_owner: hashbrown::HashMap<FaceId, usize> =
-        hashbrown::HashMap::with_capacity(mesh.face_count());
-    let mut face_neighbour: hashbrown::HashMap<FaceId, usize> =
-        hashbrown::HashMap::with_capacity(mesh.face_count() / 2);
-
+    // The first and the last cell at each face, with what each says about it.
+    type Incidence = (usize, Option<bool>);
+    let mut cells_of_face: Vec<Option<[Incidence; 2]>> = vec![None; mesh.face_count()];
+    let mut buffers = Buffers::default();
+    let mut centroids = Vec::with_capacity(mesh.cell_count());
     for (cell_id, cell) in mesh.cells().iter().enumerate() {
-        for &fi in &cell.faces {
-            let fi = FaceId::from_usize(fi);
-            if let hashbrown::hash_map::Entry::Vacant(e) = face_owner.entry(fi) {
-                e.insert(cell_id);
-            } else {
-                face_neighbour.insert(fi, cell_id);
+        for &face in &cell.faces {
+            if let Some(cells) = cells_of_face.get_mut(face) {
+                let last = (cell_id, None);
+                *cells = Some([cells.map_or(last, |[first, _]| first), last]);
             }
         }
+        centroids.push(survey(cell, mesh, &mut buffers, |place, is_outward| {
+            for (id, outward) in cells_of_face[cell.faces[place]].iter_mut().flatten() {
+                if *id == cell_id {
+                    *outward = Some(is_outward);
+                }
+            }
+        }));
     }
 
-    let mut non_orth_vals: Vec<Real> = Vec::with_capacity(face_owner.len());
-    let mut skew_vals: Vec<Real> = Vec::with_capacity(face_owner.len());
-
-    for (&fi, &owner) in &face_owner {
-        let Some(&neighbour) = face_neighbour.get(&fi) else {
+    let mut non_orth_vals: Vec<Real> = Vec::new();
+    let mut skew_vals: Vec<Real> = Vec::new();
+    let mut folded_face_count = 0;
+    for (face, cells) in cells_of_face.into_iter().enumerate() {
+        let Some([owner, neighbour]) = cells.filter(|[owner, neighbour]| owner.0 != neighbour.0)
+        else {
             continue;
         };
-        let (Some(non_orthogonality), Some(skewness)) = (
-            face_non_orthogonality(fi, owner, neighbour, mesh),
-            face_skewness(fi, owner, neighbour, mesh),
-        ) else {
+        let side = |(cell, outward): Incidence| {
+            let centre = centroids[cell]?;
+            Some(Side { centre, outward })
+        };
+        let (Some(owner), Some(neighbour)) = (side(owner), side(neighbour)) else {
             continue;
         };
-        non_orth_vals.push(<T as NumericElement>::to_f64(non_orthogonality));
-        skew_vals.push(<T as NumericElement>::to_f64(skewness));
+        let face = InternalFace::new(mesh, FaceId::from_usize(face), owner, neighbour);
+        non_orth_vals.push(face.non_orthogonality().to_f64());
+        skew_vals.push(face.skewness().to_f64());
+        folded_face_count += usize::from(face.is_folded);
     }
 
-    let non_orthogonality = QualityMetric::from_values(&non_orth_vals)?;
-    let skewness = QualityMetric::from_values(&skew_vals)?;
-    let high_no = non_orth_vals.iter().filter(|&&v| v > 70.0).count();
-    let high_sk = skew_vals.iter().filter(|&&v| v > 0.85).count();
-
+    let above = |values: &[Real], limit: Real| values.iter().filter(|&&v| v > limit).count();
     Some(CellQualityReport {
-        non_orthogonality,
-        skewness,
-        high_non_orthogonality_count: high_no,
-        high_skewness_count: high_sk,
+        non_orthogonality: QualityMetric::from_values(&non_orth_vals)?,
+        skewness: QualityMetric::from_values(&skew_vals)?,
+        high_non_orthogonality_count: above(&non_orth_vals, SEVERE_NON_ORTHOGONALITY_DEGREES),
+        high_skewness_count: above(&skew_vals, HIGH_SKEWNESS),
+        folded_face_count,
         internal_face_count: non_orth_vals.len(),
     })
 }
 
-// ── Helper ────────────────────────────────────────────────────────────────────
+// ── Cell centroids ────────────────────────────────────────────────────────────
 
-/// Centroid of a cell: arithmetic mean of its vertices.
+/// Volume centroid of a cell, the cell centre of finite-volume codes.
+///
+/// A tetrahedron has it at the mean of its corners. Any other cell is split
+/// into tetrahedra between its faces and the mean `m` of its corners, whose
+/// signed volumes weight their centroids:
+///
+/// `C = m + ¾ Σ Vₖ (fₖ − m) / Σ Vₖ`,
+///
+/// with `fₖ` the centre of face `k`. For faces that close up this is the exact
+/// centroid, whatever the shape of the cell and the winding of its faces, and
+/// it is the scheme of `OpenFOAM`'s `makeCellCentresAndVols` on triangles.
+///
+/// A cell whose faces do not close up has no centroid, and one that is flat to
+/// within the rounding of its coordinates none that can be told from them. The
+/// mean of the corners is returned as the best estimate, and also if a face is
+/// not in the mesh.
+///
+/// Returns `None` if there is no such cell or it has no vertices.
+///
+/// # Example
+///
+/// ```
+/// use gaia::application::quality::cell_quality::cell_centroid;
+/// use gaia::domain::topology::{Cell, ElementType};
+/// use gaia::MeshBuilder;
+///
+/// // A pyramid of height 1 has its centroid at 1/4, its mean corner at 1/5.
+/// let mut builder = MeshBuilder::<f64>::new();
+/// let base = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+///     .map(|[x, y]| builder.vertex_array([x, y, 0.0]));
+/// let apex = builder.vertex_array([0.0, 0.0, 1.0]);
+/// builder.triangle(base[0], base[1], base[2]);
+/// builder.triangle(base[0], base[2], base[3]);
+/// for side in 0..4 {
+///     builder.triangle(base[side], base[(side + 1) % 4], apex);
+/// }
+/// let mut mesh = builder.build();
+/// mesh.add_cell(Cell {
+///     faces: (0..6).collect(),
+///     element_type: ElementType::Pyramid,
+///     vertex_ids: Vec::new(),
+/// });
+/// let centroid = cell_centroid(0, &mesh).expect("the cell exists");
+/// assert!((centroid.z - 0.25).abs() < 1e-15);
+/// ```
 #[must_use]
 pub fn cell_centroid<T: Scalar>(cell_id: usize, mesh: &IndexedMesh<T>) -> Option<Point3<T>> {
-    let cell = mesh.cells().get(cell_id)?;
-
-    // Prefer vertex_ids if populated; fall back to face-vertex union.
-    if !cell.vertex_ids.is_empty() {
-        let sum: leto::geometry::Vector3<T> = cell
-            .vertex_ids
-            .iter()
-            .map(|&vi| *mesh.vertices.position(VertexId::from_usize(vi)).coords())
-            .fold(leto::geometry::Vector3::zeros(), |sum, position| {
-                sum + position
-            });
-        return Some(Point3::from_coords(
-            sum / <T as FloatElement>::from_count(cell.vertex_ids.len()),
-        ));
-    }
-
-    let mut sum = leto::geometry::Vector3::<T>::zeros();
-    let mut count = 0usize;
-    // hashbrown::HashSet gives O(1) amortised membership test vs O(n) Vec::contains.
-    let mut seen: hashbrown::HashSet<_> = hashbrown::HashSet::with_capacity(cell.faces.len() * 3);
-    for &fi in &cell.faces {
-        for &vi in &mesh.faces.get(FaceId::from_usize(fi)).vertices {
-            if seen.insert(vi) {
-                sum += *mesh.vertices.position(vi).coords();
-                count += 1;
-            }
-        }
-    }
-    if count == 0 {
-        None
-    } else {
-        Some(Point3::from_coords(
-            sum / <T as FloatElement>::from_count(count),
-        ))
-    }
+    survey(
+        mesh.cells().get(cell_id)?,
+        mesh,
+        &mut Buffers::default(),
+        |_, _| {},
+    )
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::grid::StructuredGridBuilder;
-
-    #[test]
-    fn cell_quality_report_none_for_surface_mesh() {
-        let mesh = IndexedMesh::<f64>::new();
-        assert!(cell_quality_report(&mesh).is_none());
-    }
-
-    #[test]
-    fn regular_grid_non_orthogonality_is_finite() {
-        // The 5-tet-per-hex decomposition creates diagonal faces; non-orthogonality
-        // can be up to 90° on such faces.  This test verifies the metric is
-        // computed correctly (finite, in range [0°, 90°]).
-        let mesh = StructuredGridBuilder::new(2, 2, 2).build().unwrap();
-        let report = cell_quality_report(&mesh).expect("volume mesh should have report");
-        assert!(report.non_orthogonality.max.is_finite());
-        assert!(report.non_orthogonality.min >= 0.0);
-        assert!(report.non_orthogonality.max <= 90.0 + 1e-9);
-        assert!(report.skewness.min >= 0.0);
-    }
-
-    #[test]
-    fn cell_quality_report_has_internal_faces() {
-        let mesh = StructuredGridBuilder::new(2, 2, 2).build().unwrap();
-        let report = cell_quality_report(&mesh).unwrap();
-        assert!(
-            report.internal_face_count > 0,
-            "2×2×2 grid should have internal faces"
-        );
-    }
-}
+mod tests;

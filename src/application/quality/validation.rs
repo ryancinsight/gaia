@@ -14,7 +14,10 @@ use eunomia::NumericElement;
 /// Quality thresholds for mesh validation.
 #[derive(Clone, Debug)]
 pub struct QualityThresholds {
-    /// Maximum allowed aspect ratio (default: 5.0).
+    /// Maximum allowed aspect ratio (default: 10.0), as measured by
+    /// [`triangle::aspect_ratio`]: longest edge over shortest altitude, `2/√3`
+    /// for an equilateral triangle. Limits stated for Verdict's aspect ratio
+    /// are on another scale; see [`triangle::verdict_aspect_ratio`].
     pub max_aspect_ratio: Real,
     /// Minimum allowed angle in radians (default: 15°).
     pub min_angle: Real,
@@ -254,6 +257,21 @@ mod tests {
 
         assert_eq!(report.failing_faces, 1);
         assert!(!report.passed);
+    }
+
+    /// The defaults that the fields document.
+    #[test]
+    fn default_thresholds_are_the_documented_ones() {
+        let QualityThresholds {
+            max_aspect_ratio,
+            min_angle,
+            max_skewness,
+            min_edge_ratio,
+        } = QualityThresholds::default();
+        assert_eq!(
+            [max_aspect_ratio, min_angle, max_skewness, min_edge_ratio].map(f64::to_bits),
+            [10.0, 15.0_f64.to_radians(), 0.8, 0.1].map(f64::to_bits),
+        );
     }
 
     #[test]

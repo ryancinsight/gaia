@@ -91,7 +91,7 @@ pub const MIN_SEGMENT_LENGTH_MM: Real = 1e-3;
 /// Minimum acceptable triangle quality score [0, 1].
 pub const DEFAULT_MIN_QUALITY: Real = 0.3;
 
-/// Maximum acceptable aspect ratio.
+/// Maximum acceptable aspect ratio, longest edge over shortest altitude.
 pub const DEFAULT_MAX_ASPECT_RATIO: Real = 10.0;
 
 /// Minimum acceptable interior angle, 15°.

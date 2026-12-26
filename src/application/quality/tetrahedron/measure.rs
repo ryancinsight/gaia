@@ -65,6 +65,24 @@ fn finite_vector<T: Scalar>(vector: &Vector3<T>) -> bool {
 /// `None` means that a coordinate is non-finite, the tetrahedron is
 /// degenerate, or a derived metric is non-finite.  The returned angle is the
 /// interior dihedral angle at the worst edge; lower values indicate a sliver.
+///
+/// # Normalized volume
+///
+/// This is the volume-length measure `6√2 V / l_rms³`, with the root mean square
+/// `l_rms` of the six edges (V. N. Parthasarathy, C. M. Graichen & A. F.
+/// Hathaway, "A comparison of tetrahedron quality measures", Finite Elements in
+/// Analysis and Design 15:255–261, 1994). It is 1 for the regular tetrahedron
+/// and less for every other.
+///
+/// The computed value may exceed 1 by rounding, but not `1 + 32 T::EPSILON`.
+/// Let `u = EPSILON / 2`. Only a nearly regular cell comes close to 1. There
+/// the sum of the magnitudes of the six products in the determinant is at most
+/// `2√2/√3 = 1.633` times its value, since the permanent of a nonnegative
+/// matrix with unit rows is at most `3!/√27`. Each product takes 8 roundings
+/// with those of the edges, so `12 V` is off by `(1.633 · 8 + 2) u < 16 u`. The
+/// mean of the squared edges is off by `11 u`, its root by `6.5 u` and the
+/// denominator by `21 u`. With the division these are `38 u = 19 EPSILON` to
+/// first order.
 #[expect(
     clippy::many_single_char_names,
     reason = "standard tetrahedron vertex and basis-vector naming"

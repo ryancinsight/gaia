@@ -17,13 +17,15 @@ functions are generic over `T: Scalar` — they execute in the input precision
 ```rust,ignore
 use gaia::application::quality::triangle::{
     aspect_ratio, min_angle, edge_length_ratio_native, triangle_angles,
+    verdict_aspect_ratio,
 };
 
 let a = mesh.vertices.position(face.vertices[0]);
 let b = mesh.vertices.position(face.vertices[1]);
 let c = mesh.vertices.position(face.vertices[2]);
 
-let ar   = aspect_ratio(a, b, c);   // 1.0 = equilateral, larger = worse
+let ar   = aspect_ratio(a, b, c);   // longest edge / shortest altitude, 1.155 = equilateral
+let var  = verdict_aspect_ratio(a, b, c); // Verdict's definition, 1.0 = equilateral
 let ma   = min_angle(a, b, c);      // minimum interior angle (radians)
 let elr  = edge_length_ratio_native(a, b, c); // shortest/longest ∈ (0,1]
 ```
@@ -228,17 +230,29 @@ if let Some(report) = cell_quality_report(&mesh) {
     let sk = &report.skewness;
     println!("Skewness: min={:.3}  mean={:.3}  max={:.3}",
              sk.min, sk.mean, sk.max);
-    println!("High skewness (>0.85): {}/{} faces",
+    println!("High skewness (>4): {}/{} faces",
              report.high_skewness_count, report.internal_face_count);
+    println!("Folded cells: {} faces", report.folded_face_count);
 }
 ```
 
-### OpenFOAM threshold guidance
+### Definitions and thresholds
 
-| Metric            | Good    | Acceptable | Invalid  |
-|-------------------|---------|------------|----------|
-| Non-orthogonality | < 70°   | < 85°      | ≥ 90°    |
-| Skewness          | < 0.50  | < 0.85     | ≥ 1.0    |
+With the vector **d** from the owner's centre to the neighbour's, the face area
+vector **S** pointing out of the owner, and the vector **s** to the face centre
+from the point where the line of centres meets the plane of the face:
+
+| Metric            | Definition                                        | `checkMesh` reports     |
+|-------------------|---------------------------------------------------|-------------------------|
+| Non-orthogonality | angle between **S** and **d**, from 0° to 180°    | > 70°; ≥ 90° is an error |
+| Skewness          | \|s\| / max(0.2 \|d\|, extent of the face along **s**) | > 4                     |
+
+Cell centres are volume centroids. The outside of a cell is found from the closed
+surface around it and not from its centre, which lies outside some concave cells.
+`folded_face_count` counts every face with both cells on one side, however far
+they reach; a sound mesh has none. An angle of 90° or more means that a neighbour
+is folded back beyond the owner's centre, or that one of the two is strongly
+concave.
 
 ---
 

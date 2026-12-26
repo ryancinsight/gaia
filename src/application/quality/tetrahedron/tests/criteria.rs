@@ -3,12 +3,13 @@
 #[cfg(test)]
 mod tests {
     use crate::application::quality::tetrahedron::{
-        TetrahedralQualityCriteria, TetrahedralQualityCriteriaError, TetrahedronQuality,
-        TetrahedronQualityClass,
+        tetrahedron_quality, TetrahedralQualityCriteria, TetrahedralQualityCriteriaError,
+        TetrahedronQuality, TetrahedronQualityClass,
     };
     use crate::domain::core::scalar::Scalar;
     use crate::domain::mesh::TetrahedralMeshBuilder;
     use aequitas::systems::si::quantities::{Angle, Dimensionless};
+    use leto::geometry::{Point3, Vector3};
 
     #[test]
     fn criteria_distinguish_slivers_shape_failures_and_oversized_cells() {
@@ -49,6 +50,93 @@ mod tests {
             TetrahedronQualityClass::Oversized
         );
         assert_eq!(criteria.classify(invalid), TetrahedronQualityClass::Invalid);
+    }
+
+    /// Regular tetrahedra of any size, position and rotation. Their stored
+    /// corners are rounded, and the metric, whose exact value is at most 1, came
+    /// out above it for about 23% of them in `f64` and 40% in `f32`.
+    fn regular_tetrahedra_are_accepted<T: Scalar>() {
+        let criteria = TetrahedralQualityCriteria::<T>::try_new(
+            <T as Scalar>::from_f64(0.62),
+            <T as Scalar>::from_f64(1.2),
+            <T as Scalar>::from_f64(0.99),
+            None,
+        )
+        .expect("criteria are valid");
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut uniform = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let high = u32::try_from(state >> 32).expect("32 bits");
+            f64::from(high) / f64::from(u32::MAX) * 2.0 - 1.0
+        };
+        let mut above_one = 0;
+        for round in 0..4000 {
+            // Three orthonormal axes rotate the cell; the first cell is the one
+            // with integer corners.
+            let mut vector = || Vector3::new(uniform(), uniform(), uniform());
+            let (first, second, shift) = if round == 0 {
+                let zero = Vector3::zeros();
+                (
+                    Vector3::new(1.0, 0.0, 0.0),
+                    Vector3::new(0.0, 1.0, 0.0),
+                    zero,
+                )
+            } else {
+                let first = vector().normalize();
+                let second = first.cross(vector()).normalize();
+                (first, second, vector() * 2.0)
+            };
+            let scale = if round == 0 {
+                1.0
+            } else {
+                10.0_f64.powf(3.0 * uniform())
+            };
+            let third = first.cross(second);
+            let corners = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]].map(|corner| {
+                let [along, across, up] = corner.map(f64::from);
+                let point = (first * along + second * across + third * up + shift) * scale;
+                let at = |axis: usize| <T as Scalar>::from_f64(point[axis]);
+                Point3::new(at(0), at(1), at(2))
+            });
+            let quality = tetrahedron_quality(corners).expect("a regular cell has a volume");
+            above_one += usize::from(quality.normalized_volume > T::from_int(1));
+            assert_eq!(
+                criteria.classify(quality),
+                TetrahedronQualityClass::Accepted,
+                "{quality:?}"
+            );
+        }
+        assert!(above_one > 400, "{above_one} of 4000 rounded above 1");
+    }
+
+    #[test]
+    fn regular_tetrahedra_are_valid() {
+        regular_tetrahedra_are_accepted::<f32>();
+        regular_tetrahedra_are_accepted::<f64>();
+    }
+
+    /// The margin covers rounding and nothing else.
+    #[test]
+    fn a_volume_above_the_maximum_is_invalid() {
+        fn check<T: Scalar>() {
+            let one = T::from_int(1);
+            let criteria = TetrahedralQualityCriteria::<T>::try_new(one, T::EPSILON, one, None)
+                .expect("criteria are valid");
+            let class = |ulps: i32| {
+                criteria.classify(TetrahedronQuality {
+                    volume: one,
+                    radius_edge_ratio: one,
+                    min_dihedral_angle: one,
+                    normalized_volume: one + T::from_int(ulps) * T::EPSILON,
+                })
+            };
+            assert_eq!(class(32), TetrahedronQualityClass::Accepted);
+            assert_eq!(class(33), TetrahedronQualityClass::Invalid);
+        }
+        check::<f32>();
+        check::<f64>();
     }
 
     #[test]
