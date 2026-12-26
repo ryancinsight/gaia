@@ -29,7 +29,7 @@
 //! | [`Dodecahedron`] | Regular dodecahedron | `(1/4)(15+7√5) a³` |
 //! | [`GeodesicSphere`] | Subdivided icosahedron | `≈ (4π/3) R³` |
 //! | [`HelixSweep`] | Helical tube sweep | `π r² · arc_length` |
-//! | [`RoundedCube`] | Filleted box | `≈ w·h·d` |
+//! | [`RoundedCube`] | Filleted box | `abc + 2r(ab+bc+ca) + πr²(a+b+c) + 4πr³/3`, `a = w − 2r`, … |
 //! | [`Cuboctahedron`] | Archimedean solid | `(5√2/3) a³` |
 //! | [`Pyramid`] | Right n-gon pyramid | `A_base h / 3` |
 //! | [`Antiprism`] | n-gon antiprism | varies |
