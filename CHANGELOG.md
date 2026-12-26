@@ -29,13 +29,13 @@
   segments for every vertex, and each hole swept all triangles. Vertices go in
   in randomized rounds, so points on facing curves take expected `O(n log n)`
   as well. With 100k vertices in a square, a CDT takes 0.3 s instead of 5.5 s.
-
 - A `RevolutionSweep` is always a closed solid. Its last profile point joins the
   first, as the caps of a partial turn already assumed, so repeating the first
   point is optional: `(0.5, 0), (1, 0), (1, 2), (0.5, 2)` is a hollow cylinder
-  with its bore, which used to be missing. A profile of two points is closed
-  through the axis, which makes the default a cylinder with its end faces.
-  Profiles that cross themselves or enclose no area are an `InvalidParam`.
+  with its bore, which used to be missing. A straight wall of two or more points
+  is closed through the axis, which makes the default a cylinder with its end
+  faces. Profiles that cross themselves or enclose no area are an `InvalidParam`
+  that names the points, also where the side back to the first one is at fault.
 
 ### Fixed
 

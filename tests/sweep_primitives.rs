@@ -462,7 +462,7 @@ fn a_revolved_half_disc_converges_to_a_sphere() {
 }
 
 #[test]
-fn a_revolution_sweep_closes_a_wall_of_two_points_through_the_axis() {
+fn a_revolution_sweep_closes_a_straight_wall_through_the_axis() {
     let sweep = |profile: Vec<(f64, f64)>, angle: f64| {
         let sweep = RevolutionSweep {
             profile,
@@ -488,6 +488,15 @@ fn a_revolution_sweep_closes_a_wall_of_two_points_through_the_axis() {
             assert_close(cylinder, turn * PI * 2.0, 1e-12, "cylinder");
             let frustum = wall(vec![(3.0, 1.0), (1.0, 3.0)]);
             assert_close(frustum, turn * PI * 2.0 * 13.0 / 3.0, 1e-12, "frustum");
+            // Points in between do not make it another solid. These are on the
+            // line to rounding only.
+            let cut = (0..=10).map(|i| f64::from(i) * 0.1);
+            let frustum = wall(cut.map(|t| (3.0 - 2.0 * t, 1.0 + 2.0 * t)).collect());
+            assert_close(frustum, turn * PI * 2.0 * 13.0 / 3.0, 1e-12, "cut frustum");
+            let cylinder = wall(vec![(1.0, 0.0), (1.0, 1.0), (1.0, 2.0)]);
+            assert_close(cylinder, turn * PI * 2.0, 1e-12, "cut cylinder");
+            let cone = wall(vec![(0.0, 2.0), (0.1, 1.8), (0.7, 0.6), (1.0, 0.0)]);
+            assert_close(cone, turn * PI * 2.0 / 3.0, 1e-12, "cut cone");
         }
     }
 }
@@ -565,6 +574,20 @@ fn a_revolution_sweep_refuses_what_encloses_no_volume() {
     assert_invalid(&build(&there_and_back, TAU), "encloses no area");
     assert_invalid(&build(&[(1.0, 2.0), (3.0, 2.0)], TAU), "encloses no area");
     assert_invalid(&build(&[(0.0, 2.0), (0.0, 5.0)], TAU), "encloses no area");
+    let flat = [(1.0, 2.0), (2.0, 2.0), (3.0, 2.0)];
+    assert_invalid(&build(&flat, TAU), "encloses no area");
+    let axis = [(0.0, 2.0), (0.0, 3.0), (0.0, 5.0)];
+    assert_invalid(&build(&axis, TAU), "encloses no area");
+    // A straight wall that turns back, and an open wall that is not straight and
+    // bends around its closing side.
+    let back = [(1.0, 0.0), (1.0, 2.0), (1.0, 1.0)];
+    assert_invalid(&build(&back, TAU), "profile must be a simple polygon");
+    let around = [(1.0, 0.0), (2.0, 1.0), (0.5, 2.0), (1.0, 3.0)];
+    assert_invalid(
+        &build(&around, TAU),
+        "the side from point 1 to point 2 meets the side from point 3 back to point 0, \
+         which closes the profile",
+    );
     assert_invalid(&build(&[(1.0, 2.0), (1.0, f64::NAN)], TAU), "finite");
     assert_invalid(&build(&[(1.0, 2.0), (f64::NAN, 1.0)], TAU), "finite");
     assert_invalid(&build(&[(1.0, 0.0), (1.0, 1.0)], f64::NAN), "angle");
@@ -943,6 +966,16 @@ fn is_simple(points: &[(i64, i64)]) -> bool {
     !folds && (0..count).all(|i| (i + 2..count).all(|j| (j + 1) % count == i || !meets(i, j)))
 }
 
+/// Whether the grid points follow each other along a straight line.
+fn is_straight(points: &[(i64, i64)]) -> bool {
+    let (first, last) = (points[0], points[points.len() - 1]);
+    let along = (last.0 - first.0, last.1 - first.1);
+    points.windows(2).all(|pair| {
+        let step = (pair[1].0 - pair[0].0, pair[1].1 - pair[0].1);
+        step.0 * along.1 == step.1 * along.0 && step.0 * along.0 + step.1 * along.1 > 0
+    })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4096))]
 
@@ -965,7 +998,21 @@ proptest! {
         };
         if !is_simple(&points) {
             assert_invalid(&prism, "profile must be a simple polygon");
-            assert_invalid(&turn(TAU), "profile must be a simple polygon");
+            let (first, last) = (profile[0], profile[profile.len() - 1]);
+            if !is_straight(&points) {
+                assert_invalid(&turn(TAU), "profile must be a simple polygon");
+            } else if first.1.to_bits() == last.1.to_bits() || first.0.max(last.0) == 0.0 {
+                assert_invalid(&turn(TAU), "encloses no area");
+            } else {
+                // A wall, and the frustum between it and the axis.
+                let square = first.0 * first.0 + first.0 * last.0 + last.0 * last.0;
+                let moment = square * (last.1 - first.1).abs() / 6.0;
+                for angle in [TAU, angle] {
+                    let solid = audit(&turn(angle).unwrap(), "wall");
+                    prop_assert_eq!(solid.euler, 2);
+                    assert_close(solid.volume, moment * angle * inscribed(angle, 5), 1e-12, "wall");
+                }
+            }
             return Ok(());
         }
 

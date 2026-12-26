@@ -6,7 +6,7 @@
 //! [`RevolutionSweep`](super::RevolutionSweep) alike.
 
 use super::PrimitiveError;
-use crate::application::delaunay::Pslg;
+use crate::application::delaunay::{Pslg, PslgValidationError};
 use crate::domain::geometry::predicates::{orient_2d, Orientation};
 use leto::geometry::Point2;
 
@@ -38,6 +38,7 @@ pub(super) fn winding(profile: &[Point2<f64>]) -> Result<Orientation, PrimitiveE
     }
     outline.add_segment(last, first);
     outline.validate().map_err(|reason| {
+        let reason = describe(&reason, count);
         PrimitiveError::InvalidParam(format!("profile must be a simple polygon: {reason}"))
     })?;
 
@@ -58,9 +59,65 @@ pub(super) fn winding(profile: &[Point2<f64>]) -> Result<Orientation, PrimitiveE
     ))
 }
 
+/// Say what is wrong with a profile of `count` points in terms of these.
+fn describe(reason: &PslgValidationError, count: usize) -> String {
+    // Side `i` starts at point `i`.
+    let side = |start: usize| {
+        if start + 1 == count {
+            format!("the side from point {start} back to point 0, which closes the profile")
+        } else {
+            format!("the side from point {start} to point {}", start + 1)
+        }
+    };
+    match reason {
+        PslgValidationError::IntersectingSegments { first, second } => {
+            format!("{} meets {}", side(first.idx()), side(second.idx()))
+        }
+        PslgValidationError::CoincidentVertices { first, second } => {
+            let (first, second) = (first.idx(), second.idx());
+            format!("points {first} and {second} are in the same place")
+        }
+        PslgValidationError::NonFiniteVertex { vertex } => {
+            format!("point {} is not finite", vertex.idx())
+        }
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_name_the_points_of_the_profile() {
+        let reason = |points: &[(f64, f64)]| {
+            let profile: Vec<_> = points.iter().map(|&(x, y)| Point2::new(x, y)).collect();
+            match winding(&profile) {
+                Err(PrimitiveError::InvalidParam(reason)) => reason,
+                other => panic!("expected an invalid profile, got {other:?}"),
+            }
+        };
+        let closing = reason(&[(1.0, 0.0), (2.0, 1.0), (0.5, 2.0), (1.0, 3.0)]);
+        assert_eq!(
+            closing,
+            "profile must be a simple polygon: the side from point 1 to point 2 meets \
+             the side from point 3 back to point 0, which closes the profile"
+        );
+        let other = reason(&[(0.0, 0.0), (2.0, 2.0), (2.0, 0.0), (0.0, 1.5)]);
+        assert!(
+            other.ends_with(
+                "the side from point 0 to point 1 meets the side from point 2 to point 3"
+            ),
+            "{other}"
+        );
+        let same = reason(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (1.0, 0.0)]);
+        assert!(
+            same.ends_with("points 1 and 3 are in the same place"),
+            "{same}"
+        );
+        let missing = reason(&[(0.0, 0.0), (1.0, f64::NAN), (1.0, 1.0)]);
+        assert!(missing.ends_with("point 1 is not finite"), "{missing}");
+    }
 
     #[test]
     fn the_winding_of_a_far_profile_is_exact() {
