@@ -215,6 +215,7 @@ fn build_tree<'brand, 'a>(aabbs: &'a [Aabb]) -> BvhTree<'brand, 'a> {
         &mut indices,
         0,
         n,
+        0,
         &mut node_aabbs,
         &mut raw_kinds,
     );
@@ -402,6 +403,29 @@ mod tests {
     // Delegate surface_area / longest_axis tests to geo sub-module.
     #[allow(unused_imports)]
     use geo::tests::*;
+
+    /// Boxes in a geometric progression, of which SAH splits off a few at a time.
+    /// The tree would be hundreds of levels deep without a limit.
+    #[test]
+    fn graded_primitives_do_not_overflow_the_stack() {
+        for (growth, count) in [(1.1_f64, 3000), (1.05, 6000), (2.0, 900)] {
+            let aabbs: Vec<Aabb> = (0..count)
+                .map(|i| {
+                    let x = growth.powi(i - count / 2);
+                    let size = 0.3 * x * (growth - 1.0);
+                    Aabb::new(pt(x, 0.0, 0.0), pt(x + size, size, size))
+                })
+                .collect();
+            with_bvh(&aabbs, |tree, token| {
+                let mut hits = Vec::new();
+                for (index, aabb) in aabbs.iter().enumerate() {
+                    hits.clear();
+                    tree.query_overlapping(aabb, &token, &mut hits);
+                    assert_eq!(hits, [index]);
+                }
+            });
+        }
+    }
 
     // ── Scale ─────────────────────────────────────────────────────────────────
 

@@ -44,6 +44,9 @@
   skin around 1000 cavities 16 ms instead of 2.9 s.
   See [#268](https://github.com/ryancinsight/gaia/issues/268) and
   [#269](https://github.com/ryancinsight/gaia/issues/269).
+- Searching a bounding volume hierarchy over primitives of very many sizes, such
+  as 3000 boxes each 10% larger than the last, no longer panics. The tree could
+  get deeper than the stack that walks it.
 - `signed_volume` and `measure::total_signed_volume` measure from a corner of
   the mesh instead of the origin, and add in `f64`. An `f32` sphere of volume
   0.519 at (1000, 1000, 1000) had volume −416. For a surface with a boundary,

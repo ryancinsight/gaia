@@ -9,12 +9,19 @@
 //! permission system, keeping both sides clean.
 
 use super::geo::{axis_extent, axis_min, axis_value, longest_axis, surface_area};
-use super::node::{BvhNodeKind, MAX_LEAF_PRIMITIVES, SAH_N_BINS, SAH_TRAVERSAL_COST};
+use super::node::{BvhNodeKind, MAX_DEPTH, MAX_LEAF_PRIMITIVES, SAH_N_BINS, SAH_TRAVERSAL_COST};
 use crate::domain::geometry::aabb::Aabb;
 use eunomia::FloatElement;
 use leto::geometry::Point3;
 
 // ── Public build entry ────────────────────────────────────────────────────────
+
+/// How many times a range has to be halved until all parts fit into a leaf.
+fn halvings_to_leaf(count: usize) -> usize {
+    // The larger half of `count` is `(count + 1) / 2`.
+    let excess = (count - 1) / MAX_LEAF_PRIMITIVES;
+    usize::try_from(usize::BITS - excess.leading_zeros()).expect("invariant: at most 64")
+}
 
 /// Compute the union AABB of `indices[start..end]`.
 pub(super) fn range_aabb(aabbs: &[Aabb], indices: &[usize], start: usize, end: usize) -> Aabb {
@@ -30,14 +37,24 @@ pub(super) fn range_aabb(aabbs: &[Aabb], indices: &[usize], start: usize, end: u
 /// Appends to `out_aabbs` and `out_kinds` in sync and returns the index of the
 /// root node just pushed.
 ///
+/// `depth` is the number of inner nodes above this one. No leaf is more than
+/// [`MAX_DEPTH`] deep: SAH may split off a few primitives at a time, as for
+/// primitives in a geometric progression, but only while halving would still get
+/// to leaves in time.
+///
 /// # Panics (debug only)
 /// Asserts `start < end`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the recursion shares its inputs and outputs by plain slices and vectors"
+)]
 pub(super) fn build_recursive(
     aabbs: &[Aabb],
     centroids: &[Point3<f64>],
     indices: &mut [usize],
     start: usize,
     end: usize,
+    depth: usize,
     out_aabbs: &mut Vec<Aabb>,
     out_kinds: &mut Vec<BvhNodeKind>,
 ) -> u32 {
@@ -76,8 +93,9 @@ pub(super) fn build_recursive(
     let (split_axis, split_pos) = sah_split(aabbs, centroids, indices, start, end, &node_aabb);
     let mut mid = partition(centroids, indices, start, end, split_axis, split_pos);
 
-    // Forced median split when SAH partition degenerates (all on one side).
-    if mid == start || mid == end {
+    // Forced median split when SAH partition degenerates (all on one side), or
+    // when the tree could otherwise become deeper than the traversal stack.
+    if mid == start || mid == end || depth + halvings_to_leaf(count) >= MAX_DEPTH {
         mid = partition_median(centroids, indices, start, end, split_axis);
     }
 
@@ -86,8 +104,20 @@ pub(super) fn build_recursive(
     out_aabbs.push(node_aabb);
     out_kinds.push(BvhNodeKind::Inner { left: 0, right: 0 }); // patched below
 
-    let left_idx = build_recursive(aabbs, centroids, indices, start, mid, out_aabbs, out_kinds);
-    let right_idx = build_recursive(aabbs, centroids, indices, mid, end, out_aabbs, out_kinds);
+    let mut child = |start, end| {
+        build_recursive(
+            aabbs,
+            centroids,
+            indices,
+            start,
+            end,
+            depth + 1,
+            out_aabbs,
+            out_kinds,
+        )
+    };
+    let left_idx = child(start, mid);
+    let right_idx = child(mid, end);
 
     // Patch parent connectivity.  `parent_idx` is valid: it was pushed before
     // the recursive calls that only append beyond it.
@@ -344,6 +374,19 @@ mod tests {
 
             let after: HashSet<usize> = indices.iter().copied().collect();
             prop_assert_eq!(before, after);
+        }
+    }
+
+    #[test]
+    fn halvings_reach_leaves() {
+        for count in 1..1000_usize {
+            let mut halvings = 0;
+            let mut largest = count;
+            while largest > MAX_LEAF_PRIMITIVES {
+                largest = largest.div_ceil(2);
+                halvings += 1;
+            }
+            assert_eq!(halvings_to_leaf(count), halvings, "{count}");
         }
     }
 
