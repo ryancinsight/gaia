@@ -1,5 +1,7 @@
-use super::{crosses, distance};
+use super::{crosses, distance, Probe, Surface};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::predicates::{orient_3d, Orientation};
+use crate::domain::mesh::IndexedMesh;
 
 const FACES: [[usize; 3]; 4] = [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]];
 
@@ -16,17 +18,6 @@ fn by_half_spaces(corners: &[[f64; 3]; 4], point: [f64; 3]) -> Orientation {
     }
 }
 
-fn meets(triangle: [[f64; 3]; 3], origin: [f64; 3]) -> bool {
-    let spans = [0, 1, 2].map(|axis| {
-        let along = triangle.map(|corner| corner[axis]);
-        (
-            along.into_iter().fold(f64::INFINITY, f64::min),
-            along.into_iter().fold(f64::NEG_INFINITY, f64::max),
-        )
-    });
-    crosses(&triangle, &spans, origin)
-}
-
 /// Whether a ray from `point` crosses an odd number of faces, whose windings
 /// are flipped where `mask` has a bit, and the distance to the nearest one.
 fn by_crossings(corners: &[[f64; 3]; 4], point: [f64; 3], mask: usize) -> (bool, f64) {
@@ -38,7 +29,7 @@ fn by_crossings(corners: &[[f64; 3]; 4], point: [f64; 3], mask: usize) -> (bool,
         } else {
             [corners[a], corners[b], corners[c]]
         };
-        inside ^= meets(triangle, point);
+        inside ^= crosses(&triangle, point).is_some();
         clearance = clearance.min(distance(&triangle, point));
     }
     (inside, clearance)
@@ -93,9 +84,10 @@ fn a_point_next_to_a_face_is_on_its_side() {
     // The plane x = 1/4 + y/4 + 3z/4, which holds x = 1/2 at y = z = 1/4.
     let triangle = [[0.25, 0.0, 0.0], [0.5, 1.0, 0.0], [1.0, 0.0, 1.0]];
     let origin = |x: f64| [x, 0.25, 0.25];
-    assert!(meets(triangle, origin(0.5_f64.next_down())));
-    assert!(!meets(triangle, origin(0.5_f64.next_up())));
-    assert!(!meets(triangle, origin(f64::NAN)));
+    // The first edge runs along +y and the third corner is at greater z.
+    let ahead = crosses(&triangle, origin(0.5_f64.next_down()));
+    assert_eq!(ahead, Some(true));
+    assert_eq!(crosses(&triangle, origin(0.5_f64.next_up())), None);
 }
 
 /// Nearest points inside the face, on an edge, at a corner, and for triangles
@@ -118,6 +110,76 @@ fn distances_match_closed_forms() {
         for order in [[0, 1, 2], [1, 2, 0], [0, 2, 1]] {
             let found = distance(&order.map(|corner| triangle[corner]), point);
             assert!((found - expected).abs() < 1e-15, "{found} for {point:?}");
+        }
+    }
+}
+
+/// Passing over the faces and searching them in a tree find the same, for probes
+/// that reach various distances and one that starts on a face.
+#[test]
+fn sweeping_and_searching_agree() {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        // Few digits, so that rays meet edges and corners.
+        f64::from(u8::try_from(state >> 56).expect("8 bits") / 8) / 32.0
+    };
+    let mut mesh = IndexedMesh::<f64>::new();
+    for _ in 0..400 {
+        let centre = [random(), random(), random()];
+        let ids = [(); 3].map(|()| {
+            let [x, y, z] = centre.map(|x| x + 0.25 * random());
+            mesh.add_vertex_unique(Point3r::new(x, y, z), Vector3r::zeros())
+        });
+        mesh.add_face(ids[0], ids[1], ids[2]);
+    }
+    let agrees: Vec<bool> = (0..400).map(|index| index % 3 == 0).collect();
+    let members: Vec<u32> = (0..400).filter(|index| index % 5 != 0).collect();
+    let surface = Surface {
+        vertices: &mesh.vertices,
+        faces: mesh.faces.as_slice(),
+        agrees: &agrees,
+        members: &members,
+    };
+    for axis in 0..3 {
+        let mut probes: Vec<Probe> = (0..300)
+            .map(|subject| {
+                let origin = Point3r::new(random(), random(), random());
+                let reach = [0.0, 0.1, f64::INFINITY][subject as usize % 3];
+                Probe::new(origin, axis, subject, reach).ignoring(members[subject as usize])
+            })
+            .collect();
+        let mut results = [Vec::new(), Vec::new()];
+        for (by_tree, results) in results.iter_mut().enumerate() {
+            let mut compared = 0;
+            if by_tree == 1 {
+                compared = surface.search(axis, &mut probes);
+            } else {
+                assert!(surface.sweep(axis, &mut probes, usize::MAX, &mut compared));
+            }
+            assert!(compared > 300 && compared <= 300 * members.len());
+            results.extend(
+                probes
+                    .iter()
+                    .map(|probe| (probe.subject, probe.crossings, probe.clearance)),
+            );
+            results.sort_by_key(|result| result.0);
+            for probe in &mut probes {
+                (probe.crossings, probe.clearance) = (0, probe.reach);
+            }
+        }
+        assert_eq!(results[0], results[1]);
+        assert!(results[0].iter().any(|result| result.1.abs() > 1));
+
+        // A pass is given up for a search if faces and probes are that many.
+        let mut compared = 0;
+        assert!(!surface.sweep(axis, &mut probes, 1000, &mut compared));
+        surface.cast(axis, &mut probes);
+        for probe in &probes {
+            let found = (probe.subject, probe.crossings, probe.clearance);
+            assert_eq!(found, results[0][probe.subject as usize]);
         }
     }
 }

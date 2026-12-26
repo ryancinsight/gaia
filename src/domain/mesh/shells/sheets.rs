@@ -7,8 +7,8 @@
 //! sheet is outside then follows from a ray that starts on one of its faces: if
 //! it crosses an even number of the other faces, it leaves into the outside.
 
-use super::rays::{cast_all, Probe};
-use super::{position, EdgeTable, Shells};
+use super::rays::{Probe, Surface};
+use super::{EdgeTable, Shells};
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::normal::{triangle_area_normal, triangle_centroid};
 use crate::domain::topology::PackedRows;
@@ -129,14 +129,15 @@ fn closed_groups(edges: &EdgeTable, shells: &Shells) -> Vec<u32> {
 fn orient<'a, T: Scalar>(
     vertices: &VertexPool<T>,
     faces: &[FaceData],
-    surface: &[u32],
+    members: &[u32],
     sheets: impl Iterator<Item = &'a [u32]> + Clone,
     agrees: &mut [bool],
 ) {
-    let corners = |face: u32| {
-        faces[face as usize]
-            .vertices
-            .map(|vertex| position(vertices, vertex))
+    let surface = Surface {
+        vertices,
+        faces,
+        agrees,
+        members,
     };
     // Rays run along the axis that the face turns to most.
     let mut probes: [Vec<Probe>; 3] = Default::default();
@@ -146,7 +147,7 @@ fn orient<'a, T: Scalar>(
         for part in members.chunks(members.len().div_ceil(RAYS_PER_SHEET)) {
             let mut best = (0.0, 0, part[0]);
             for &face in part {
-                let [a, b, c] = corners(face);
+                let [a, b, c] = surface.corners(face);
                 let normal = triangle_area_normal(&a, &b, &c);
                 for axis in 0..3 {
                     farthest = farthest.max(a[axis].abs());
@@ -156,11 +157,13 @@ fn orient<'a, T: Scalar>(
                 }
             }
             let (facing, axis, face) = best;
-            let [a, b, c] = corners(face);
+            let [a, b, c] = surface.corners(face);
             let subject = u32::try_from(starts.len()).expect("invariant: fewer rays than faces");
             // Whether the winding is right if the ray leaves into the outside.
-            starts.push((sheet, (facing > 0.0) == agrees[face as usize]));
-            let probe = Probe::new(triangle_centroid(&a, &b, &c), axis, subject, f64::INFINITY);
+            starts.push((sheet, (facing > 0.0) == surface.agrees[face as usize]));
+            // Rarely is nothing else nearer than a face is long.
+            let reach = (b - a).norm().max((c - a).norm());
+            let probe = Probe::new(triangle_centroid(&a, &b, &c), axis, subject, reach);
             if probe.is_finite() {
                 probes[axis].push(probe.ignoring(face));
             }
@@ -169,11 +172,11 @@ fn orient<'a, T: Scalar>(
 
     let mut votes = vec![(0.0_f64, 0.0_f64); sheets.clone().count()];
     for (axis, probes) in probes.iter_mut().enumerate() {
-        cast_all(vertices, faces, surface, axis, probes);
+        surface.cast(axis, probes);
         for probe in probes {
             let (sheet, right_if_outside) = starts[probe.subject as usize];
             let (lead, total) = &mut votes[sheet as usize];
-            *lead += if right_if_outside == probe.crosses_odd {
+            *lead += if right_if_outside == probe.crosses_odd() {
                 -probe.clearance
             } else {
                 probe.clearance

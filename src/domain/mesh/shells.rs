@@ -25,8 +25,8 @@
 //! 3. **Nesting** decides where the material is. A shell inside an odd number
 //!    of others is the wall of a cavity, and its outward direction is into the
 //!    cavity; at even depth it is a body again. The volumes then add up to that
-//!    of the solid. Solids that merely touch are told from nested ones by the
-//!    points of a shell that are clear of the other; see [`enclosure`].
+//!    of the solid. Solids that merely touch are told from nested ones by how
+//!    far apart they get on either side; see [`enclosure`].
 //!
 //! The sum in step 2 is taken in `f64` about the mean corner of the shell, with
 //! a bound on its error. A shell within it has no inside at this precision, and
@@ -38,9 +38,12 @@
 //!
 //! Steps 1 and 2 are linear in the number of faces. Step 3 finds the pairs of
 //! shells with nested bounding boxes through a bounding volume hierarchy, and
-//! for each shell with others in its box takes a few passes over its faces.
+//! compares each shell with those around it from small to large, until one holds
+//! it. In the worst case, when the boxes of all shells are nested and the shells
+//! are not, these are all pairs.
 
 mod enclosure;
+mod outline;
 mod rays;
 mod sheets;
 
@@ -71,17 +74,9 @@ pub(crate) fn face_windings<T: Scalar>(
     vertices: &VertexPool<T>,
     faces: &[FaceData],
 ) -> Vec<FaceWinding> {
-    let edges = EdgeTable::build(vertices.len(), faces);
-    let shells = Shells::collect(faces, &edges);
-    let shells = sheets::join(vertices, faces, &edges, shells);
-    let shapes: Vec<Shape> = shells
-        .faces
-        .iter()
-        .zip(&shells.closed)
-        .map(|(shell, &closed)| Shape::measure(vertices, faces, shell, &shells.agrees, closed))
-        .collect();
+    let (shells, shapes) = measured_shells(vertices, faces);
     let walls = if shapes.len() > 1 {
-        enclosure::cavity_walls(vertices, faces, &shells, &shapes)
+        enclosure::cavity_walls(vertices, faces, &shells, &shapes).0
     } else {
         vec![false; shapes.len()]
     };
@@ -98,6 +93,23 @@ pub(crate) fn face_windings<T: Scalar>(
         }
     }
     windings
+}
+
+/// The shells of a mesh and what each is like on its own.
+fn measured_shells<T: Scalar>(
+    vertices: &VertexPool<T>,
+    faces: &[FaceData],
+) -> (Shells, Vec<Shape>) {
+    let edges = EdgeTable::build(vertices.len(), faces);
+    let shells = Shells::collect(faces, &edges);
+    let shells = sheets::join(vertices, faces, &edges, shells);
+    let shapes = shells
+        .faces
+        .iter()
+        .zip(&shells.closed)
+        .map(|(shell, &closed)| Shape::measure(vertices, faces, shell, &shells.agrees, closed))
+        .collect();
+    (shells, shapes)
 }
 
 /// The faces of every edge, grouped by the smaller vertex of the edge.
@@ -226,6 +238,12 @@ struct Shape {
     bounds: Aabb<f64>,
     /// Diagonal of the box.
     size: f64,
+    /// Edge of the cube of the same volume. This is a length so that it does not
+    /// leave the range of `f64`.
+    edge: f64,
+    /// At most three times the volume over the area, the radius of a ball. The
+    /// thickness of a plate and the radius of a rod are 2/3 of that.
+    thickness: f64,
     /// Whether the agreeing faces point out of the region the shell bounds.
     agreeing_point_out: bool,
     /// Whether most of its faces do.
@@ -256,13 +274,15 @@ impl Shape {
             offset += (a - anchor) + (b - anchor) + (c - anchor);
         }
         let mean = anchor + offset / f64::from_count(3 * shell.len());
-        let size = (bounds.max - bounds.min).norm();
-        // In units of the size, so that no product leaves the range of `f64`.
-        let unit = if size > 0.0 && size.recip().is_finite() {
-            size.recip()
-        } else {
-            1.0
+        let mut shape = Self {
+            bounds,
+            size: (bounds.max - bounds.min).norm(),
+            edge: 0.0,
+            thickness: 0.0,
+            agreeing_point_out: true,
+            points_out: true,
         };
+        let unit = shape.unit();
 
         let mut six_volume = 0.0_f64;
         let mut magnitude = 0.0_f64;
@@ -288,12 +308,6 @@ impl Shape {
         // Error of the sum. In units of `magnitude`, a term takes 8 roundings
         // of `EPSILON / 2` times an arm, no longer than the box, and summing
         // `n` terms adds `n` of them.
-        let shape = Self {
-            bounds,
-            size,
-            agreeing_point_out: true,
-            points_out: true,
-        };
         let mut error = f64::from_count(shell.len() + 8) * f64::EPSILON;
         if !closed {
             // The same bound holds for the distance of the mean from the plane
@@ -310,10 +324,24 @@ impl Shape {
         } else {
             mostly_agreeing
         };
-        Self {
-            agreeing_point_out,
-            points_out: agreeing_point_out == mostly_agreeing,
-            ..shape
+        shape.agreeing_point_out = agreeing_point_out;
+        shape.points_out = agreeing_point_out == mostly_agreeing;
+        shape.edge = (six_volume.abs() / 6.0).cbrt() * shape.size;
+        if magnitude > 0.0 {
+            // `magnitude` is at least twice the area.
+            shape.thickness = six_volume.abs() / magnitude * shape.size;
+        }
+        shape
+    }
+
+    /// One over the size, for working in units of it, so that no product leaves
+    /// the range of `f64`.
+    fn unit(&self) -> f64 {
+        let unit = self.size.recip();
+        if unit.is_finite() && unit > 0.0 {
+            unit
+        } else {
+            1.0
         }
     }
 

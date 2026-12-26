@@ -419,6 +419,171 @@ fn bodies_in_contact_keep_their_winding() {
     }
 }
 
+/// All faces as they are, all flipped, and some flipped.
+const MASKS: [u64; 3] = [0, u64::MAX, 0x5a5a_0f0f_3c3c_9669];
+
+/// A solid of revolution about the z axis by its profile of `[radius, height]`
+/// from one end of the axis to the other.
+fn turned_solid(sides: usize, phase: f64, profile: &[[f64; 2]]) -> Shell {
+    let rings = profile.len() - 2;
+    let mut corners = vec![[0.0, 0.0, profile[0][1]]];
+    for &[radius, height] in &profile[1..=rings] {
+        corners.extend((0..sides).map(|side| {
+            let angle = std::f64::consts::TAU * (side as f64 + phase) / sides as f64;
+            [radius * angle.cos(), radius * angle.sin(), height]
+        }));
+    }
+    corners.push([0.0, 0.0, profile[rings + 1][1]]);
+    let at = |ring: usize, side: usize| 1 + ring * sides + side % sides;
+    let mut faces = Vec::new();
+    for ring in 0..rings - 1 {
+        for side in 0..sides {
+            let quad = [(0, 0), (0, 1), (1, 1), (1, 0)].map(|(r, s)| at(ring + r, side + s));
+            faces.extend([[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]);
+        }
+    }
+    // The ends come last and take turns.
+    for side in 0..sides {
+        faces.push([0, at(0, side + 1), at(0, side)]);
+        faces.push([
+            corners.len() - 1,
+            at(rings - 1, side),
+            at(rings - 1, side + 1),
+        ]);
+    }
+    (corners, faces)
+}
+
+/// Adds shells that are turned and moved together.
+fn add_turned<T: Scalar>(mesh: &mut IndexedMesh<T>, shells: &[Shell], state: &mut u64) {
+    let axes = random_frame(state);
+    for (corners, faces) in shells {
+        let corners: Vec<[f64; 3]> = corners
+            .iter()
+            .map(|&[x, y, z]| {
+                let point = axes[0] * x + axes[1] * y + axes[2] * (z + 3.0);
+                [point.x, point.y, point.z]
+            })
+            .collect();
+        add_shell(mesh, &corners, faces);
+    }
+}
+
+fn assert_kept_and_repaired<T: Scalar>(mesh: &mut IndexedMesh<T>, masks: &[u64], context: &str) {
+    let expected = windings(mesh);
+    for &mask in masks {
+        flip_by_mask(mesh, mask);
+        mesh.orient_outward();
+        assert_windings(mesh, &expected, context);
+    }
+}
+
+/// A pin of many sides cuts into the wall of a hole with few, by up to 0.19 of
+/// its radius for five. Only its ends, which are flush or set back, are clear of
+/// the block. They have the smallest and the last faces, and for a long pin a
+/// hundredth of its area.
+#[test]
+fn pins_in_blind_holes_are_not_cavities() {
+    let mut state = 0x0f1e_2d3c_4b5a_6978;
+    for round in 0..240 {
+        let choose = |state: &mut u64, from: &[usize]| {
+            let index = next_random(state) % from.len() as u64;
+            from[usize::try_from(index).expect("small")]
+        };
+        let hole_sides = choose(&mut state, &[5, 6, 8, 12, 24]);
+        let pin_sides = choose(&mut state, &[5, 8, 16, 48, 96]);
+        let length = [0.05, 0.3, 1.0, 1.5, 3.0, 10.0, 40.0][round % 7];
+        let set_back = [0.0, 0.0, 0.1 * length][round % 3];
+        let block = turned_solid(
+            hole_sides,
+            random_decimal(&mut state, 0.0, 1.0),
+            &[
+                [0.0, -1.0],
+                [3.0, -1.0],
+                [3.0, length],
+                [1.0, length],
+                [1.0, 0.0],
+                [0.0, 0.0],
+            ],
+        );
+        let top = length - set_back;
+        let mut profile = vec![[0.0, 0.0], [1.0, 0.0]];
+        let rings = choose(&mut state, &[1, 4]);
+        profile.extend((1..=rings).map(|ring| [1.0, top * ring as f64 / rings as f64]));
+        profile.push([0.0, top]);
+        let pin = turned_solid(pin_sides, random_decimal(&mut state, 0.0, 1.0), &profile);
+        let context = format!("{pin_sides} in {hole_sides}, length {length}, {set_back} back");
+        // A disc is not twice as far off the floor of the hole as it cuts in. It
+        // may be a plug then, so only if both face the same way can it be told.
+        let masks = &MASKS[..if length < 0.5 { 2 } else { 3 }];
+        let shells = [block, pin];
+        let mut mesh = IndexedMesh::<f64>::new();
+        add_turned(&mut mesh, &shells, &mut state);
+        assert_kept_and_repaired(&mut mesh, masks, &context);
+        let mut mesh = IndexedMesh::<f32>::new();
+        add_turned(&mut mesh, &shells, &mut state);
+        assert_kept_and_repaired(&mut mesh, masks, &context);
+    }
+}
+
+/// Two copies of a hollow body. Each wall is inside both of them, but it is a
+/// cavity in both and not a body within a cavity.
+#[test]
+fn copies_of_a_hollow_body_stay_hollow() {
+    let mut mesh = IndexedMesh::<f64>::new();
+    for _ in 0..2 {
+        add_box(&mut mesh, [0.1; 3], [3.0, 4.0, 5.0]);
+        add_box(&mut mesh, [0.7; 3], [1.0, 2.0, 3.0]);
+        let cavity = mesh.face_count() - 12;
+        for face in mesh.faces.iter_mut().skip(cavity) {
+            face.flip();
+        }
+    }
+    let expected = windings(&mesh);
+    for mask in [0, u64::MAX] {
+        flip_by_mask(&mut mesh, mask);
+        mesh.orient_outward();
+        assert_windings(&mesh, &expected, "copies");
+    }
+}
+
+/// Far out in `f32` the cavity is a thousand steps wide. The points that tell
+/// that it is inside are off the skin by more than that.
+#[test]
+fn small_cavities_far_out_are_repaired() {
+    for size in [0.25, 0.0625, 0.015_625] {
+        let mut mesh = IndexedMesh::<f32>::new();
+        add_box(&mut mesh, [1000.0; 3], [4.0; 3]);
+        add_box(&mut mesh, [1001.5; 3], [size; 3]);
+        for face in mesh.faces.iter_mut().skip(12) {
+            face.flip();
+        }
+        assert_kept_and_repaired(&mut mesh, &MASKS, &format!("cavity of {size}"));
+    }
+}
+
+/// Walls down to a few units in the last place, all around.
+#[test]
+fn thin_walls_have_an_inside() {
+    let mut state = 0x7654_3210_fedc_ba98;
+    for wall in [1e-2, 1e-4, 1e-7, 1e-12] {
+        let profile = |inset: f64| {
+            (0..=12)
+                .map(|ring| {
+                    let angle = std::f64::consts::PI * f64::from(ring) / 12.0;
+                    [(1.0 - inset) * angle.sin(), -(1.0 - inset) * angle.cos()]
+                })
+                .collect::<Vec<_>>()
+        };
+        let skin = turned_solid(24, 0.0, &profile(0.0));
+        let (corners, faces) = turned_solid(24, 0.0, &profile(wall));
+        let cavity = (corners, faces.iter().map(|&[a, b, c]| [a, c, b]).collect());
+        let mut mesh = IndexedMesh::<f64>::new();
+        add_turned(&mut mesh, &[skin, cavity], &mut state);
+        assert_kept_and_repaired(&mut mesh, &MASKS, &format!("wall of {wall}"));
+    }
+}
+
 /// The wall of a cavity and the plug that fills it lie at the same place. The
 /// only sign of which is which is that they face opposite ways, so both stay.
 #[test]

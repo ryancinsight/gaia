@@ -4,22 +4,47 @@
 //! is. A point is inside a closed shell if a ray from it crosses that shell an
 //! odd number of times (Jordan–Brouwer); see [`super::rays`].
 //!
+//! # Pairs
+//!
+//! Of two shells only the one of smaller volume can be inside the other, and its
+//! box has to fit into the box of the other, both along the coordinate axes and
+//! along the axes of the outer shell; see [`super::outline`]. Shells that hold
+//! the same one are inside each other. So outer shells are taken from small to
+//! large, the first that holds a shell is its *parent*, and the shell is not
+//! compared with any other: it is inside one more than its parent.
+//!
 //! # Contact
 //!
 //! Solids rest on each other, and the coordinates of the faces in contact are
 //! rounded. There the surfaces cross by a few units in the last place, or by
-//! whatever a file format rounds to, and a point in the contact lies on either
-//! side by chance. A point tells as much as it is away from the other shell, so
-//! that is the weight of its vote, up to a full vote at 1/16 of the size of the
-//! shell it belongs to. Face centres and corners of the shell vote in turn:
+//! whatever a file format rounds to, and a pin of many sides cuts into the wall
+//! of a hole of few. A point in the contact lies on either side by chance. A
+//! shell that is inside may be close to the other everywhere, but only on one
+//! side. What tells is therefore how *deep* the points of a shell get on either
+//! side of the other one:
 //!
-//! - Two full votes ahead decide. This is all that happens for shells that are
-//!   apart by that much somewhere, which is nearly always.
-//! - After [`ATTEMPTS`] votes, a side with seven eighths of the total weight
-//!   wins. So a cavity just under the skin is recognized.
-//! - Otherwise, or if the weight is no more than rounding of the coordinates
-//!   explains (`8 EPSILON` times the largest one, per vote), the shells coincide
-//!   and nothing is concluded.
+//! 1. The points in the middle of the sides of the shell are asked first. One of
+//!    them decides if it is 1/8 of the width of its shell away from the other,
+//!    unless another gets half as deep on the other side. The width is the
+//!    second largest extent, the diameter of a rod or a disc. The wall of a
+//!    round hole with `n` sides is `(1 − cos(π/n)) / 2` of the diameter thicker
+//!    in the middle of a side, which is less than 1/8 from `n = 5` on.
+//! 2. If they are all on one side, but none is that far, the shell may be the
+//!    inside of a thin wall, or a body that is free only in some small place.
+//!    Then up to [`CROWD`] points from all over the shell have to confirm it:
+//!    none may get 1/64 as deep on the other side.
+//! 3. Otherwise a [`SAMPLE`] of points from all over the shell is asked. One side
+//!    wins under the conditions of step 1, or if points get 64 times as deep
+//!    there as on the other and step 2 has not failed. That is a thin body or
+//!    wall with coordinates from a file.
+//! 4. Otherwise, or if no point is farther from the other shell than rounding of
+//!    the coordinates explains (`8 EPSILON` times the largest one), the shells
+//!    coincide and nothing is concluded.
+//!
+//! So a body in contact can only be taken for a nested one if the points miss
+//! all of it that is clear of the other body. If that is a share `p` of its area,
+//! the chance is about `(1 − p)^CROWD`, which is a tenth for `p = 2%`, or more for
+//! a body of fewer faces.
 //!
 //! Coincident shells may be a solid and its copy, or the wall of a cavity and
 //! the plug that fills it. Positions cannot tell these apart, but in the second
@@ -29,31 +54,59 @@
 //! # Holes
 //!
 //! A shell with a hole or crack has no inside in the sense above, but it still
-//! encloses what it surrounds. There a point counts as inside if the winding
-//! number of the shell about it, the share of the directions that it covers, is
+//! encloses what it surrounds. The winding number of the shell about a point is
+//! the share of the directions that it covers. If the mean over the points of
+//! another shell, each with its distance up to that in step 1 as its weight, is
 //! above [`GWN_INSIDE_THRESHOLD`], where Booleans call a point inside without
-//! further evidence (Jacobson et al., "Robust Inside-Outside Segmentation using
-//! Generalized Winding Numbers", ACM Transactions on Graphics 32(4):33, 2013).
-//! That tells the wall of a cavity behind a cracked skin from a body near the
-//! rim of a bowl.
+//! further evidence, that shell is inside (Jacobson et al., "Robust Inside-
+//! Outside Segmentation using Generalized Winding Numbers", ACM Transactions on
+//! Graphics 32(4):33, 2013). That tells the wall of a cavity behind a cracked
+//! skin from a body near the rim of a bowl.
+//!
+//! # Work
+//!
+//! A pair of shells costs at most `12 + CROWD + SAMPLE` points, each compared at
+//! most twice with every face of the outer shell. Usually it is one point and
+//! few faces. Pairs that need no comparison cost a look at their boxes, and only
+//! those with one box in the other cost anything.
 
-use super::rays::{cast_all, Probe};
-use super::{position, Shape, Shells};
+use super::outline::Outline;
+use super::rays::{winding_without, Probe, Surface, Triangle};
+use super::{Shape, Shells};
 use crate::domain::core::constants::GWN_INSIDE_THRESHOLD;
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::geometry::aabb::Aabb;
-use crate::domain::geometry::normal::triangle_centroid;
+use crate::domain::topology::PackedRows;
 use crate::infrastructure::spatial::bvh::with_bvh;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use eunomia::NumericElement;
 
-/// Points of a shell that vote on whether it is inside another: 16 face
-/// centres, which are all of them for a small shell, and 8 corners.
-const ATTEMPTS: usize = 24;
+/// Points from all over a shell that are asked if it touches another.
+const SAMPLE: usize = 32;
 
-/// Size of a shell over the clearance at which a point has a full vote.
-const SIZE_PER_VOTE: f64 = 16.0;
+/// Points that are asked if it is close to another everywhere, but no more than
+/// one for every face.
+const CROWD: usize = 128;
+
+/// Pairs of shells that are looked for before they are compared. This bounds the
+/// memory if the boxes of very many shells are nested.
+const PAIRS_AT_ONCE: usize = 1 << 20;
+
+/// Width of a shell over the distance at which one point of it decides.
+const WIDTH_PER_VOTE: f64 = 8.0;
+
+/// How far a box may reach out of the one around it, as a share of the
+/// thickness of the shell in it, for the wall of a cavity that touches the skin.
+const THICKNESS_PER_SLACK: f64 = 16.0;
+
+/// How much deeper the points of a shell have to get on one side, if they get
+/// as deep as decides for one point, and if not.
+const DEPTH_RATIOS: [f64; 2] = [2.0, 64.0];
+
+/// Shells that fit into the box of another before it pays off to look closer at
+/// the outer one.
+const MANY: usize = 4;
 
 /// Fewer faces than this are no skin around anything. Triangle soup has many
 /// such shells, and need not be searched for what they enclose.
@@ -62,200 +115,447 @@ const FEWEST_ENCLOSING: usize = 3;
 /// Tells for every shell whether its faces point into the region it bounds:
 /// because an odd number of other shells enclose it, or because it coincides
 /// with one that takes the other side.
+///
+/// Also returns how many times a point was compared with a face.
 pub(super) fn cavity_walls<T: Scalar>(
     vertices: &VertexPool<T>,
     faces: &[FaceData],
     shells: &Shells,
     shapes: &[Shape],
-) -> Vec<bool> {
-    let mut walls = vec![false; shapes.len()];
-    let mut coincident: Vec<(u32, u32)> = Vec::new();
-    let rounding = 8.0 * <T as NumericElement>::to_f64(T::EPSILON);
-
+) -> (Vec<bool>, usize) {
     // Shells without a place in space enclose nothing.
-    let placed: Vec<u32> = (0_u32..)
+    let mut order: Vec<u32> = (0_u32..)
         .zip(shapes)
         .filter(|(_, shape)| shape.size.is_finite())
         .map(|(shell, _)| shell)
         .collect();
-    let boxes: Vec<Aabb<f64>> = placed
-        .iter()
-        .map(|&shell| shapes[shell as usize].bounds)
-        .collect();
-    with_bvh(&boxes, |tree, token| {
-        let mut found: Vec<usize> = Vec::new();
+    order.sort_by(|&a, &b| f64::total_cmp(&shapes[a as usize].edge, &shapes[b as usize].edge));
+    let count = order.len();
+    let mut search = Search {
+        vertices,
+        faces,
+        shells,
+        shapes,
+        order,
+        parents: vec![None; count],
+        coincident: Vec::new(),
+        compared: 0,
+    };
+    let mut first = 0;
+    while first < count {
+        let fitting = search.fitting(&mut first);
+        search.compare(&fitting);
+    }
+
+    let mut walls = vec![false; shapes.len()];
+    for (&shell, is_wall) in search.order.iter().zip(search.walls()) {
+        walls[shell as usize] = is_wall;
+    }
+    (walls, search.compared)
+}
+
+/// The search for the parent of every shell. Shells are given by their rank in
+/// the order of their volumes.
+struct Search<'a, T: Scalar> {
+    vertices: &'a VertexPool<T>,
+    faces: &'a [FaceData],
+    shells: &'a Shells,
+    shapes: &'a [Shape],
+    /// The shells from small to large.
+    order: Vec<u32>,
+    /// The smallest shell around each one, as far as found.
+    parents: Vec<Option<usize>>,
+    /// Pairs of a shell and a larger one at the same place.
+    coincident: Vec<(usize, usize)>,
+    /// How many times a point was compared with a face.
+    compared: usize,
+}
+
+impl<'a, T: Scalar> Search<'a, T> {
+    fn shape(&self, rank: usize) -> &'a Shape {
+        &self.shapes[self.order[rank] as usize]
+    }
+
+    fn surface(&self, rank: usize) -> Surface<'a, T> {
+        Surface {
+            vertices: self.vertices,
+            faces: self.faces,
+            agrees: &self.shells.agrees,
+            members: self.shells.faces.get(self.order[rank] as usize),
+        }
+    }
+
+    /// The distance that rounding of the coordinates explains.
+    fn noise(&self, rank: usize) -> f64 {
+        8.0 * <T as NumericElement>::to_f64(T::EPSILON) * self.shape(rank).farthest()
+    }
+
+    /// How far a shell may reach out of the box of one that it is inside of.
+    fn slack(&self, rank: usize) -> f64 {
+        self.noise(rank)
+            .max(self.shape(rank).thickness / THICKNESS_PER_SLACK)
+    }
+
+    /// For every shell, the smaller ones that may be inside it by their boxes.
+    ///
+    /// Covers the shells from `first` on, up to about [`PAIRS_AT_ONCE`] pairs,
+    /// and moves `first` past them.
+    fn fitting(&self, first: &mut usize) -> PackedRows<usize> {
+        let boxes: Vec<Aabb<f64>> = (0..self.order.len())
+            .map(|rank| self.shape(rank).bounds)
+            .collect();
+        let mut pairs: Vec<(usize, usize)> = Vec::new();
+        with_bvh(&boxes, |tree, token| {
+            while *first < boxes.len() && pairs.len() < PAIRS_AT_ONCE {
+                let inner = *first;
+                let slack = self.slack(inner);
+                tree.visit(
+                    &token,
+                    &mut pairs,
+                    |_, around| fits(&boxes[inner], around, slack),
+                    |pairs, outer| {
+                        if outer > inner && self.surface(outer).members.len() >= FEWEST_ENCLOSING {
+                            pairs.push((outer, inner));
+                        }
+                    },
+                );
+                *first += 1;
+            }
+        });
+        let mut counts = vec![0; boxes.len()];
+        for &(outer, _) in &pairs {
+            counts[outer] += 1;
+        }
+        let (mut fitting, mut cursors) = PackedRows::from_counts(counts);
+        for (outer, inner) in pairs {
+            fitting.write(&mut cursors, outer, inner);
+        }
+        fitting
+    }
+
+    /// Finds the parents of shells among those that they fit into.
+    fn compare(&mut self, fitting: &PackedRows<usize>) {
+        let mut speakers: Vec<Option<Speaker<'_, T>>> = Vec::new();
+        speakers.resize_with(self.order.len(), || None);
         let mut ballots: Vec<Ballot> = Vec::new();
-        let mut probes: Vec<Probe> = Vec::new();
-        for &outer in &placed {
-            let members = shells.faces.get(outer as usize);
-            if members.len() < FEWEST_ENCLOSING {
+        for (outer, fitting) in fitting.iter().enumerate() {
+            let is_open = |inner: &&usize| self.parents[**inner].is_none();
+            if !fitting.iter().any(|inner| is_open(&inner)) {
                 continue;
             }
-            let around = &shapes[outer as usize];
-            found.clear();
-            tree.query_overlapping(&around.bounds, &token, &mut found);
+            let surface = self.surface(outer);
+            let outline = (fitting.len() >= MANY).then(|| Outline::of(&surface, self.shape(outer)));
             ballots.clear();
-            ballots.extend(
-                found
-                    .iter()
-                    .map(|&index| placed[index])
-                    .filter(|&inner| inner != outer)
-                    .filter_map(|inner| Ballot::open(inner, &shapes[inner as usize], around)),
-            );
-            ballots.sort_unstable_by_key(|ballot| ballot.shell);
-
-            for attempt in 0..ATTEMPTS {
-                if ballots.iter().all(Ballot::is_decided) {
-                    break;
-                }
-                probes.clear();
-                probes.extend(
-                    (0_u32..)
-                        .zip(&ballots)
-                        .filter(|(_, ballot)| !ballot.is_decided())
-                        .map(|(index, ballot)| {
-                            let shell = shells.faces.get(ballot.shell as usize);
-                            let origin = sample(vertices, faces, shell, attempt);
-                            Probe::new(origin, 0, index, ballot.full_vote)
-                        })
-                        .filter(Probe::is_finite),
-                );
-                cast_all(vertices, faces, members, 0, &mut probes);
-                for probe in &probes {
-                    let ballot = &mut ballots[probe.subject as usize];
-                    let inside = if shells.closed[outer as usize] {
-                        probe.crosses_odd
-                    } else {
-                        let shell = shells.faces.get(ballot.shell as usize);
-                        let origin = sample(vertices, faces, shell, attempt);
-                        surrounds(vertices, faces, shells, members, origin)
-                    };
-                    ballot.cast(inside, probe.clearance);
+            for &inner in fitting.iter().filter(is_open) {
+                let speaker = speakers[inner]
+                    .get_or_insert_with(|| Speaker::of(self.surface(inner), self.shape(inner)));
+                let slack = self.slack(inner);
+                let mut points = speaker.landmarks.iter();
+                if outline
+                    .as_ref()
+                    .is_none_or(|outline| points.all(|&point| outline.holds(point, slack)))
+                {
+                    let noise = self.noise(inner).max(self.noise(outer));
+                    ballots.push(Ballot::new(inner, speaker, noise));
                 }
             }
+            if ballots.is_empty() {
+                continue;
+            }
+            self.compared += if self.shells.closed[self.order[outer] as usize] {
+                poll(&surface, &mut ballots, &speakers)
+            } else {
+                poll_open(&surface, &mut ballots, &speakers)
+            };
             for ballot in &ballots {
-                let inner = &shapes[ballot.shell as usize];
-                let noise = rounding * around.farthest().max(inner.farthest());
-                match ballot.verdict(noise) {
-                    Some(inside) => walls[ballot.shell as usize] ^= inside,
-                    None => coincident.push((ballot.shell, outer)),
+                match ballot.is_inside {
+                    Some(true) => {
+                        self.parents[ballot.shell] = Some(outer);
+                        speakers[ballot.shell] = None;
+                    }
+                    Some(false) => {}
+                    None => self.coincident.push((ballot.shell, outer)),
                 }
             }
         }
-    });
-
-    // Decided from the windings as they are, so the order does not matter.
-    let kept: Vec<u32> = coincident
-        .iter()
-        .filter(|&&(shell, other)| {
-            let outward = |shell: u32| shapes[shell as usize].points_out;
-            outward(shell) == walls[shell as usize] && outward(shell) != outward(other)
-        })
-        .map(|&(shell, _)| shell)
-        .collect();
-    for shell in kept {
-        walls[shell as usize] = !shapes[shell as usize].points_out;
     }
-    walls
+
+    /// Whether each shell is the wall of a cavity.
+    fn walls(&self) -> Vec<bool> {
+        // Decided from the windings as they are, so the order does not matter.
+        let outward = |rank: usize| self.shape(rank).points_out;
+        let opposite: Vec<(usize, usize)> = self
+            .coincident
+            .iter()
+            .copied()
+            .filter(|&(shell, other)| outward(shell) != outward(other))
+            .collect();
+        // What is inside a plug is also inside the cavity that the plug fills.
+        let mut fills_another = vec![false; self.order.len()];
+        for &(shell, _) in &opposite {
+            fills_another[shell] ^= true;
+        }
+        let mut walls = vec![false; self.order.len()];
+        for (shell, parent) in self.parents.iter().enumerate().rev() {
+            if let &Some(parent) = parent {
+                walls[shell] = walls[parent] == fills_another[parent];
+            }
+        }
+        let kept: Vec<usize> = opposite
+            .iter()
+            .flat_map(|&(shell, other)| [shell, other])
+            .filter(|&shell| outward(shell) == walls[shell])
+            .collect();
+        for shell in kept {
+            walls[shell] = !outward(shell);
+        }
+        walls
+    }
 }
 
-/// The votes on whether one shell is inside another.
+/// Whether a box is within another or reaches out of it by no more than `slack`.
+fn fits(inner: &Aabb<f64>, around: &Aabb<f64>, slack: f64) -> bool {
+    let slack = Vector3r::new(slack, slack, slack);
+    Aabb::new(around.min - slack, around.max + slack).contains_aabb(inner)
+}
+
+/// A shell that is asked about others.
+struct Speaker<'a, T: Scalar> {
+    surface: Surface<'a, T>,
+    outline: Outline,
+    /// Points in the middle of its sides.
+    landmarks: Vec<Point3r>,
+    area: f64,
+}
+
+impl<'a, T: Scalar> Speaker<'a, T> {
+    fn of(surface: Surface<'a, T>, shape: &Shape) -> Self {
+        let outline = Outline::of(&surface, shape);
+        let (landmarks, area) = outline.landmarks(&surface);
+        Self {
+            surface,
+            outline,
+            landmarks,
+            area,
+        }
+    }
+
+    fn scatter(&self, count: usize) -> impl Iterator<Item = Point3r> {
+        self.outline.scatter(self.surface, self.area, count)
+    }
+}
+
+/// The points that are asked about a pair of shells, one kind after the other
+/// until they decide.
+#[derive(Clone, Copy)]
+enum Step {
+    /// One side of the shell.
+    First,
+    /// The other sides.
+    Sides,
+    /// Very many points, if so far all are close to the other shell on one side.
+    Crowd,
+    /// Many points.
+    Sample,
+}
+
+/// What is known about whether one shell is inside another.
 struct Ballot {
-    shell: u32,
-    /// The clearance beyond which a point counts no more.
-    full_vote: f64,
-    /// Weight for inside less weight for outside.
-    lead: f64,
-    total: f64,
+    /// Rank of the inner shell.
+    shell: usize,
+    /// How far a point has to be from the outer shell to decide on its own.
+    vote: f64,
+    /// How far it has to be to count at all.
+    noise: f64,
+    /// The greatest distance of a point inside and of one outside.
+    depth: f64,
+    height: f64,
+    /// Whether it looked like a thin wall and was not one.
+    is_contested: bool,
+    is_inside: Option<bool>,
 }
 
 impl Ballot {
-    /// `None` if the box of the shell is not within that of the one around it.
-    /// It may reach out by one vote, since both boxes are rounded too.
-    fn open(shell: u32, inner: &Shape, around: &Shape) -> Option<Self> {
-        let full_vote = inner.size / SIZE_PER_VOTE;
-        let slack = Vector3r::new(full_vote, full_vote, full_vote);
-        let widened = Aabb::new(around.bounds.min - slack, around.bounds.max + slack);
-        widened.contains_aabb(&inner.bounds).then_some(Self {
+    fn new<T: Scalar>(shell: usize, speaker: &Speaker<'_, T>, noise: f64) -> Self {
+        Self {
             shell,
-            full_vote,
-            lead: 0.0,
-            total: 0.0,
-        })
+            vote: (speaker.outline.width() / WIDTH_PER_VOTE).max(2.0 * noise),
+            noise,
+            depth: 0.0,
+            height: 0.0,
+            is_contested: false,
+            is_inside: None,
+        }
     }
 
-    fn cast(&mut self, inside: bool, clearance: f64) {
-        self.lead += if inside { clearance } else { -clearance };
-        self.total += clearance;
-    }
-
-    fn is_decided(&self) -> bool {
-        self.lead.abs() >= 2.0 * self.full_vote
-    }
-
-    fn verdict(&self, noise: f64) -> Option<bool> {
-        let clear = self.total > noise * f64::from(u8::try_from(ATTEMPTS).unwrap_or(u8::MAX));
-        (clear && self.lead.abs() > 0.75 * self.total).then_some(self.lead > 0.0)
-    }
-}
-
-/// The point of `shell` that votes at the given attempt: two face centres and a
-/// corner in turn, each from parts of the shell that are far apart in its order.
-fn sample<T: Scalar>(
-    vertices: &VertexPool<T>,
-    faces: &[FaceData],
-    shell: &[u32],
-    attempt: usize,
-) -> Point3r {
-    // 0, 8, 4, 12, 2, ...: the bits of the count in reverse.
-    let sixteenth = |count: usize| {
-        (0..4).fold(0, |place, bit| place | (count >> bit & 1) << (3 - bit)) * shell.len() / 16
-    };
-    let (turn, is_corner) = (attempt / 3, attempt % 3 == 2);
-    let count = if is_corner { turn } else { attempt - turn };
-    let corners = faces[shell[sixteenth(count)] as usize]
-        .vertices
-        .map(|vertex| position(vertices, vertex));
-    if is_corner {
-        corners[turn % 3]
-    } else {
-        triangle_centroid(&corners[0], &corners[1], &corners[2])
-    }
-}
-
-/// Whether the winding number of a shell about `origin` is that of an inner
-/// point, counting all its faces in the winding of its seed.
-///
-/// The solid angle of a face is `2 atan2(a·(b × c), 1 + a·b + b·c + c·a)` for
-/// the unit vectors `a`, `b`, `c` to its corners (van Oosterom & Strackee, "The
-/// Solid Angle of a Plane Triangle", IEEE Transactions on Biomedical
-/// Engineering 30(2):125–126, 1983).
-fn surrounds<T: Scalar>(
-    vertices: &VertexPool<T>,
-    faces: &[FaceData],
-    shells: &Shells,
-    outer: &[u32],
-    origin: Point3r,
-) -> bool {
-    let mut half_angles = 0.0;
-    for &face in outer {
-        let [a, b, c] = faces[face as usize].vertices.map(|vertex| {
-            let direction = position(vertices, vertex) - origin;
-            let length = direction.norm();
-            // A corner at the origin takes no part of the view.
-            if length > 0.0 {
-                direction / length
-            } else {
-                Vector3r::zeros()
-            }
-        });
-        let half_angle = (a.dot(b.cross(c))).atan2(1.0 + a.dot(b) + b.dot(c) + c.dot(a));
-        half_angles += if shells.agrees[face as usize] {
-            half_angle
+    fn cast(&mut self, probe: &Probe) {
+        let side = if probe.crosses_odd() {
+            &mut self.depth
         } else {
-            -half_angle
+            &mut self.height
         };
+        *side = side.max(probe.clearance);
     }
-    // The whole sphere is `4 pi`, or `2 pi` in half angles.
-    half_angles.abs() > GWN_INSIDE_THRESHOLD * 2.0 * std::f64::consts::PI
+
+    /// Whether some point decides alone, unless another one contradicts it.
+    fn is_clear(&self) -> bool {
+        self.depth.max(self.height) >= self.vote
+    }
+
+    /// Whether all points are on one side, but not far enough to be sure that
+    /// this is not for being in contact.
+    fn is_shallow(&self) -> bool {
+        !self.is_clear()
+            && self.depth.min(self.height) <= 0.0
+            && self.depth.max(self.height) > self.noise
+    }
+
+    /// What all points say that were asked so far.
+    fn verdict(&self) -> Option<bool> {
+        let (most, least) = if self.depth > self.height {
+            (self.depth, self.height)
+        } else {
+            (self.height, self.depth)
+        };
+        let ratio = DEPTH_RATIOS[usize::from(!self.is_clear())];
+        let is_certain = most > self.noise && most > ratio * least;
+        (is_certain && (self.is_clear() || !self.is_contested)).then_some(self.depth > self.height)
+    }
 }
+
+/// Finds out about all `ballots` whether they are inside the closed shell
+/// `outer`. Returns how many times a point was compared with a face.
+fn poll<T: Scalar>(
+    outer: &Surface<'_, T>,
+    ballots: &mut [Ballot],
+    speakers: &[Option<Speaker<'_, T>>],
+) -> usize {
+    let mut compared = 0;
+    let mut probes: Vec<Probe> = Vec::new();
+    for step in [Step::First, Step::Sides, Step::Crowd, Step::Sample] {
+        probes.clear();
+        for (subject, ballot) in (0_u32..).zip(&*ballots) {
+            let Some(speaker) = &speakers[ballot.shell] else {
+                continue;
+            };
+            if ballot.is_inside.is_some() {
+                continue;
+            }
+            let mut ask = |points: &mut dyn Iterator<Item = Point3r>, reach: f64| {
+                probes.extend(points.map(|point| Probe::new(point, 0, subject, reach)));
+            };
+            let mut landmarks = speaker.landmarks.iter().copied();
+            match step {
+                // It is enough to know that the point is as far as decides.
+                Step::First => ask(&mut landmarks.take(1), ballot.vote),
+                // To compare depths, those that are greater have to be known.
+                Step::Sides => ask(&mut landmarks.by_ref().skip(1), 4.0 * ballot.vote),
+                Step::Crowd if ballot.is_shallow() => {
+                    let count = CROWD.min(speaker.surface.members.len());
+                    // Here it is a point on the other side that counts.
+                    let reach = ballot.depth.max(ballot.height);
+                    ask(&mut speaker.scatter(count), reach);
+                }
+                Step::Crowd => {}
+                Step::Sample => ask(&mut speaker.scatter(SAMPLE), 4.0 * ballot.vote),
+            }
+        }
+        if probes.is_empty() {
+            continue;
+        }
+        compared += outer.cast(0, &mut probes);
+        let shallow: Vec<bool> = ballots.iter().map(Ballot::is_shallow).collect();
+        for probe in &probes {
+            ballots[probe.subject as usize].cast(probe);
+        }
+        for (ballot, was_shallow) in ballots.iter_mut().zip(shallow) {
+            let is_enough = match step {
+                Step::First | Step::Sides => ballot.is_clear(),
+                Step::Crowd => was_shallow,
+                Step::Sample => true,
+            };
+            if ballot.is_inside.is_none() && is_enough {
+                ballot.is_inside = ballot.verdict();
+                ballot.is_contested = ballot.is_inside.is_none();
+            }
+        }
+    }
+    compared
+}
+
+/// Finds out about all `ballots` whether they are inside the open shell `outer`,
+/// by the share of the directions that it covers as seen from their points.
+fn poll_open<T: Scalar>(
+    outer: &Surface<'_, T>,
+    ballots: &mut [Ballot],
+    speakers: &[Option<Speaker<'_, T>>],
+) -> usize {
+    let mut probes: Vec<Probe> = Vec::with_capacity(SAMPLE * ballots.len());
+    for (subject, ballot) in (0_u32..).zip(&*ballots) {
+        let points = speakers[ballot.shell]
+            .iter()
+            .flat_map(|speaker| speaker.scatter(SAMPLE));
+        probes.extend(points.map(|point| Probe::new(point, 0, subject, ballot.vote)));
+    }
+    let compared = outer.cast(0, &mut probes);
+    let cap = cap(outer);
+    let mut sums = vec![(0.0_f64, 0.0_f64); ballots.len()];
+    for probe in &probes {
+        let (winding, weight) = &mut sums[probe.subject as usize];
+        *winding += probe.clearance * winding_without(&cap, probe);
+        *weight += probe.clearance;
+    }
+    for (ballot, (winding, weight)) in ballots.iter_mut().zip(sums) {
+        if weight > ballot.noise {
+            ballot.is_inside = Some(winding.abs() > GWN_INSIDE_THRESHOLD * weight);
+        }
+    }
+    compared
+}
+
+/// Triangles that close an open surface: a cone over its boundary, with the tip
+/// on the boundary itself, in the frame of rays along the first axis.
+fn cap<T: Scalar>(surface: &Surface<'_, T>) -> Vec<Triangle> {
+    // An edge is on the boundary as many times as more faces run along it one
+    // way than the other.
+    let mut edges: Vec<_> = surface
+        .members
+        .iter()
+        .flat_map(|&face| {
+            let agrees = surface.agrees[face as usize];
+            surface.faces[face as usize]
+                .edges_directed()
+                .map(|(from, to)| (from.min(to), from.max(to), (from < to) == agrees))
+        })
+        .collect();
+    edges.sort_unstable();
+    let mut boundary = Vec::new();
+    for edge in edges.chunk_by(|a, b| (a.0, a.1) == (b.0, b.1)) {
+        let (low, high, _) = edge[0];
+        let upward = edge.iter().filter(|(_, _, is_upward)| *is_upward).count();
+        let downward = edge.len() - upward;
+        // The cap runs along the edge against the surface.
+        let (from, to) = if upward > downward {
+            (high, low)
+        } else {
+            (low, high)
+        };
+        boundary.extend(std::iter::repeat_n((from, to), upward.abs_diff(downward)));
+    }
+    let Some(&(tip, _)) = boundary.first() else {
+        return Vec::new();
+    };
+    boundary
+        .into_iter()
+        .filter(|&(from, to)| from != tip && to != tip)
+        .map(|(from, to)| {
+            [tip, from, to].map(|vertex| {
+                let corner = super::position(surface.vertices, vertex);
+                [corner.x, corner.y, corner.z]
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
