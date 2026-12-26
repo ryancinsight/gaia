@@ -132,7 +132,10 @@
   longer by the distance from the owner. `cell_centroid` is the volume centroid
   of any cell with closed faces, instead of the mean of its corners, which is off
   for all but tetrahedra and parallelepipeds. `cell_quality_report` finds each
-  centroid once, and takes 25 ms for 135k tetrahedra instead of 150 ms.
+  centroid once and is faster than before, by a quarter to a third for a few
+  hundred hexahedra that list their corners and about eightfold for 135k
+  tetrahedra. A single call of `cell_centroid` integrates over the faces: 0.2 µs
+  for a hexahedron, where the mean of listed corners took 12 ns.
   See [#266](https://github.com/ryancinsight/gaia/issues/266).
 - The documentation of `QualityThresholds::max_aspect_ratio` names its default,
   10.0, and its scale. The value is unchanged.
