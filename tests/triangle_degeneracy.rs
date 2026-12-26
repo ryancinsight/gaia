@@ -176,3 +176,35 @@ fn reading_a_facet_without_area_invents_no_normal() {
         assert_eq!(normals(&read), [[0.0; 3]; 3]);
     }
 }
+
+/// A corner keeps the normal of the first facet that has one, although a facet
+/// without area came first and brought the vertex in.
+#[test]
+fn a_facet_without_area_does_not_take_the_normal_of_its_corners() {
+    let mut mesh = IndexedMesh::<f64>::new();
+    let mut vertex =
+        |x: f64, y: f64, z: f64| mesh.add_vertex_unique(Point3::new(x, y, z), Vector3::zeros());
+    let origin = vertex(0.0, 0.0, 0.0);
+    let (near, far) = (vertex(1.0, 0.0, 0.0), vertex(2.0, 0.0, 0.0));
+    let (y, z) = (vertex(0.0, 1.0, 0.0), vertex(0.0, 0.0, 1.0));
+    mesh.add_face(origin, near, far);
+    mesh.add_face(origin, y, z);
+    mesh.add_face(origin, near, y);
+    let mut ascii = Vec::new();
+    write_ascii_stl(&mut ascii, "t", &mesh.vertices, &mesh.faces).expect("writing to memory");
+    let mut binary = Vec::new();
+    write_binary_stl(&mut binary, &mesh.vertices, &mesh.faces).expect("writing to memory");
+    for file in [ascii, binary] {
+        let read = read_stl_bytes(&file).expect("a valid file");
+        let by_position: Vec<[f64; 3]> = [origin, near, far, y, z]
+            .into_iter()
+            .map(|vertex| {
+                let position = mesh.vertices.position(vertex);
+                let index = read.vertices.positions().position(|p| p == position);
+                normals(&read)[index.expect("the vertex was read")]
+            })
+            .collect();
+        let (x, up) = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        assert_eq!(by_position, [x, up, [0.0; 3], x, x]);
+    }
+}
