@@ -33,14 +33,15 @@
   sound bodies could come back with one inside out. Cavities face into the
   cavity, bodies within cavities outward again, solids that touch along an edge
   are kept apart, and a flat sheet keeps its winding. Whether a shell is inside
-  another is decided by the parts of it that are clear of the other, so bodies
-  that rest on each other stay bodies although their coordinates are rounded. It
-  was decided by a single point at an absolute distance. `analyze_normals`
-  shares the decision, so it counts exactly the faces `orient_outward` would
-  flip; it called half the faces of two sound bodies inward, and every wall of a
-  cavity. Repairing 100k faces takes 13 ms instead of 32 ms, 8000 separate
-  bodies 12 ms instead of 190 ms, and a 47k-face shell with 1000 cavities 14 ms
-  instead of 2.4 s.
+  another is decided by how deep points all over it get on either side of the
+  other, so bodies that rest on each other stay bodies although their
+  coordinates are rounded, and so do pins of many sides in holes of few. It was
+  decided by a single point at an absolute distance. `analyze_normals` shares
+  the decision, so it counts exactly the faces `orient_outward` would flip; it
+  called half the faces of two sound bodies inward, and every wall of a cavity.
+  Repairing 100k faces takes 12 ms instead of 24 ms, 8000 separate bodies 12 ms
+  instead of 160 ms, 2000 nested boxes 0.07 s instead of 1.7 s, and a 45k-face
+  skin around 1000 cavities 16 ms instead of 2.9 s.
   See [#268](https://github.com/ryancinsight/gaia/issues/268) and
   [#269](https://github.com/ryancinsight/gaia/issues/269).
 - `signed_volume` and `measure::total_signed_volume` measure from a corner of
