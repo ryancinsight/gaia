@@ -1,7 +1,7 @@
 //! Marching cubes over a borrowed, sampled scalar grid.
 
 use aequitas::systems::si::units::Millimeter;
-use gaia_cartesian::OrthonormalGridFrame;
+use gaia_cartesian::{GridFrame, OrthonormalGridFrame};
 use leto::geometry::{Point3, Vector3};
 
 use super::engine::{march, Crossing, Lattice};
@@ -36,6 +36,10 @@ pub enum IsoSurfaceError {
 /// column `c` of `frame.direction()`, and memory stride `strides()[c]`, so
 /// node `(i, j, k)` is `values[i·s₀ + j·s₁ + k·s₂]`.
 ///
+/// The frame `F` is an [`OrthonormalGridFrame`] or, for directions that were
+/// rounded on their way through a file or sheared by a gantry tilt, a
+/// [`gaia_cartesian::AffineGridFrame`].
+///
 /// # Example
 ///
 /// ```
@@ -60,13 +64,13 @@ pub enum IsoSurfaceError {
 /// assert_eq!((mesh.vertex_count(), mesh.face_count()), (3, 1));
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct SampledField<'a, S> {
+pub struct SampledField<'a, S, F = OrthonormalGridFrame<f64, 3>> {
     values: &'a [S],
-    frame: OrthonormalGridFrame<f64, 3>,
+    frame: F,
     strides: [usize; 3],
 }
 
-impl<'a, S: Copy> SampledField<'a, S> {
+impl<'a, S: Copy, F: GridFrame<f64, 3>> SampledField<'a, S, F> {
     /// Values stored with index axis 0 varying fastest (`i + nx·(j + ny·k)`):
     /// VTK image data, ITK/ritk images with axes reversed into `(x, y, z)`
     /// order, Fortran-order arrays.
@@ -75,11 +79,8 @@ impl<'a, S: Copy> SampledField<'a, S> {
     ///
     /// [`IsoSurfaceError::LengthMismatch`] unless `values` holds exactly one
     /// value per node.
-    pub fn x_fastest(
-        values: &'a [S],
-        frame: OrthonormalGridFrame<f64, 3>,
-    ) -> Result<Self, IsoSurfaceError> {
-        let [nx, ny, _] = *frame.shape();
+    pub fn x_fastest(values: &'a [S], frame: F) -> Result<Self, IsoSurfaceError> {
+        let [nx, ny, _] = frame.shape();
         Self::exact(values, frame, [1, nx, nx * ny])
     }
 
@@ -91,11 +92,8 @@ impl<'a, S: Copy> SampledField<'a, S> {
     ///
     /// [`IsoSurfaceError::LengthMismatch`] unless `values` holds exactly one
     /// value per node.
-    pub fn x_slowest(
-        values: &'a [S],
-        frame: OrthonormalGridFrame<f64, 3>,
-    ) -> Result<Self, IsoSurfaceError> {
-        let [_, ny, nz] = *frame.shape();
+    pub fn x_slowest(values: &'a [S], frame: F) -> Result<Self, IsoSurfaceError> {
+        let [_, ny, nz] = frame.shape();
         Self::exact(values, frame, [ny * nz, nz, 1])
     }
 
@@ -108,10 +106,10 @@ impl<'a, S: Copy> SampledField<'a, S> {
     /// node has stride zero or the last node lies past the end of `values`.
     pub fn with_strides(
         values: &'a [S],
-        frame: OrthonormalGridFrame<f64, 3>,
+        frame: F,
         strides: [usize; 3],
     ) -> Result<Self, IsoSurfaceError> {
-        let shape = *frame.shape();
+        let shape = frame.shape();
         let mut last = 0_usize;
         for (&n, &stride) in shape.iter().zip(&strides) {
             if n > 1 && stride == 0 {
@@ -132,11 +130,7 @@ impl<'a, S: Copy> SampledField<'a, S> {
         })
     }
 
-    fn exact(
-        values: &'a [S],
-        frame: OrthonormalGridFrame<f64, 3>,
-        strides: [usize; 3],
-    ) -> Result<Self, IsoSurfaceError> {
+    fn exact(values: &'a [S], frame: F, strides: [usize; 3]) -> Result<Self, IsoSurfaceError> {
         if values.len() != frame.value_count() {
             return Err(IsoSurfaceError::LengthMismatch {
                 expected: frame.value_count(),
@@ -158,7 +152,7 @@ impl<'a, S: Copy> SampledField<'a, S> {
 
     /// The grid geometry.
     #[must_use]
-    pub const fn frame(&self) -> &OrthonormalGridFrame<f64, 3> {
+    pub const fn frame(&self) -> &F {
         &self.frame
     }
 
@@ -172,7 +166,7 @@ impl<'a, S: Copy> SampledField<'a, S> {
     #[must_use]
     pub fn value(&self, node: [usize; 3]) -> Option<S> {
         let shape = self.frame.shape();
-        if node.iter().zip(shape).any(|(&i, &n)| i >= n) {
+        if node.iter().zip(shape).any(|(&i, n)| i >= n) {
             return None;
         }
         Some(self.lattice().at(node[0], node[1], node[2]))
@@ -180,7 +174,7 @@ impl<'a, S: Copy> SampledField<'a, S> {
 
     fn lattice(&self) -> Lattice<'a, S> {
         // The constructors checked that every node lies inside `values`.
-        Lattice::new_unchecked(self.values, *self.frame.shape(), self.strides)
+        Lattice::new_unchecked(self.values, self.frame.shape(), self.strides)
     }
 }
 
@@ -251,7 +245,7 @@ impl IsoSurfaceOptions {
 /// Panics if the surface needs more vertices than [`IndexedMesh`]'s `u32`
 /// vertex index space holds.
 pub fn marching_cubes<S, R>(
-    field: &SampledField<'_, S>,
+    field: &SampledField<'_, S, impl GridFrame<f64, 3>>,
     options: &IsoSurfaceOptions,
 ) -> Result<IndexedMesh<R>, IsoSurfaceError>
 where
@@ -311,15 +305,20 @@ struct Placement {
     /// `linear[r][c] = direction[r][c] · spacing[c]`.
     linear: [[f64; 3]; 3],
     direction: [[f64; 3]; 3],
+    /// Transpose of the inverse direction, which carries gradients to the world.
+    /// It equals `direction` when the axes are orthonormal.
+    dual: [[f64; 3]; 3],
     spacing: [f64; 3],
     mirrored: bool,
 }
 
 impl Placement {
-    fn new(frame: &OrthonormalGridFrame<f64, 3>) -> Self {
-        let origin = frame.origin().map(|x| x.in_unit::<Millimeter>());
-        let spacing = frame.spacing().map(|s| s.in_unit::<Millimeter>());
-        let direction = *frame.direction();
+    fn new(frame: &impl GridFrame<f64, 3>) -> Self {
+        let origin = frame.origin().map(|x| x.length().in_unit::<Millimeter>());
+        let spacing = frame.spacing().map(|s| s.length().in_unit::<Millimeter>());
+        let direction = frame.direction();
+        let inverse = frame.inverse_direction();
+        let dual = core::array::from_fn(|r| core::array::from_fn(|c| inverse[c][r]));
         let linear = direction.map(|row| {
             [
                 row[0] * spacing[0],
@@ -335,6 +334,7 @@ impl Placement {
             origin,
             linear,
             direction,
+            dual,
             spacing,
             mirrored: det < 0.0,
         }
@@ -370,7 +370,7 @@ impl Placement {
         let t = crossing.t;
         let local: [f64; 3] =
             core::array::from_fn(|c| (g0[c] + (g1[c] - g0[c]) * t) / self.spacing[c]);
-        let d = &self.direction;
+        let d = &self.dual;
         let world: [f64; 3] =
             core::array::from_fn(|r| d[r][0] * local[0] + d[r][1] * local[1] + d[r][2] * local[2]);
         let norm = (world[0] * world[0] + world[1] * world[1] + world[2] * world[2]).sqrt();
@@ -379,8 +379,10 @@ impl Placement {
         }
         // Degenerate gradient: the edge itself runs from the interior to the
         // exterior endpoint, which is an outward direction.
+        let edge = [0, 1, 2].map(|r| self.direction[r][crossing.axis]);
+        let length = (edge[0] * edge[0] + edge[1] * edge[1] + edge[2] * edge[2]).sqrt();
         let along = if crossing.lower_inside { 1.0 } else { -1.0 };
-        core::array::from_fn(|r| along * d[r][crossing.axis])
+        edge.map(|x| along * x / length)
     }
 }
 

@@ -114,6 +114,15 @@
 
 ### Added
 
+- `gaia_cartesian::AffineGridFrame` places a lattice with any invertible
+  direction matrix and keeps the inverse, with typed `position_from_index`,
+  `index_from_position` and `displacement_from_offset`. The orthonormal frame
+  refuses cosines rounded by an image file and the shear of a CT gantry tilt. A
+  direction whose condition number reaches `1/ε` is refused as singular.
+  `GridFrame` is the trait both frames implement.
+  See [#361](https://github.com/ryancinsight/gaia/issues/361).
+- `isosurface::SampledField` takes either frame. Vertex normals on a sheared
+  lattice follow the inverse transpose of the direction.
 - `Cdt::segment_of` tells which segment of the PSLG a constrained edge is part
   of, also after refinement has split it.
 - `RuppertRefiner::unrefined_triangles` counts the triangles that still exceed
