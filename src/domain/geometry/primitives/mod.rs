@@ -15,7 +15,7 @@
 //! | [`Cone`] | Right circular cone | `π r² h / 3` |
 //! | [`Torus`] | Ring torus | `2π² R r²` |
 //! | [`LinearSweep`] | Prismatic solid (polygon × extrusion) | `A_profile × h` |
-//! | [`RevolutionSweep`] | Solid of revolution (Pappus) | `2π R̄ A angle/(2π)` |
+//! | [`RevolutionSweep`] | Solid of revolution (Pappus) | `R̄ · A_profile · angle` |
 //! | [`Octahedron`] | Regular octahedron | `(4/3) R³` |
 //! | [`Icosahedron`] | Regular icosahedron | `(5(3+√5)/12) a³` |
 //! | [`Ellipsoid`] | Triaxial ellipsoid | `(4/3)π a b c` |
@@ -29,7 +29,7 @@
 //! | [`Dodecahedron`] | Regular dodecahedron | `(1/4)(15+7√5) a³` |
 //! | [`GeodesicSphere`] | Subdivided icosahedron | `≈ (4π/3) R³` |
 //! | [`HelixSweep`] | Helical tube sweep | `π r² · arc_length` |
-//! | [`RoundedCube`] | Filleted box | `≈ w·h·d` |
+//! | [`RoundedCube`] | Filleted box | `abc + 2r(ab+bc+ca) + πr²(a+b+c) + 4πr³/3`, `a = w − 2r`, … |
 //! | [`Cuboctahedron`] | Archimedean solid | `(5√2/3) a³` |
 //! | [`Pyramid`] | Right n-gon pyramid | `A_base h / 3` |
 //! | [`Antiprism`] | n-gon antiprism | varies |
@@ -89,6 +89,8 @@ pub mod revolution_sweep;
 // primitives, not a surface a consumer names.
 pub(crate) mod rings;
 pub mod rounded_cube;
+// The checks on the plane profile that the prism and the revolution share.
+mod profile;
 pub mod schwarz_d_sphere;
 pub mod schwarz_p_sphere;
 pub mod serpentine_tube;
@@ -159,6 +161,20 @@ pub enum PrimitiveError {
     /// The resulting mesh is not watertight (internal consistency failure).
     #[error("internal mesh error: {0}")]
     Mesh(#[from] crate::domain::core::error::MeshError),
+}
+
+/// Check that a dimension is a positive number.
+fn require_positive(name: &str, value: f64) -> Result<(), PrimitiveError> {
+    let demand = if !value.is_finite() {
+        "finite"
+    } else if value <= 0.0 {
+        "> 0"
+    } else {
+        return Ok(());
+    };
+    Err(PrimitiveError::InvalidParam(format!(
+        "{name} must be {demand}, got {value}"
+    )))
 }
 
 /// Trait for all primitive mesh builders.

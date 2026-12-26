@@ -6,19 +6,23 @@
 //! ## Parametrisation
 //!
 //! Given a profile of `n` vertices `p_0 … p_{n-1}` in the XZ plane (y = 0),
-//! the sweep extrudes them by `height` along +Y.  The polygon must be
-//! **convex or simple** (no self-intersections) and vertices must be wound
-//! **counter-clockwise when viewed from −Y** so that the bottom cap face
-//! normals point downward (outward).
+//! the sweep extrudes them by `height` along +Y. The polygon must be
+//! **simple**: no two vertices in the same place, and no two sides that share
+//! more than a common corner. It may have notches of any shape. Its vertices
+//! must be wound **counter-clockwise when viewed from −Y**, so that the bottom
+//! cap faces downward (outward).
 //!
 //! ## Topology
 //!
 //! ```text
-//! Faces = 2·(n−2)   (bottom cap — triangle fan)
-//!       + 2·(n−2)   (top cap    — triangle fan)
+//! Faces = (n − 2)   (bottom cap)
+//!       + (n − 2)   (top cap, the same triangles turned over)
 //!       + 2·n       (lateral quads → 2 triangles each)
-//! Total = 4n − 4    faces
+//! Total = 4n − 4    faces, on 2n vertices
 //! ```
+//!
+//! The caps tile the profile: they are the fan from `p_0` where that covers
+//! it, as for a convex profile, and a sweep-line triangulation otherwise.
 //!
 //! All faces carry `RegionId(1)`.
 //!
@@ -32,7 +36,8 @@
 //! Concretely: the signed area of the profile computed as
 //! `Σ (x_i · z_{i+1} − x_{i+1} · z_i) / 2` must be **positive** for a
 //! valid (outward bottom normal) winding.  The builder checks this and
-//! returns [`PrimitiveError::InvalidParam`] otherwise.
+//! returns [`PrimitiveError::InvalidParam`] otherwise, as it does for a
+//! profile that is not simple.
 //!
 //! ## Analytical Volume
 //!
@@ -58,9 +63,12 @@
 use eunomia::FloatElement;
 use std::f64::consts::TAU;
 
-use super::{PrimitiveError, PrimitiveMesh};
-use crate::domain::core::index::RegionId;
+use super::profile::winding;
+use super::{require_positive, PrimitiveError, PrimitiveMesh};
+use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::scalar::{Point3r, Vector3r};
+use crate::domain::geometry::polygon::PolygonTriangulator;
+use crate::domain::geometry::predicates::Orientation;
 use crate::domain::mesh::IndexedMesh;
 
 // Re-use the 2-D point via f64 scalars.
@@ -73,6 +81,7 @@ pub type Point2 = leto::geometry::Point2<f64>;
 /// # Invariants
 ///
 /// - `profile.len() >= 3`
+/// - Profile polygon is simple: its sides meet only at their common corners
 /// - Profile polygon has positive signed area (CCW when viewed from −Y)
 /// - `height > 0`
 ///
@@ -126,13 +135,18 @@ impl LinearSweep {
     /// Positive → CCW in XZ plane (correct winding for outward bottom normal).
     #[must_use]
     pub fn signed_area(profile: &[Point2]) -> f64 {
-        let n = profile.len();
-        let mut area = 0.0_f64;
-        for i in 0..n {
-            let j = (i + 1) % n;
-            area += profile[i].x * profile[j].y - profile[j].x * profile[i].y;
-        }
-        area * 0.5
+        // Taken about the first vertex, so that the distance of the profile
+        // from the origin does not cost any digits.
+        let Some((origin, rest)) = profile.split_first() else {
+            return 0.0;
+        };
+        rest.windows(2)
+            .map(|side| {
+                let (a, b) = (side[0] - *origin, side[1] - *origin);
+                a.x * b.y - b.x * a.y
+            })
+            .sum::<f64>()
+            * 0.5
     }
 }
 
@@ -158,166 +172,70 @@ impl PrimitiveMesh for LinearSweep {
 }
 
 fn build(s: &LinearSweep) -> Result<IndexedMesh, PrimitiveError> {
-    let n = s.profile.len();
-    if n < 3 {
-        return Err(PrimitiveError::TooFewSegments(n));
-    }
-    if s.height <= 0.0 {
-        return Err(PrimitiveError::InvalidParam(format!(
-            "height must be > 0, got {}",
-            s.height
-        )));
-    }
-
-    let area = LinearSweep::signed_area(&s.profile);
-    if area <= 0.0 {
+    require_positive("height", s.height)?;
+    if winding(&s.profile)? != Orientation::Positive {
+        let area = LinearSweep::signed_area(&s.profile);
         return Err(PrimitiveError::InvalidParam(format!(
             "profile signed area must be > 0 (CCW winding), got {area:.6}"
         )));
     }
 
+    let n = s.profile.len();
     let region = RegionId::new(1);
     let mut mesh = IndexedMesh::new();
-    let h = s.height;
 
-    // ── Edge normals for the lateral surface ─────────────────────────────────
-    //
-    // For each edge (p_i → p_{i+1}) in the XZ plane, the outward lateral
-    // normal is perpendicular to the edge and pointing away from the interior.
-    //
-    // Edge vector: d = (dx, dz) = (p_{i+1}.x - p_i.x, p_{i+1}.z - p_i.z)
-    // Outward perpendicular (CCW polygon): n = (dz, -dx) normalised.
-    let edge_normals: Vec<Vector3r> = (0..n)
+    // The outward normal of the side from vertex `i` to the next: the interior
+    // of a counter-clockwise polygon is to its left, so (dz, −dx) points out.
+    let side_normal = |i: usize| -> Vector3r {
+        let side = s.profile[(i + 1) % n] - s.profile[i];
+        Vector3r::new(side.y, 0.0, -side.x).normalize()
+    };
+
+    // Each profile vertex has one mesh vertex at the bottom and one at the
+    // top, which the walls and the caps share. The vertices are the caller's,
+    // and distinct, so none of them is welded.
+    let mut before = side_normal(n - 1);
+    let rails: Vec<[VertexId; 2]> = (0..n)
         .map(|i| {
-            let j = (i + 1) % n;
-            let dx = s.profile[j].x - s.profile[i].x;
-            let dz = s.profile[j].y - s.profile[i].y;
-            // 2-D outward normal: (dz, -dx) — points right of the CCW edge direction
-            let nx = dz;
-            let nz = -dx;
-            let len = (nx * nx + nz * nz).sqrt();
-            if len > 1e-14 {
-                Vector3r::new(nx / len, 0.0, nz / len)
+            let after = side_normal(i);
+            let both = before + after;
+            let normal = if both.norm() > 1e-14 {
+                both.normalize()
             } else {
-                Vector3r::new(1.0, 0.0, 0.0) // degenerate edge fallback
-            }
+                after
+            };
+            before = after;
+            let point = &s.profile[i];
+            [0.0, s.height]
+                .map(|y| mesh.add_vertex_unique_deferred(Point3r::new(point.x, y, point.y), normal))
         })
         .collect();
 
     // ── Lateral surface ───────────────────────────────────────────────────────
     //
-    // For edge i → j, the lateral quad is:
-    //   p_i at y=0, p_j at y=0, p_j at y=h, p_i at y=h
-    //
-    // Outward CCW from outside (normal = edge_normals[i]):
-    //   tri 1: bot_i → bot_j → top_j
-    //   tri 2: bot_i → top_j → top_i
-    //
-    // Verify: looking from outside (from the normal direction), with
-    //   X-right = tangent along edge, Y-up = up axis:
-    //   bot_i (left-bottom) → bot_j (right-bottom) → top_j (right-top) is CCW ✓
-    for i in 0..n {
-        let j = (i + 1) % n;
-        let en = edge_normals[i];
-
-        // Use the average of the two vertex normals for the edge midpoint.
-        // For smooth lighting each vertex carries its own edge normal.
-        let ni = {
-            // vertex i is shared between edges (i-1, i) and (i, i+1);
-            // for a flat-shaded prism, edge normal suffices.
-            let prev_i = (i + n - 1) % n;
-            let en_prev = edge_normals[prev_i];
-            let avg = en + en_prev;
-            let len = avg.norm();
-            if len > 1e-14 {
-                avg / len
-            } else {
-                en
-            }
-        };
-        let nj = {
-            let next_j = (j + 1) % n;
-            let en_next = edge_normals[j];
-            let avg = en + en_next;
-            let _ = next_j; // suppress unused warning
-            let len = avg.norm();
-            if len > 1e-14 {
-                avg / len
-            } else {
-                en
-            }
-        };
-
-        let pi = &s.profile[i];
-        let pj = &s.profile[j];
-
-        let p_bot_i = Point3r::new(pi.x, 0.0, pi.y);
-        let p_bot_j = Point3r::new(pj.x, 0.0, pj.y);
-        let p_top_i = Point3r::new(pi.x, h, pi.y);
-        let p_top_j = Point3r::new(pj.x, h, pj.y);
-
-        let v_bot_i = mesh.add_vertex(p_bot_i, ni);
-        let v_bot_j = mesh.add_vertex(p_bot_j, nj);
-        let v_top_i = mesh.add_vertex(p_top_i, ni);
-        let v_top_j = mesh.add_vertex(p_top_j, nj);
-
-        // Outward CCW from outside:
-        // tri1: (bot_i, top_j, bot_j) — outward normal = right-perpendicular of edge ✓
-        // tri2: (bot_i, top_i, top_j)
-        mesh.add_face_with_region(v_bot_i, v_top_j, v_bot_j, region);
-        mesh.add_face_with_region(v_bot_i, v_top_i, v_top_j, region);
+    // The wall below its diagonal runs along the bottom from `j` to `i`, and
+    // the one above it along the top from `i` to `j`.
+    for (i, &[bottom_i, top_i]) in rails.iter().enumerate() {
+        let [bottom_j, top_j] = rails[(i + 1) % n];
+        mesh.add_face_with_region(bottom_i, top_j, bottom_j, region);
+        mesh.add_face_with_region(bottom_i, top_i, top_j, region);
     }
 
-    // ── Bottom cap (y = 0, normal −Y) ─────────────────────────────────────────
+    // ── Caps ──────────────────────────────────────────────────────────────────
     //
-    // Lateral face bottom seam edge (from first tri) goes  bot_j → bot_i.
-    // The cap must traverse that same edge in reverse: bot_i → bot_j.
-    //
-    // Fan triangle for profile segment i (i=1..n-2):
-    //   (p_0, p_i, p_{i+1})   ← forward fan
-    //   edge covered: p_i → p_{i+1}  (= bot_i → bot_j) ✓
-    //
-    // Normal check: (p_i-p_0) × (p_{i+1}-p_0) in the XZ plane.
-    //   profile is CCW when viewed from -Y (from below), so this cross product
-    //   points in -Y → outward bottom normal ✓
-    {
-        let n_down = -Vector3r::y();
-        let p0 = &s.profile[0];
-        let v0 = mesh.add_vertex(Point3r::new(p0.x, 0.0, p0.y), n_down);
-
-        for i in 1..(n - 1) {
-            let pi = &s.profile[i];
-            let pi1 = &s.profile[i + 1];
-            let vi = mesh.add_vertex(Point3r::new(pi.x, 0.0, pi.y), n_down);
-            let vi1 = mesh.add_vertex(Point3r::new(pi1.x, 0.0, pi1.y), n_down);
-            // Forward fan: (v0, v_i, v_{i+1}) → covers edge bot_i→bot_j ✓, normal -Y ✓
-            mesh.add_face_with_region(v0, vi, vi1, region);
-        }
+    // A triangle in the order of the profile runs from `i` to `j` and faces
+    // −Y, which is outward at the bottom. At the top it is turned over.
+    let outline: Vec<Point3r> = rails
+        .iter()
+        .map(|&[bottom, _]| *mesh.vertices.position(bottom))
+        .collect();
+    let mut triangulator = PolygonTriangulator::default();
+    let cap = triangulator.triangulate(&outline);
+    for &[a, b, c] in cap {
+        mesh.add_face_with_region(rails[a][0], rails[b][0], rails[c][0], region);
     }
-
-    // ── Top cap (y = h, normal +Y) ────────────────────────────────────────────
-    //
-    // Lateral face top seam edge (from second tri) goes top_i → top_j.
-    // The cap must traverse that same edge in reverse: top_j → top_i.
-    //
-    // Fan triangle for profile segment i (i=1..n-2):
-    //   (p_0, p_{i+1}, p_i)   ← reversed fan
-    //   edge covered: p_{i+1} → p_i  (= top_j → top_i) ✓
-    //
-    // Normal check: (p_{i+1}-p_0) × (p_i-p_0) → points +Y → outward top cap ✓
-    {
-        let n_up = Vector3r::y();
-        let p0 = &s.profile[0];
-        let v0 = mesh.add_vertex(Point3r::new(p0.x, h, p0.y), n_up);
-
-        for i in 1..(n - 1) {
-            let pi = &s.profile[i];
-            let pi1 = &s.profile[i + 1];
-            let vi = mesh.add_vertex(Point3r::new(pi.x, h, pi.y), n_up);
-            let vi1 = mesh.add_vertex(Point3r::new(pi1.x, h, pi1.y), n_up);
-            // Reversed fan: (v0, v_{i+1}, v_i) → covers edge top_j→top_i ✓, normal +Y ✓
-            mesh.add_face_with_region(v0, vi1, vi, region);
-        }
+    for &[a, b, c] in cap {
+        mesh.add_face_with_region(rails[a][1], rails[c][1], rails[b][1], region);
     }
 
     Ok(mesh)

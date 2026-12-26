@@ -3,32 +3,51 @@
 //! Sweeps a 2D profile curve in the YR plane (Y = axial, R = radial) around
 //! the Y axis by a specified angle to produce a watertight solid.
 //!
-//! ## Coordinate System
+//! ## Profile
 //!
-//! The profile is specified as a list of `(r, y)` control points where:
+//! The profile is the section of the solid in the half-plane right of the axis,
+//! as a list of `(r, y)` points where:
 //! - `r ≥ 0` is the **radial distance** from the Y axis
 //! - `y` is the **axial coordinate**
 //!
-//! A full 360° revolution (`angle = 2π`) produces a closed torus-like solid.
-//! Partial revolutions (`angle < 2π`) include two flat end caps.
+//! It is a **simple polygon**: its last point joins the first, no two points
+//! share a place, and no two sides share more than a common corner. It may run
+//! in either direction. Repeating the first point at the end changes nothing.
+//!
+//! A profile of just two points is a wall that bounds no region by itself. It
+//! encloses the region between it and the axis: `(0, 2), (1, 0)` is a cone, and
+//! `(1, 0), (1, 2)` a cylinder.
+//!
+//! Two points are taken as repeated, and a point as on the axis, when they are
+//! so to single precision: within `5e-7` of the size of the profile, or of its
+//! largest radius. `sin π` is not zero in floating point.
 //!
 //! ## Winding Convention
 //!
 //! All faces use **outward CCW** winding (right-hand rule → outward normal,
-//! `signed_volume > 0`).
+//! `signed_volume > 0`), whichever way the profile runs.
 //!
 //! ## Topology
 //!
-//! For a profile with `n` points and `m` angular segments:
-//! - `m × (n−1)` lateral quads → `2 m (n−1)` triangular faces
-//! - For a **full revolution**: no end caps needed (closed tube)
-//! - For a **partial revolution**: two end cap polygon fans
+//! Each side of the profile sweeps `m` quads in `m` angular segments. Where it
+//! ends on the axis the quad is a triangle, and all of them meet in one vertex.
+//! A side along the axis sweeps nothing.
+//!
+//! - A **full revolution** (`angle = 2π`) has no caps. It is a torus (`χ = 0`)
+//!   if the profile stays off the axis. Otherwise each stretch of the profile
+//!   from the axis to the axis is a sphere (`χ = 2`). Where two of them meet in
+//!   a single point of the axis, each has a vertex there.
+//! - A **partial revolution** has the profile as its cap at both ends, and is a
+//!   sphere (`χ = 2`). An angle that brings all of the profile back to within
+//!   the weld distance of the mesh is taken for `2π`.
 //!
 //! ## Analytical Volume
 //!
 //! By Pappus's centroid theorem:
-//! `V = 2π · R̄ · A_profile · (angle / 2π)`
-//! where `R̄` is the centroid of the profile and `A_profile` is its area.
+//! `V = R̄ · A_profile · angle`
+//! where `R̄` is the centroid radius of the profile and `A_profile` is its area.
+//! The mesh, whose sections are polygons inscribed in circles, has exactly
+//! `sin(h) / h` times that volume for the angular step `h = angle / m`.
 //!
 //! ## Example
 //!
@@ -36,23 +55,33 @@
 //! use gaia::{RevolutionSweep, primitives::PrimitiveMesh};
 //! use std::f64::consts::TAU;
 //!
-//! // Revolve a rectangular profile → hollow cylinder-like shape
+//! // Revolve a rectangular profile → hollow cylinder
 //! let sweep = RevolutionSweep {
 //!     profile: vec![(0.5, 0.0), (1.0, 0.0), (1.0, 2.0), (0.5, 2.0)],
 //!     segments: 8,
 //!     angle: TAU,
 //! };
 //! let mesh = sweep.build().unwrap();
-//! assert!(mesh.face_count() > 0);
+//! assert_eq!(mesh.face_count(), 2 * 4 * 8);
+//! assert!(mesh.signed_volume() > 0.0);
 //! ```
 
 use eunomia::FloatElement;
 use std::f64::consts::TAU;
 
+use super::profile::winding;
+use super::rings::{closes_on_itself, VertexRings};
 use super::{PrimitiveError, PrimitiveMesh};
-use crate::domain::core::index::RegionId;
+use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::scalar::{Point3r, Vector3r};
+use crate::domain::geometry::polygon::PolygonTriangulator;
+use crate::domain::geometry::predicates::Orientation;
 use crate::domain::mesh::IndexedMesh;
+use leto::geometry::{Point2, Vector2};
+
+/// The share of the size of a profile that rounding its coordinates to single
+/// precision, or computing them from a rounded angle, can move a point by.
+const ROUNDING: f64 = 4.0 * f32::EPSILON as f64;
 
 /// Builds a solid of revolution by sweeping a 2D profile in the YR plane
 /// around the Y axis.
@@ -60,6 +89,8 @@ use crate::domain::mesh::IndexedMesh;
 /// # Invariants
 ///
 /// - `profile.len() >= 2`  (at least one segment)
+/// - The profile is a simple polygon, or a wall of two points that is closed
+///   through the axis
 /// - All `r` values in profile are `≥ 0`
 /// - `segments >= 3`
 /// - `0 < angle <= 2π`
@@ -81,8 +112,8 @@ use crate::domain::mesh::IndexedMesh;
 #[derive(Clone, Debug)]
 pub struct RevolutionSweep {
     /// Profile points as `(r, y)` pairs.  `r` is radial distance from the
-    /// Y axis (≥ 0); `y` is the axial coordinate.  The profile is swept in
-    /// order from `profile[0]` to `profile[last]`.
+    /// Y axis (≥ 0); `y` is the axial coordinate.  The last point joins the
+    /// first, which may be repeated to say so.  Either direction will do.
     pub profile: Vec<(f64, f64)>,
     /// Number of angular subdivisions around the Y axis (≥ 3).
     pub segments: usize,
@@ -92,7 +123,7 @@ pub struct RevolutionSweep {
 }
 
 impl Default for RevolutionSweep {
-    /// Default: revolve a 1-unit-radius, 2-unit-tall tube profile 360°.
+    /// Default: revolve a wall at radius 1, 2 units tall, by 360° → cylinder.
     fn default() -> Self {
         Self {
             profile: vec![(1.0, 0.0), (1.0, 2.0)],
@@ -108,52 +139,104 @@ impl PrimitiveMesh for RevolutionSweep {
     }
 }
 
-/// Return the exclusive upper bound for cap-fan triangles, skipping closed-profile degeneracy.
-fn cap_fan_end(profile: &[(f64, f64)]) -> usize {
-    let np = profile.len();
-    let (r_last, y_last) = profile[np - 1];
-    let (r_first, y_first) = profile[0];
-    let profile_is_closed = (r_last - r_first).abs() < 1e-10 && (y_last - y_first).abs() < 1e-10;
-    if profile_is_closed {
-        np - 2
-    } else {
-        np - 1
+/// The section of the solid that `profile` describes: a simple polygon that
+/// runs counter-clockwise, whose points on the axis have `r = 0` exactly.
+fn section(profile: &[(f64, f64)]) -> Result<Vec<Point2<f64>>, PrimitiveError> {
+    if let Some((r, y)) = profile
+        .iter()
+        .find(|(r, y)| !r.is_finite() || !y.is_finite())
+    {
+        return Err(PrimitiveError::InvalidParam(format!(
+            "profile points must be finite, got ({r}, {y})"
+        )));
     }
+    let on_axis = ROUNDING * profile.iter().fold(0.0, |most: f64, &(r, _)| most.max(r));
+    if let Some((r, _)) = profile.iter().find(|&&(r, _)| r < -on_axis) {
+        return Err(PrimitiveError::InvalidParam(format!(
+            "all radial values must be ≥ 0, got {r}"
+        )));
+    }
+    let mut section: Vec<Point2<f64>> = profile
+        .iter()
+        .map(|&(r, y)| Point2::new(if r <= on_axis { 0.0 } else { r }, y))
+        .collect();
+
+    if let [a, b] = section[..] {
+        // Add the feet of both ends on the axis. An end on the axis is its own.
+        if (b.y - a.y).abs() > 0.0 {
+            let ends = [b, a].into_iter().filter(|end| end.x > 0.0);
+            section.extend(ends.map(|end| Point2::new(0.0, end.y)));
+        }
+    } else {
+        let (mut low, mut high) = (section[0], section[0]);
+        for point in &section {
+            low = Point2::new(low.x.min(point.x), low.y.min(point.y));
+            high = Point2::new(high.x.max(point.x), high.y.max(point.y));
+        }
+        let size = (high.x - low.x).max(high.y - low.y);
+        let gap = section[section.len() - 1] - section[0];
+        if gap.x.abs().max(gap.y.abs()) <= ROUNDING * size {
+            section.pop();
+        }
+    }
+    if section.len() < 3 {
+        return Err(PrimitiveError::InvalidParam(
+            "profile encloses no area".into(),
+        ));
+    }
+
+    if winding(&section)? == Orientation::Negative {
+        section[1..].reverse();
+    }
+    Ok(section)
 }
 
-/// Add the two flat seam caps required for a partial revolution.
-fn add_partial_caps(mesh: &mut IndexedMesh, profile: &[(f64, f64)], angle: f64, region: RegionId) {
-    let cap_fan_end = cap_fan_end(profile);
-    let n_start = -Vector3r::z();
-    let (r0, y0) = profile[0];
-    let start_center = mesh.add_vertex(Point3r::new(r0, y0, 0.0), n_start);
-    for i in 1..cap_fan_end {
-        let (ri, yi) = profile[i];
-        let (ri1, yi1) = profile[i + 1];
-        let vi = mesh.add_vertex(Point3r::new(ri, yi, 0.0), n_start);
-        let vi1 = mesh.add_vertex(Point3r::new(ri1, yi1, 0.0), n_start);
-        mesh.add_face_with_region(start_center, vi1, vi, region);
-    }
-
-    let end_normal = Vector3r::new(-angle.sin(), 0.0, angle.cos());
-    let end_normal = {
-        let length = end_normal.norm();
-        if length > 1e-14 {
-            end_normal / length
+/// The corners of `section` that a full revolution sweeps.
+///
+/// Inside a side along the axis there are none. A corner that touches the axis
+/// between two sides that leave it is the end of two walls, and appears twice.
+fn split_at_axis(section: &[Point2<f64>]) -> Vec<Point2<f64>> {
+    let n = section.len();
+    let is_on_axis = |i: usize| section[i % n].x == 0.0;
+    let mut corners = Vec::with_capacity(n + 1);
+    for (i, &corner) in section.iter().enumerate() {
+        let walls = [i + n - 1, i + 1].map(|other| usize::from(!is_on_axis(other)));
+        let copies = if is_on_axis(i) {
+            walls[0] + walls[1]
         } else {
-            end_normal
+            1
+        };
+        corners.extend(std::iter::repeat_n(corner, copies));
+    }
+    corners
+}
+
+/// The outward normals in the half-plane at each corner of `section`: the mean
+/// of those of its sides, or zero if both lie on the axis.
+fn corner_normals(section: &[Point2<f64>]) -> Vec<Vector2<f64>> {
+    let n = section.len();
+    // The interior is to the left of each side.
+    let side_normal = |i: usize| {
+        let (from, to) = (section[i], section[(i + 1) % n]);
+        if from.x == 0.0 && to.x == 0.0 {
+            Vector2::zeros()
+        } else {
+            Vector2::new(to.y - from.y, from.x - to.x).normalize()
         }
     };
-    let cos_end = angle.cos();
-    let sin_end = angle.sin();
-    let end_center = mesh.add_vertex(Point3r::new(r0 * cos_end, y0, r0 * sin_end), end_normal);
-    for i in 1..cap_fan_end {
-        let (ri, yi) = profile[i];
-        let (ri1, yi1) = profile[i + 1];
-        let vi = mesh.add_vertex(Point3r::new(ri * cos_end, yi, ri * sin_end), end_normal);
-        let vi1 = mesh.add_vertex(Point3r::new(ri1 * cos_end, yi1, ri1 * sin_end), end_normal);
-        mesh.add_face_with_region(end_center, vi, vi1, region);
-    }
+    let mut before = side_normal(n - 1);
+    (0..n)
+        .map(|i| {
+            let after = side_normal(i);
+            let both = before + after;
+            before = after;
+            if both.norm() > 1e-14 {
+                both.normalize()
+            } else {
+                after
+            }
+        })
+        .collect()
 }
 
 fn build(s: &RevolutionSweep) -> Result<IndexedMesh, PrimitiveError> {
@@ -164,162 +247,110 @@ fn build(s: &RevolutionSweep) -> Result<IndexedMesh, PrimitiveError> {
     if s.segments < 3 {
         return Err(PrimitiveError::TooFewSegments(s.segments));
     }
-    if s.angle <= 0.0 || s.angle > TAU + 1e-12 {
+    if !(s.angle > 0.0 && s.angle <= TAU + 1e-12) {
         return Err(PrimitiveError::InvalidParam(format!(
             "angle must be in (0, 2π], got {:.6}",
             s.angle
         )));
     }
-    for &(r, _y) in &s.profile {
-        if r < 0.0 {
-            return Err(PrimitiveError::InvalidParam(format!(
-                "all radial values must be ≥ 0, got {r}"
-            )));
-        }
-    }
+    let section = section(&s.profile)?;
 
     let region = RegionId::new(1);
     let mut mesh = IndexedMesh::new();
-    let is_full = (s.angle - TAU).abs() < 1e-10;
     let nm = s.segments;
+    let angle = s.angle.min(TAU);
+    let reach = section.iter().fold(0.0, |most: f64, p| most.max(p.x));
+    let is_full = closes_on_itself(&mesh, angle, reach);
+    let (section, angle) = if is_full {
+        (split_at_axis(&section), TAU)
+    } else {
+        (section, angle)
+    };
+    let n = section.len();
+    let is_on_axis = |i: usize| section[i].x == 0.0;
 
-    // ── Build vertex grid ─────────────────────────────────────────────────────
+    // ── Vertices ──────────────────────────────────────────────────────────────
     //
-    // For each angular slice j ∈ 0..nm and profile point i ∈ 0..np, compute:
-    //   φ = j / nm × angle
+    // Column j holds the section turned by φ = j / nm × angle:
     //   x = r_i · cos(φ),  y = y_i,  z = r_i · sin(φ)
-    //   outward normal = (cos(φ), 0, sin(φ))  (radial, for non-tapered edges)
-    //
-    // For a tapered profile, the lateral normal is the profile-edge normal
-    // rotated around Y by φ:
-    //   Profile edge tangent: Δr, Δy
-    //   Profile normal (outward in r-y plane): (Δy, -Δr) normalised
-    //   Rotated to 3D: n = (ny_prof · cos(φ), −nr_prof, ny_prof · sin(φ))
-    //   where ny_prof = Δy / |edge|, nr_prof = Δr / |edge|
-
-    // Compute profile vertex normals by averaging adjacent edge normals.
-    // Each profile edge has a 2-D outward normal (nr, ny) in the r-y plane.
-    let edge_n2d: Vec<(f64, f64)> = (0..(np - 1))
+    // and its normals (n_r · cos(φ), n_y, n_r · sin(φ)). All columns share the
+    // corners on the axis.
+    let normals = corner_normals(&section);
+    let poles: Vec<Option<VertexId>> = (0..n)
         .map(|i| {
-            let (r0, y0) = s.profile[i];
-            let (r1, y1) = s.profile[i + 1];
-            let dr = r1 - r0;
-            let dy = y1 - y0;
-            let len = (dr * dr + dy * dy).sqrt();
-            if len > 1e-14 {
-                // Outward profile normal: (dy/len, -dr/len) = rotate edge 90° right
-                (dy / len, -dr / len)
-            } else {
-                (1.0, 0.0)
-            }
-        })
-        .collect();
-
-    // Vertex profile normals: average of adjacent edge normals.
-    let vertex_n2d: Vec<(f64, f64)> = (0..np)
-        .map(|i| {
-            if i == 0 {
-                edge_n2d[0]
-            } else if i == np - 1 {
-                edge_n2d[np - 2]
-            } else {
-                let (nr0, ny0) = edge_n2d[i - 1];
-                let (nr1, ny1) = edge_n2d[i];
-                let nr = nr0 + nr1;
-                let ny = ny0 + ny1;
-                let len = (nr * nr + ny * ny).sqrt();
-                if len > 1e-14 {
-                    (nr / len, ny / len)
+            is_on_axis(i).then(|| {
+                let along = normals[i].y;
+                // Between sides along the axis, a cut out of the revolution
+                // shows the axis from the side that is missing.
+                let normal = if along == 0.0 {
+                    Vector3r::new(-(angle / 2.0).cos(), 0.0, -(angle / 2.0).sin())
                 } else {
-                    (nr1, ny1)
-                }
-            }
-        })
-        .collect();
-
-    // Compute the actual angular step — for a full revolution the last column
-    // wraps back to the first.
-    let angular_step = s.angle / f64::from_count(nm);
-
-    // Number of angular "columns" to generate vertices for:
-    //   full revolution:    nm columns  (wrap: col nm → col 0)
-    //   partial revolution: nm+1 columns (col 0 and col nm are distinct seam)
-    let ncols = if is_full { nm } else { nm + 1 };
-
-    // Vertex ID grid: grid[j][i] = VertexId at angular col j, profile row i.
-    let mut grid: Vec<Vec<crate::domain::core::index::VertexId>> = Vec::with_capacity(ncols);
-    for j in 0..ncols {
-        let phi = f64::from_count(j) * angular_step;
-        let cp = phi.cos();
-        let sp = phi.sin();
-
-        let col: Vec<crate::domain::core::index::VertexId> = (0..np)
-            .map(|i| {
-                let (r, y) = s.profile[i];
-                let pos = Point3r::new(r * cp, y, r * sp);
-                // 3-D outward normal from 2-D profile normal (nr, ny):
-                //   n_3d = (nr · cos(φ),  ny,  nr · sin(φ))
-                let (nr, ny) = vertex_n2d[i];
-                let n = Vector3r::new(nr * cp, ny, nr * sp);
-                let nlen = n.norm();
-                let n = if nlen > 1e-14 {
-                    n / nlen
-                } else {
-                    Vector3r::new(cp, 0.0, sp)
+                    Vector3r::new(0.0, along.signum(), 0.0)
                 };
-                mesh.add_vertex(pos, n)
+                mesh.add_vertex_unique_deferred(Point3r::new(0.0, section[i].y, 0.0), normal)
             })
-            .collect();
-
-        grid.push(col);
+        })
+        .collect();
+    let columns = nm.checked_add(1).ok_or_else(|| {
+        PrimitiveError::InvalidParam(format!("segments must be below {}, got {nm}", usize::MAX))
+    })?;
+    let mut rings = VertexRings::with_rows(columns, n)?;
+    let distinct = if is_full { nm } else { columns };
+    for j in 0..distinct {
+        let (sp, cp) = (f64::from_count(j) / f64::from_count(nm) * angle).sin_cos();
+        rings.fill_ring(j, |i| {
+            poles[i].unwrap_or_else(|| {
+                let (corner, normal) = (section[i], normals[i]);
+                mesh.add_vertex_unique_deferred(
+                    Point3r::new(corner.x * cp, corner.y, corner.x * sp),
+                    Vector3r::new(normal.x * cp, normal.y, normal.x * sp),
+                )
+            })
+        });
+    }
+    if is_full {
+        rings.close();
     }
 
-    // ── Lateral quads ────────────────────────────────────────────────────────
+    // ── Walls ─────────────────────────────────────────────────────────────────
     //
-    // For angular column j and profile segment i → i+1:
-    //   quad corners (CCW from outside, +radial view):
-    //     v(j,i) → v(j,i+1) → v(j+1,i+1) → v(j+1,i)
-    //
-    // Winding check: looking from outside (+radial direction), with
-    //   right = angular (φ increasing) direction, up = axial (+Y):
-    //   col j is "left", col j+1 is "right", row i is "bottom", i+1 is "top"
-    //   CCW from outside: left-bottom → left-top → right-top, then
-    //                     left-bottom → right-top → right-bottom ✓
+    // The side from corner i to the next, seen from outside with φ to the right
+    // and the side running up: v00 → v01 → v11 → v10. An end on the axis makes
+    // two of the four one vertex, and leaves one triangle.
     for j in 0..nm {
-        let j_next = if is_full { (j + 1) % nm } else { j + 1 };
-
-        for i in 0..(np - 1) {
-            let v00 = grid[j][i];
-            let v01 = grid[j][i + 1];
-            let v11 = grid[j_next][i + 1];
-            let v10 = grid[j_next][i];
-
-            // CCW from outside:
-            mesh.add_face_with_region(v00, v01, v11, region);
-            mesh.add_face_with_region(v00, v11, v10, region);
+        let (left, right) = (rings.ring(j), rings.ring(j + 1));
+        for i in 0..n {
+            let next = (i + 1) % n;
+            let (v00, v01) = (left[i], left[next]);
+            let (v10, v11) = (right[i], right[next]);
+            if !is_on_axis(next) {
+                mesh.add_face_with_region(v00, v01, v11, region);
+            }
+            if !is_on_axis(i) {
+                mesh.add_face_with_region(v00, v11, v10, region);
+            }
         }
     }
 
     // ── End caps (only for partial revolution) ────────────────────────────────
     //
-    // Start cap at φ = 0: the profile in the XZ plane with z = 0 (XY quarter).
-    // The outward normal is −Z (into the page when looking in −Z direction).
-    //
-    // For the start cap (φ = 0, normal = −Z = (0,0,-1)):
-    //   Profile is in the X-Y plane at z = 0.
-    //   Outward normal for this cap is −Z.
-    //   Fan: profile[0] → profile[1] → profile[2] → …
-    //   Viewed from −Z (from outside), this is CCW when profile[i]
-    //   has increasing r (going right in X), i.e. standard orientation.
-    //   Actual winding depends on profile shape, so we check and reverse.
-    //
-    // Start cap normal: −Z.  Fan triangle (p0, p_i, p_{i+1}):
-    //   Normal via right-hand rule: (p_i−p0) × (p_{i+1}−p0)
-    //   For a profile that goes outward (r increases), this cross product
-    //   points in the +Z direction for a CCW profile.  We want −Z, so we
-    //   reverse: (p0, p_{i+1}, p_i).
+    // At φ = 0 the section lies in the XY plane, where its counter-clockwise
+    // triangles face +Z, the direction of the sweep. That is outward at the end
+    // and inward at the start.
     if !is_full {
-        add_partial_caps(&mut mesh, &s.profile, s.angle, region);
+        let outline: Vec<Point3r> = section
+            .iter()
+            .map(|p| Point3r::new(p.x, p.y, 0.0))
+            .collect();
+        let mut triangulator = PolygonTriangulator::default();
+        let cap = triangulator.triangulate(&outline);
+        let (start, end) = (rings.ring(0), rings.ring(nm));
+        for &[a, b, c] in cap {
+            mesh.add_face_with_region(start[a], start[c], start[b], region);
+        }
+        for &[a, b, c] in cap {
+            mesh.add_face_with_region(end[a], end[b], end[c], region);
+        }
     }
 
     Ok(mesh)

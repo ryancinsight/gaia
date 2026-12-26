@@ -4,8 +4,8 @@ use crate::infrastructure::storage::edge_store::EdgeStore;
 use crate::test_support::assert_rejects;
 use std::f64::consts::PI;
 
-/// Revolve a single vertical edge of radius r and height h → open tube
-/// with no caps. Test with a full revolution.
+/// Revolve a single vertical edge of radius r and height h → cylinder, closed
+/// through the axis. Test with a full revolution.
 #[test]
 fn revolution_sweep_full_cylinder_watertight() {
     // Vertical edge at radius r=1, from y=0 to y=2
@@ -17,13 +17,13 @@ fn revolution_sweep_full_cylinder_watertight() {
     let mesh = sweep.build().unwrap();
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
-    // The lateral surface of a cylinder (open tube) is NOT closed — it has
-    // two boundary loops (top and bottom circles). This test verifies the
-    // topology compiles and the faces have consistent winding.
-    assert!(
-        report.orientation_consistent,
-        "revolution winding must be consistent"
-    );
+    // A wall of its own encloses nothing, so the builder adds the two discs
+    // that make it the cylinder its Pappus volume belongs to.
+    assert!(report.is_watertight);
+    assert_eq!(report.euler_characteristic, Some(2));
+    // An inscribed prism on a regular 32-gon: V = h · (32/2) · sin(2π/32)
+    let expected = 2.0 * 16.0 * (TAU / 32.0).sin();
+    assert!((report.signed_volume - expected).abs() < 1e-12);
 }
 
 /// Revolve a closed rectangular profile → solid ring (washer shape)
@@ -61,6 +61,7 @@ fn revolution_sweep_washer_full_watertight() {
         report.is_closed,
         "full revolution of closed 5-point profile must be closed"
     );
+    assert_eq!(report.euler_characteristic, Some(0), "a ring has genus 1");
 }
 
 /// Revolve a triangular profile → cone-like solid (full 360°).
@@ -68,20 +69,24 @@ fn revolution_sweep_washer_full_watertight() {
 fn revolution_sweep_cone_like_watertight() {
     // Profile: (0,2) at apex, (1,0) at base rim.
     // Revolution around Y: generates a cone lateral surface + base disk.
-    // Since r=0 at apex, top degenerate vertices merge.
+    // The profile runs clockwise, and all columns share the apex.
     let sweep = RevolutionSweep {
         profile: vec![(0.0, 2.0), (1.0, 0.0)],
         segments: 32,
         angle: TAU,
     };
     let mesh = sweep.build().unwrap();
-    assert!(mesh.face_count() > 0, "cone-like sweep must produce faces");
+    assert_eq!(mesh.face_count(), 64, "one triangle per column and wall");
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
     assert!(
-        report.orientation_consistent,
-        "cone revolution winding must be consistent"
+        report.is_watertight,
+        "the cone must face outward: {report:?}"
     );
+    assert_eq!(report.euler_characteristic, Some(2));
+    // A pyramid on a regular 32-gon: V = (h/3) · (32/2) · sin(2π/32)
+    let expected = 2.0 / 3.0 * 16.0 * (TAU / 32.0).sin();
+    assert!((report.signed_volume - expected).abs() < 1e-12);
 }
 
 /// Partial revolution of a closed rectangular profile → watertight wedge.

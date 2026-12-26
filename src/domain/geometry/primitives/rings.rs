@@ -9,11 +9,44 @@
 //! The face builders that consume a ring live here as well. The tube
 //! primitives each carried their own copy of the same wall-quad and end-cap
 //! loops; one owner keeps their winding conventions in step.
+//!
+//! A sweep knows which of its vertices are shared, so the rings take vertices
+//! that skip the pool's weld ([`IndexedMesh::add_vertex_unique_deferred`]).
+//! How close two rings lie then has no influence on the topology, and what the
+//! ends of a sweep that comes round share is decided in one place,
+//! [`closes_on_itself`].
+
+use std::f64::consts::TAU;
 
 use super::PrimitiveError;
 use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
+
+/// The share of a part's size below which a gap is not kept, whatever the unit
+/// of length: four decades, as for
+/// [`VertexPool::for_csg_with_scale`](crate::infrastructure::storage::VertexPool::for_csg_with_scale).
+const RELATIVE_GAP: f64 = 1e-4;
+
+/// The width of a gap that a part of the given `size` closes.
+///
+/// It is the distance at which the mesh welds vertices, so that a mesh that
+/// goes through a weld later keeps its topology. That distance is absolute, and
+/// a small part has features below it, which the relative limit protects.
+pub(crate) fn closed_gap(mesh: &IndexedMesh, size: f64) -> f64 {
+    let pool = &mesh.vertices;
+    let weld = pool.tolerance().unwrap_or_else(|| pool.cell_size());
+    weld.min(size * RELATIVE_GAP)
+}
+
+/// Whether a sweep of `angle ≤ 2π` about an axis comes back to its start, when
+/// its section reaches as far as `reach` from the axis.
+///
+/// The whole section has to: if only its part near the axis is back within the
+/// weld distance, the ends are still apart, and each gets its cap.
+pub(crate) fn closes_on_itself(mesh: &IndexedMesh, angle: f64, reach: f64) -> bool {
+    (TAU - angle) * reach <= closed_gap(mesh, reach)
+}
 
 /// The direction a cap's fan winds around its ring.
 ///
@@ -89,6 +122,12 @@ impl VertexRings {
             self.vertices[start + slot] = fill(slot);
         }
     }
+
+    /// Make the last ring the first one, for a sweep that comes round.
+    pub(crate) fn close(&mut self) {
+        let last = (self.rows - 1) * self.stride;
+        self.vertices.copy_within(..self.stride, last);
+    }
 }
 
 /// Connect adjacent rings with outward-oriented wall quads.
@@ -125,7 +164,7 @@ pub(crate) fn add_ring_end_cap(
     region: RegionId,
     winding: CapWinding,
 ) {
-    let vc = mesh.add_vertex(center, normal);
+    let vc = mesh.add_vertex_unique_deferred(center, normal);
     for slot in 0..ring.len() {
         let next = (slot + 1) % ring.len();
         match winding {
@@ -151,6 +190,20 @@ mod tests {
             matches!(error, PrimitiveError::InvalidParam(_)),
             "got {error:?}"
         );
+    }
+
+    #[test]
+    fn a_sweep_closes_within_the_weld_distance_and_a_share_of_its_size() {
+        let mesh = IndexedMesh::new();
+        // The pool of a new mesh welds at 1e-4.
+        for (reach, widest) in [(2.5, 4e-5), (100.0, 1e-6), (0.01, 1e-4)] {
+            assert!(closes_on_itself(&mesh, TAU, reach));
+            assert!(closes_on_itself(&mesh, TAU - 0.99 * widest, reach));
+            assert!(!closes_on_itself(&mesh, TAU - 1.01 * widest, reach));
+            assert!(!closes_on_itself(&mesh, 1e-9, reach));
+        }
+        let finer = IndexedMesh::with_tolerance(1e-6, 1e-6);
+        assert!(!closes_on_itself(&finer, TAU - 1e-5, 2.5));
     }
 
     #[test]
@@ -181,5 +234,10 @@ mod tests {
         assert_eq!(rings.ring(0)[0], VertexId::new(0));
         assert_eq!(rings.ring(1)[3], VertexId::new(7));
         assert_eq!(rings.ring(2)[2], VertexId::new(10));
+
+        // Closing the table repeats the first ring in the last.
+        rings.close();
+        assert_eq!(rings.ring(2), rings.ring(0));
+        assert_eq!(rings.ring(1)[0], VertexId::new(4));
     }
 }

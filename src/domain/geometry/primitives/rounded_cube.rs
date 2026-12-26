@@ -1,10 +1,11 @@
 //! Rounded cube (filleted box) primitive.
 
 use eunomia::FloatElement;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::FRAC_PI_2;
 
-use super::{PrimitiveError, PrimitiveMesh};
-use crate::domain::core::index::RegionId;
+use super::rings::closed_gap;
+use super::{require_positive, PrimitiveError, PrimitiveMesh};
+use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 
@@ -19,12 +20,19 @@ use crate::domain::mesh::IndexedMesh;
 ///
 /// | Region type | Count | Faces each |
 /// |-------------|-------|-----------|
-/// | Flat face panels (rectangular) | 6 | `2 × (u × v)` |
-/// | Quarter-cylinder edge strips | 12 | `2 × cs × len_segments` |
-/// | Sphere octant corners | 8 | `cs × cs × 2 + cs` apex triangles |
+/// | Flat face panels (rectangular) | 6 | 2 |
+/// | Quarter-cylinder edge strips | 12 | `2 × cs` |
+/// | Sphere octant corners | 8 | `2 × cs² − cs` |
 ///
-/// where `cs = corner_segments` and all shared boundary rings are welded by
-/// `VertexPool` spatial-hash deduplication.
+/// where `cs = corner_segments`. The octants hold all vertices; the strips and
+/// the panels join them.
+///
+/// At the largest radius the box has no straight edges left along its shortest
+/// side, and the octants at the two ends of these edges share the vertices on
+/// their common border. The strips along the edges and the panels they bound
+/// are then left out: a slab has a rounded rim, a square rod round ends, and a
+/// cube is a sphere. The same goes for edges shorter than the weld distance of
+/// the mesh.
 ///
 /// ## Validation
 ///
@@ -35,8 +43,9 @@ use crate::domain::mesh::IndexedMesh;
 /// ## Output
 ///
 /// - All faces tagged `RegionId(1)`
-/// - `signed_volume ≈ w·h·d − (4−π)·r²·(w+h+d) + V_sphere_correction`
-///   (the exact value approaches `w·h·d` as `r → 0`)
+/// - `signed_volume ≈ a·b·c + 2r·(ab + bc + ca) + π·r²·(a + b + c) + 4π·r³/3`
+///   for the straight edges `a = width − 2r`, `b = height − 2r` and
+///   `c = depth − 2r` (Steiner's formula)
 #[derive(Clone, Debug)]
 pub struct RoundedCube {
     /// Corner of the bounding box (minimum x, y, z).
@@ -72,285 +81,202 @@ impl PrimitiveMesh for RoundedCube {
     }
 }
 
-/// Inner-box bounds shared by the flat panels, edge fillets, and corner octants.
-type InnerBoxBounds = (f64, f64, f64, f64, f64, f64);
+/// The octants on the upper side of each axis have its bit set.
+const X: usize = 1;
+const Y: usize = 2;
+const Z: usize = 4;
 
-/// Add one rectangular face panel with a uniform normal and region tag.
-fn add_region_quad(
-    mesh: &mut IndexedMesh,
-    p00: Point3r,
-    p10: Point3r,
-    p11: Point3r,
-    p01: Point3r,
-    n: Vector3r,
-    region: RegionId,
-) {
-    let v00 = mesh.add_vertex(p00, n);
-    let v10 = mesh.add_vertex(p10, n);
-    let v11 = mesh.add_vertex(p11, n);
-    let v01 = mesh.add_vertex(p01, n);
-    mesh.add_face_with_region(v00, v10, v11, region);
-    mesh.add_face_with_region(v00, v11, v01, region);
+/// The vertices of the eight corner octants.
+///
+/// An octant is a grid over the angle `u` from the X axis and the angle `v`
+/// from the XY plane, both from 0 to a quarter turn in equal steps. The row
+/// `u = 0` is one point, repeated.
+struct Octants {
+    /// Vertices along one side of the grid.
+    side: usize,
+    vertices: Vec<VertexId>,
 }
 
-/// Add the six rectangular face panels spanning the flat portions of the box.
-fn add_flat_face_panels(mesh: &mut IndexedMesh, bounds: InnerBoxBounds, r: f64, region: RegionId) {
-    let (x0, x1, y0, y1, z0, z1) = bounds;
+impl Octants {
+    fn index(&self, octant: usize, iu: usize, iv: usize) -> usize {
+        (octant * self.side + iu) * self.side + iv
+    }
 
-    add_region_quad(
-        mesh,
-        Point3r::new(x0 - r, y0, z0),
-        Point3r::new(x0 - r, y1, z0),
-        Point3r::new(x0 - r, y1, z1),
-        Point3r::new(x0 - r, y0, z1),
-        -Vector3r::x(),
-        region,
-    );
-    add_region_quad(
-        mesh,
-        Point3r::new(x1 + r, y0, z1),
-        Point3r::new(x1 + r, y1, z1),
-        Point3r::new(x1 + r, y1, z0),
-        Point3r::new(x1 + r, y0, z0),
-        Vector3r::x(),
-        region,
-    );
-    add_region_quad(
-        mesh,
-        Point3r::new(x0, y0 - r, z1),
-        Point3r::new(x1, y0 - r, z1),
-        Point3r::new(x1, y0 - r, z0),
-        Point3r::new(x0, y0 - r, z0),
-        -Vector3r::y(),
-        region,
-    );
-    add_region_quad(
-        mesh,
-        Point3r::new(x0, y1 + r, z0),
-        Point3r::new(x1, y1 + r, z0),
-        Point3r::new(x1, y1 + r, z1),
-        Point3r::new(x0, y1 + r, z1),
-        Vector3r::y(),
-        region,
-    );
-    add_region_quad(
-        mesh,
-        Point3r::new(x0, y0, z0 - r),
-        Point3r::new(x1, y0, z0 - r),
-        Point3r::new(x1, y1, z0 - r),
-        Point3r::new(x0, y1, z0 - r),
-        -Vector3r::z(),
-        region,
-    );
-    add_region_quad(
-        mesh,
-        Point3r::new(x1, y0, z1 + r),
-        Point3r::new(x0, y0, z1 + r),
-        Point3r::new(x0, y1, z1 + r),
-        Point3r::new(x1, y1, z1 + r),
-        Vector3r::z(),
-        region,
-    );
+    fn vertex(&self, octant: usize, iu: usize, iv: usize) -> VertexId {
+        self.vertices[self.index(octant, iu, iv)]
+    }
 }
 
-/// Add one quarter-cylinder strip swept between two endpoints along a box edge.
-fn add_edge_strip(
+/// Extent of the box along one axis.
+#[derive(Clone, Copy)]
+struct Extent {
+    low: f64,
+    size: f64,
+    /// The bit of the axis if the edges along it have no straight part.
+    joined: usize,
+}
+
+/// Add the vertices of all octants. Where a pair of them has no edge between
+/// them, the border they share belongs to the lower one.
+fn add_octants(
     mesh: &mut IndexedMesh,
+    extents: [Extent; 3],
+    r: f64,
     cs: usize,
-    a_start: f64,
-    a_end: f64,
-    mut sample: impl FnMut(f64) -> (Point3r, Point3r, Vector3r),
-    reverse_winding: bool,
-    region: RegionId,
-) {
-    for k in 0..cs {
-        let a0 = a_start + f64::from_count(k) / f64::from_count(cs) * (a_end - a_start);
-        let a1 = a_start + f64::from_count(k + 1) / f64::from_count(cs) * (a_end - a_start);
-        let (pb0, pt0, n0) = sample(a0);
-        let (pb1, pt1, n1) = sample(a1);
-        let vb0 = mesh.add_vertex(pb0, n0);
-        let vt0 = mesh.add_vertex(pt0, n0);
-        let vb1 = mesh.add_vertex(pb1, n1);
-        let vt1 = mesh.add_vertex(pt1, n1);
+) -> Result<Octants, PrimitiveError> {
+    let too_many = || {
+        PrimitiveError::InvalidParam(format!(
+            "corner_segments ({cs}) exceed the addressable range"
+        ))
+    };
+    let side = cs.checked_add(1).ok_or_else(too_many)?;
+    let count = side
+        .checked_mul(side)
+        .and_then(|grid| grid.checked_mul(8))
+        .ok_or_else(too_many)?;
+    let mut octants = Octants {
+        side,
+        vertices: Vec::with_capacity(count),
+    };
 
-        if reverse_winding {
-            mesh.add_face_with_region(vb0, vt1, vt0, region);
-            mesh.add_face_with_region(vb0, vb1, vt1, region);
-        } else {
-            mesh.add_face_with_region(vb0, vt0, vt1, region);
-            mesh.add_face_with_region(vb0, vt1, vb1, region);
+    // Cosine and sine of each step, exact at both ends of the quarter turn.
+    let mut steps: Vec<(f64, f64)> = (0..side)
+        .map(|k| {
+            let (sin, cos) = (f64::from_count(k) / f64::from_count(cs) * FRAC_PI_2).sin_cos();
+            (cos, sin)
+        })
+        .collect();
+    steps[cs] = (0.0, 1.0);
+
+    for octant in 0..8 {
+        for (iu, &(cu, su)) in steps.iter().enumerate() {
+            for (iv, &(cv, sv)) in steps.iter().enumerate() {
+                // The direction from the centre of the octant, without signs.
+                let direction = [cu, su * cv, su * sv];
+                let mut owner = octant;
+                for (component, extent) in direction.iter().zip(&extents) {
+                    if *component == 0.0 {
+                        owner &= !extent.joined;
+                    }
+                }
+                let first = octants.index(owner, iu, if iu == 0 { 0 } else { iv });
+                let vertex = if first < octants.vertices.len() {
+                    octants.vertices[first]
+                } else {
+                    let mut position = [0.0; 3];
+                    let mut normal = [0.0; 3];
+                    for (axis, Extent { low, size, joined }) in extents.into_iter().enumerate() {
+                        let component = direction[axis];
+                        let is_upper = octant & (1 << axis) != 0;
+                        // Measured from the faces, which are thus where the
+                        // caller put them.
+                        position[axis] = if joined != 0 && component == 0.0 {
+                            low + size / 2.0
+                        } else if is_upper {
+                            low + size - r * (1.0 - component)
+                        } else {
+                            low + r * (1.0 - component)
+                        };
+                        normal[axis] = if is_upper { component } else { -component };
+                    }
+                    let [x, y, z] = position;
+                    let [nx, ny, nz] = normal;
+                    mesh.add_vertex_unique_deferred(
+                        Point3r::new(x, y, z),
+                        Vector3r::new(nx, ny, nz),
+                    )
+                };
+                octants.vertices.push(vertex);
+            }
+        }
+    }
+    Ok(octants)
+}
+
+/// Add two triangles for a quad that is counter-clockwise seen from outside.
+fn add_quad(mesh: &mut IndexedMesh, [a, b, c, d]: [VertexId; 4], region: RegionId) {
+    mesh.add_face_with_region(a, b, c, region);
+    mesh.add_face_with_region(a, c, d, region);
+}
+
+/// Add the faces of the six flat panels, except those without area.
+fn add_panels(mesh: &mut IndexedMesh, octants: &Octants, joined: usize, region: RegionId) {
+    let last = octants.side - 1;
+    // The corners of a panel are the poles of four octants. The axes it extends
+    // along are those in which its first and third corners differ.
+    for (corners, iu, iv) in [
+        ([0, Z, Y | Z, Y], 0, 0),
+        ([X | Z, X, X | Y, X | Y | Z], 0, 0),
+        ([Z, 0, X, X | Z], last, 0),
+        ([Y, Y | Z, X | Y | Z, X | Y], last, 0),
+        ([0, Y, X | Y, X], last, last),
+        ([X | Z, X | Y | Z, Y | Z, Z], last, last),
+    ] {
+        if (corners[0] ^ corners[2]) & joined == 0 {
+            add_quad(
+                mesh,
+                corners.map(|octant| octants.vertex(octant, iu, iv)),
+                region,
+            );
         }
     }
 }
 
-/// Add the twelve quarter-cylinder fillet strips along the box edges.
-fn add_edge_cylinder_strips(
-    mesh: &mut IndexedMesh,
-    bounds: InnerBoxBounds,
-    r: f64,
-    cs: usize,
-    region: RegionId,
-) {
-    let (x0, x1, y0, y1, z0, z1) = bounds;
-
-    let z_edges = [
-        (x0, y0, PI, 3.0 * PI / 2.0),
-        (x1, y0, 3.0 * PI / 2.0, TAU),
-        (x1, y1, 0.0, PI / 2.0),
-        (x0, y1, PI / 2.0, PI),
-    ];
-    for (cx, cy, a_start, a_end) in z_edges {
-        add_edge_strip(
-            mesh,
-            cs,
-            a_start,
-            a_end,
-            |angle| {
-                let normal = Vector3r::new(angle.cos(), angle.sin(), 0.0);
-                (
-                    Point3r::new(cx + r * angle.cos(), cy + r * angle.sin(), z0),
-                    Point3r::new(cx + r * angle.cos(), cy + r * angle.sin(), z1),
-                    normal,
-                )
-            },
-            false,
-            region,
-        );
-    }
-
-    let x_edges = [
-        (y0, z0, PI, 3.0 * PI / 2.0),
-        (y0, z1, 3.0 * PI / 2.0, TAU),
-        (y1, z1, 0.0, PI / 2.0),
-        (y1, z0, PI / 2.0, PI),
-    ];
-    for (cy, cz, a_start, a_end) in x_edges {
-        add_edge_strip(
-            mesh,
-            cs,
-            a_start,
-            a_end,
-            |angle| {
-                let normal = Vector3r::new(0.0, angle.sin(), angle.cos());
-                (
-                    Point3r::new(x0, cy + r * angle.sin(), cz + r * angle.cos()),
-                    Point3r::new(x1, cy + r * angle.sin(), cz + r * angle.cos()),
-                    normal,
-                )
-            },
-            true,
-            region,
-        );
-    }
-
-    let y_edges = [
-        (x0, z0, PI, 3.0 * PI / 2.0),
-        (x1, z0, 3.0 * PI / 2.0, TAU),
-        (x1, z1, 0.0, PI / 2.0),
-        (x0, z1, PI / 2.0, PI),
-    ];
-    for (cx, cz, a_start, a_end) in y_edges {
-        add_edge_strip(
-            mesh,
-            cs,
-            a_start,
-            a_end,
-            |angle| {
-                let normal = Vector3r::new(angle.cos(), 0.0, angle.sin());
-                (
-                    Point3r::new(cx + r * angle.cos(), y0, cz + r * angle.sin()),
-                    Point3r::new(cx + r * angle.cos(), y1, cz + r * angle.sin()),
-                    normal,
-                )
-            },
-            true,
-            region,
-        );
-    }
-}
-
-/// Evaluate one position-normal sample on a spherical corner octant.
-fn corner_octant_sample(
-    center: Point3r,
-    signs: (f64, f64, f64),
-    r: f64,
-    u: f64,
-    v: f64,
-) -> (Point3r, Vector3r) {
-    let (sx, sy, sz) = signs;
-    let nx = sx * u.cos();
-    let ny = sy * u.sin() * v.cos();
-    let nz = sz * u.sin() * v.sin();
-    let normal = Vector3r::new(nx, ny, nz);
-    let position = Point3r::new(center.x + r * nx, center.y + r * ny, center.z + r * nz);
-    (position, normal)
-}
-
-/// Add one sphere-octant fillet patch at a single rounded cube corner.
-fn add_corner_octant(
-    mesh: &mut IndexedMesh,
-    center: Point3r,
-    signs: (f64, f64, f64),
-    r: f64,
-    cs: usize,
-    region: RegionId,
-) {
-    let (sx, sy, sz) = signs;
-    let parity_positive = (sx * sy * sz) > 0.0;
-
-    for iu in 0..cs {
-        for iv in 0..cs {
-            let u0 = f64::from_count(iu) / f64::from_count(cs) * PI / 2.0;
-            let u1 = f64::from_count(iu + 1) / f64::from_count(cs) * PI / 2.0;
-            let v0 = f64::from_count(iv) / f64::from_count(cs) * PI / 2.0;
-            let v1 = f64::from_count(iv + 1) / f64::from_count(cs) * PI / 2.0;
-
-            let (p00, n00) = corner_octant_sample(center, signs, r, u0, v0);
-            let (p10, n10) = corner_octant_sample(center, signs, r, u1, v0);
-            let (p11, n11) = corner_octant_sample(center, signs, r, u1, v1);
-            let (p01, n01) = corner_octant_sample(center, signs, r, u0, v1);
-
-            let v00 = mesh.add_vertex(p00, n00);
-            let v10 = mesh.add_vertex(p10, n10);
-            let v11 = mesh.add_vertex(p11, n11);
-            let v01 = mesh.add_vertex(p01, n01);
-
-            if iu == 0 {
-                if parity_positive {
-                    mesh.add_face_with_region(v10, v01, v11, region);
-                } else {
-                    mesh.add_face_with_region(v10, v11, v01, region);
-                }
-            } else if parity_positive {
-                mesh.add_face_with_region(v00, v01, v11, region);
-                mesh.add_face_with_region(v00, v11, v10, region);
-            } else {
-                mesh.add_face_with_region(v00, v10, v11, region);
-                mesh.add_face_with_region(v00, v11, v01, region);
+/// Add the twelve quarter-cylinder strips, except those without length.
+fn add_strips(mesh: &mut IndexedMesh, octants: &Octants, joined: usize, region: RegionId) {
+    let last = octants.side - 1;
+    // An edge joins the borders of two octants that differ in one axis. The
+    // others tell the four edges along it apart. The steps of a border are taken
+    // such that they run counter-clockwise about the axis in the octant above
+    // all three, and hence in every other octant.
+    for (axis, others) in [(Z, [X, Y]), (X, [Y, Z]), (Y, [Z, X])] {
+        if joined & axis != 0 {
+            continue;
+        }
+        for edge in [0, others[0], others[1], others[0] | others[1]] {
+            let is_forward = (edge & others[0] != 0) == (edge & others[1] != 0);
+            let border = |octant: usize, k: usize| match axis {
+                X => octants.vertex(octant, last, k),
+                Y => octants.vertex(octant, last - k, last),
+                _ => octants.vertex(octant, k, 0),
+            };
+            for k in 0..last {
+                let (from, to) = if is_forward { (k, k + 1) } else { (k + 1, k) };
+                let mut quad = [
+                    border(edge, from),
+                    border(edge, to),
+                    border(edge | axis, to),
+                    border(edge | axis, from),
+                ];
+                // The diagonal starts at the lower end of an edge along Z, and
+                // at the upper end of the others.
+                quad.rotate_left(usize::from(axis != Z));
+                add_quad(mesh, quad, region);
             }
         }
     }
 }
 
-/// Add the eight spherical corner-octant fillets that connect the edge strips.
-fn add_sphere_corner_octants(
-    mesh: &mut IndexedMesh,
-    bounds: InnerBoxBounds,
-    r: f64,
-    cs: usize,
-    region: RegionId,
-) {
-    let (x0, x1, y0, y1, z0, z1) = bounds;
-
-    for sx in [-1.0_f64, 1.0] {
-        for sy in [-1.0_f64, 1.0] {
-            for sz in [-1.0_f64, 1.0] {
-                let center = Point3r::new(
-                    if sx > 0.0 { x1 } else { x0 },
-                    if sy > 0.0 { y1 } else { y0 },
-                    if sz > 0.0 { z1 } else { z0 },
-                );
-                add_corner_octant(mesh, center, (sx, sy, sz), r, cs, region);
+/// Add the faces of the eight corner octants.
+fn add_corners(mesh: &mut IndexedMesh, octants: &Octants, region: RegionId) {
+    let cs = octants.side - 1;
+    for octant in 0..8_usize {
+        // Every reflected axis turns the grid over.
+        let is_upright = octant.count_ones() % 2 == 1;
+        for iu in 0..cs {
+            for iv in 0..cs {
+                let v00 = octants.vertex(octant, iu, iv);
+                let v10 = octants.vertex(octant, iu + 1, iv);
+                let v11 = octants.vertex(octant, iu + 1, iv + 1);
+                let v01 = octants.vertex(octant, iu, iv + 1);
+                let [second, fourth] = if is_upright { [v10, v01] } else { [v01, v10] };
+                if iu > 0 {
+                    add_quad(mesh, [v00, second, v11, fourth], region);
+                } else if is_upright {
+                    mesh.add_face_with_region(v00, v10, v11, region);
+                } else {
+                    mesh.add_face_with_region(v00, v11, v10, region);
+                }
             }
         }
     }
@@ -361,22 +287,17 @@ fn build(rc: &RoundedCube) -> Result<IndexedMesh, PrimitiveError> {
     let r = rc.corner_radius;
     let cs = rc.corner_segments;
 
-    if w <= 0.0 {
+    require_positive("width", w)?;
+    require_positive("height", h)?;
+    require_positive("depth", d)?;
+    require_positive("corner_radius", r)?;
+    if !rc.origin.coords().norm().is_finite() {
         return Err(PrimitiveError::InvalidParam(format!(
-            "width must be > 0, got {w}"
+            "origin must be finite, got {:?}",
+            rc.origin
         )));
     }
-    if h <= 0.0 {
-        return Err(PrimitiveError::InvalidParam(format!(
-            "height must be > 0, got {h}"
-        )));
-    }
-    if d <= 0.0 {
-        return Err(PrimitiveError::InvalidParam(format!(
-            "depth must be > 0, got {d}"
-        )));
-    }
-    if r <= 0.0 || r > w / 2.0 || r > h / 2.0 || r > d / 2.0 {
+    if r > w / 2.0 || r > h / 2.0 || r > d / 2.0 {
         return Err(PrimitiveError::InvalidParam(format!(
             "corner_radius must be in (0, min(w,h,d)/2] = (0, {}], got {r}",
             w.min(h).min(d) / 2.0
@@ -391,21 +312,26 @@ fn build(rc: &RoundedCube) -> Result<IndexedMesh, PrimitiveError> {
     let region = RegionId::new(1);
     let mut mesh = IndexedMesh::new();
 
-    // Inner box corners (after subtracting r from all sides).
-    let x0 = rc.origin.x + r;
-    let x1 = rc.origin.x + w - r;
-    let y0 = rc.origin.y + r;
-    let y1 = rc.origin.y + h - r;
-    let z0 = rc.origin.z + r;
-    let z1 = rc.origin.z + d - r;
-    let bounds = (x0, x1, y0, y1, z0, z1);
-    add_flat_face_panels(&mut mesh, bounds, r, region);
-    add_edge_cylinder_strips(&mut mesh, bounds, r, cs, region);
-    add_sphere_corner_octants(&mut mesh, bounds, r, cs, region);
+    let extents = [
+        (rc.origin.x, w, X),
+        (rc.origin.y, h, Y),
+        (rc.origin.z, d, Z),
+    ]
+    .map(|(low, size, bit)| Extent {
+        low,
+        size,
+        joined: if size - 2.0 * r <= closed_gap(&mesh, size) {
+            bit
+        } else {
+            0
+        },
+    });
+    let joined = extents.iter().fold(0, |bits, extent| bits | extent.joined);
 
-    // All sections (flat panels, Z-edge strips, X/Y-edge strips reversed, octant corners)
-    // are constructed with inward winding. Flip all faces to obtain outward normals.
-    mesh.flip_faces();
+    let octants = add_octants(&mut mesh, extents, r, cs)?;
+    add_panels(&mut mesh, &octants, joined, region);
+    add_strips(&mut mesh, &octants, joined, region);
+    add_corners(&mut mesh, &octants, region);
 
     Ok(mesh)
 }
