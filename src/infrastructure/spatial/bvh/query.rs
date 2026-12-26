@@ -8,11 +8,10 @@ use super::node::{BvhNodeKind, MAX_STACK_DEPTH};
 use crate::domain::geometry::aabb::Aabb;
 use crate::infrastructure::permission::{PermissionedArena, TokenAccess};
 
-/// Iterative AABB-overlap query over a flat-arena BVH.
+/// Iterative traversal of a flat-arena BVH, guided by a predicate on AABBs.
 ///
-/// This is the single traversal body shared by both public entry points on
-/// [`super::BvhTree`] — the exclusive (`&GhostToken`) and shared
-/// (`SharedGhostToken`) queries — with `access` resolving to
+/// This is the single traversal body behind the overlap queries and
+/// [`super::BvhTree::visit`], with `access` resolving to
 /// `PermissionedArena::get` or `::get_shared` through [`TokenAccess`].  It
 /// traverses with a `[u32; MAX_STACK_DEPTH]` stack; exact per-primitive checks
 /// at leaves eliminate false positives from conservative union AABBs.
@@ -23,17 +22,23 @@ use crate::infrastructure::permission::{PermissionedArena, TokenAccess};
 /// - `node_kinds`  — node connectivity (requires `access`)
 /// - `indices`     — permuted primitive index table
 /// - `prim_aabbs`  — source primitive AABBs for exact leaf-level checks
-/// - `query`       — the AABB to test against
 /// - `access`      — branded permit matching `node_kinds`
-/// - `out`         — accumulator; not cleared before appending
-pub(super) fn query_overlapping_generic<'brand, A: TokenAccess<'brand>>(
+/// - `state`       — what `keep` depends on and `visit` changes
+/// - `keep`        — whether anything within an AABB is of interest
+/// - `visit`       — receives the index of each primitive that is kept
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the parts of the tree are borrowed one by one, since connectivity needs a permit and boxes do not"
+)]
+pub(super) fn visit<'brand, A: TokenAccess<'brand>, S>(
     node_aabbs: &[Aabb],
     node_kinds: &PermissionedArena<'brand, BvhNodeKind>,
     indices: &[usize],
     prim_aabbs: &[Aabb],
-    query: &Aabb,
     access: A,
-    out: &mut Vec<usize>,
+    state: &mut S,
+    keep: impl Fn(&S, &Aabb) -> bool,
+    mut visit: impl FnMut(&mut S, usize),
 ) {
     if node_aabbs.is_empty() {
         return;
@@ -49,7 +54,7 @@ pub(super) fn query_overlapping_generic<'brand, A: TokenAccess<'brand>>(
         let node_idx = stack[top] as usize;
 
         // Token-free AABB cull — ends with no borrow held.
-        if !node_aabbs[node_idx].intersects(query) {
+        if !keep(state, &node_aabbs[node_idx]) {
             continue;
         }
 
@@ -62,8 +67,8 @@ pub(super) fn query_overlapping_generic<'brand, A: TokenAccess<'brand>>(
                 for &prim_idx in indices.iter().take(end as usize).skip(start as usize) {
                     // Exact per-primitive check; eliminates false positives
                     // from the conservative union AABB of the leaf node.
-                    if prim_aabbs[prim_idx].intersects(query) {
-                        out.push(prim_idx);
+                    if keep(state, &prim_aabbs[prim_idx]) {
+                        visit(state, prim_idx);
                     }
                 }
             }

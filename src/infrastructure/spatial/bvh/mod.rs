@@ -1,4 +1,4 @@
-﻿//! Surface-Area-Heuristic Bounding Volume Hierarchy — public API.
+//! Surface-Area-Heuristic Bounding Volume Hierarchy — public API.
 //!
 //! # Module layout
 //!
@@ -115,14 +115,32 @@ impl<'brand> BvhTree<'brand, '_> {
         access: A,
         out: &mut Vec<usize>,
     ) {
-        query::query_overlapping_generic(
+        self.visit(access, out, |_, aabb| aabb.intersects(query), Vec::push);
+    }
+
+    /// Calls `visit` with the index of every primitive whose AABB passes `keep`.
+    ///
+    /// `keep` has to hold for an AABB if it holds for one within it. It may
+    /// depend on `state`, which `visit` changes, provided that nothing that was
+    /// culled would pass later: a search for the nearest primitive keeps what is
+    /// nearer than the best so far.
+    #[inline]
+    pub(crate) fn visit<A: TokenAccess<'brand>, S>(
+        &self,
+        access: A,
+        state: &mut S,
+        keep: impl Fn(&S, &Aabb) -> bool,
+        visit: impl FnMut(&mut S, usize),
+    ) {
+        query::visit(
             &self.node_aabbs,
             &self.node_kinds,
             &self.indices,
             self.prim_aabbs,
-            query,
             access,
-            out,
+            state,
+            keep,
+            visit,
         );
     }
 
@@ -318,6 +336,40 @@ mod tests {
             for &i in &brute {
                 assert!(hits.contains(&i), "BVH missed primitive {i}");
             }
+        });
+    }
+
+    // ── Guided traversal ──────────────────────────────────────────────────────
+
+    /// A search that narrows as it goes finds the nearest box and leaves most
+    /// others out.
+    #[test]
+    fn visit_narrows_with_its_state() {
+        let aabbs: Vec<Aabb> = (0..1000)
+            .map(|i| {
+                let f = f64::from(i);
+                unit_aabb(f * 37.0 % 101.0, f * 53.0 % 103.0, f * 71.0 % 107.0)
+            })
+            .collect();
+        let point = [40.0, 60.0, 50.0];
+        let distance = |aabb: &Aabb| {
+            let low = [aabb.min.x, aabb.min.y, aabb.min.z];
+            let high = [aabb.max.x, aabb.max.y, aabb.max.z];
+            (0..3)
+                .map(|axis| (low[axis] - point[axis]).max(point[axis] - high[axis]))
+                .fold(0.0, f64::max)
+        };
+        let nearest = aabbs.iter().map(distance).fold(f64::INFINITY, f64::min);
+        with_bvh(&aabbs, |tree, token| {
+            let mut best = (f64::INFINITY, 0);
+            tree.visit(
+                &token,
+                &mut best,
+                |best, aabb| distance(aabb) < best.0,
+                |best, primitive| *best = (distance(&aabbs[primitive]), best.1 + 1),
+            );
+            assert_eq!(best.0, nearest);
+            assert!(best.1 < 100, "{} boxes visited", best.1);
         });
     }
 
