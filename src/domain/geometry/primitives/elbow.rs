@@ -1,10 +1,12 @@
 //! Circular-arc pipe bend (elbow) primitive.
 
 use eunomia::FloatElement;
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
-use super::rings::{add_ring_end_cap, add_ring_wall_quads, CapWinding, VertexRings};
-use super::{PrimitiveError, PrimitiveMesh};
+use super::rings::{
+    add_ring_end_cap, add_ring_wall_quads, closes_on_itself, CapWinding, VertexRings,
+};
+use super::{require_positive, PrimitiveError, PrimitiveMesh};
 use crate::domain::core::index::RegionId;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
@@ -42,6 +44,9 @@ use crate::domain::mesh::IndexedMesh;
 /// | 2 | Inlet cap (α = 0) |
 /// | 3 | Outlet cap (α = `bend_angle`) |
 ///
+/// A full turn is a torus and has no caps. A `bend_angle` that brings all of
+/// the outlet back to within the weld distance of the mesh is taken for `2π`.
+///
 /// ## Uses
 ///
 /// 90°/180° bends in millifluidic chips, Dean-vortex secondary-flow studies,
@@ -60,7 +65,8 @@ pub struct Elbow {
     pub bend_angle: f64,
     /// Angular divisions around the tube cross-section (≥ 3).
     pub tube_segments: usize,
-    /// Divisions along the bend arc.
+    /// Divisions along the bend arc (≥ 1, and enough for steps of less than half
+    /// a turn).
     pub arc_segments: usize,
 }
 
@@ -83,19 +89,15 @@ impl PrimitiveMesh for Elbow {
 }
 
 fn build(el: &Elbow) -> Result<IndexedMesh, PrimitiveError> {
-    if el.tube_radius <= 0.0 {
-        return Err(PrimitiveError::InvalidParam(format!(
-            "tube_radius must be > 0, got {}",
-            el.tube_radius
-        )));
-    }
+    require_positive("tube_radius", el.tube_radius)?;
+    require_positive("bend_radius", el.bend_radius)?;
     if el.bend_radius <= el.tube_radius {
         return Err(PrimitiveError::InvalidParam(format!(
             "bend_radius ({}) must be > tube_radius ({})",
             el.bend_radius, el.tube_radius
         )));
     }
-    if el.bend_angle <= 0.0 || el.bend_angle > TAU {
+    if !(el.bend_angle > 0.0 && el.bend_angle <= TAU) {
         return Err(PrimitiveError::InvalidParam(format!(
             "bend_angle must be in (0, 2π], got {}",
             el.bend_angle
@@ -117,9 +119,18 @@ fn build(el: &Elbow) -> Result<IndexedMesh, PrimitiveError> {
     let mut mesh = IndexedMesh::new();
     let r = el.tube_radius;
     let big_r = el.bend_radius;
-    let ba = el.bend_angle;
+    let is_full_circle = closes_on_itself(&mesh, el.bend_angle, big_r + r);
+    let ba = if is_full_circle { TAU } else { el.bend_angle };
     let ns = el.tube_segments;
     let na = el.arc_segments;
+
+    // Straight walls between sections half a turn apart pass through the axis,
+    // and beyond that they take the short way round.
+    if ba / f64::from_count(na) >= PI {
+        return Err(PrimitiveError::InvalidParam(format!(
+            "arc_segments must divide a bend of {ba} into steps below π, got {na}"
+        )));
+    }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -156,20 +167,23 @@ fn build(el: &Elbow) -> Result<IndexedMesh, PrimitiveError> {
         ))
     })?;
     let mut rings = VertexRings::with_rows(ring_count, ns)?;
-    for ia in 0..=na {
+    let distinct = if is_full_circle { na } else { ring_count };
+    for ia in 0..distinct {
         let alpha = f64::from_count(ia) / f64::from_count(na) * ba;
         rings.fill_ring(ia, |ib| {
             let beta = f64::from_count(ib) / f64::from_count(ns) * TAU;
             let (p, n) = tube_vertex(alpha, beta);
-            mesh.add_vertex(p, n)
+            mesh.add_vertex_unique_deferred(p, n)
         });
+    }
+    if is_full_circle {
+        rings.close();
     }
 
     add_ring_wall_quads(&mut mesh, &rings, wall_region);
 
     // Inlet and outlet caps: only add for partial bends (not full 360 torus).
     // For a full circle, rings[0] == rings[na] and the lateral wall already closes itself.
-    let is_full_circle = (ba - TAU).abs() < 1e-10;
     if !is_full_circle {
         // Inlet cap (alpha = 0, outward normal = -T(0))
         // Reuse rings[0] for shared wall<->cap edge topology.
@@ -282,8 +296,7 @@ mod tests {
         let edges = EdgeStore::from_face_store(&mesh.faces);
         let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
         assert!(report.is_watertight);
-        // Note: caps are still added for 360° but their vertices are welded,
-        // so topology may still be χ=2; annotate this empirically.
+        assert_eq!(report.euler_characteristic, Some(0));
         assert!(report.signed_volume > 0.0);
     }
 

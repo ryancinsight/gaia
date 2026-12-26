@@ -161,6 +161,20 @@ pub enum PrimitiveError {
     Mesh(#[from] crate::domain::core::error::MeshError),
 }
 
+/// Check that a dimension is a positive number.
+fn require_positive(name: &str, value: f64) -> Result<(), PrimitiveError> {
+    let demand = if !value.is_finite() {
+        "finite"
+    } else if value <= 0.0 {
+        "> 0"
+    } else {
+        return Ok(());
+    };
+    Err(PrimitiveError::InvalidParam(format!(
+        "{name} must be {demand}, got {value}"
+    )))
+}
+
 /// Trait for all primitive mesh builders.
 pub trait PrimitiveMesh {
     /// Build the mesh, returning a watertight, outward-oriented [`IndexedMesh`].
