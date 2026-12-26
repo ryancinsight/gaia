@@ -14,13 +14,14 @@
 //! share a place, and no two sides share more than a common corner. It may run
 //! in either direction. Repeating the first point at the end changes nothing.
 //!
-//! A profile of just two points is a wall that bounds no region by itself. It
-//! encloses the region between it and the axis: `(0, 2), (1, 0)` is a cone, and
-//! `(1, 0), (1, 2)` a cylinder.
+//! Points along a straight line, two or more, are a wall that bounds no region by
+//! itself. It encloses the region between it and the axis: `(0, 2), (1, 0)` is a
+//! cone, and `(1, 0), (1, 2)` a cylinder, also with `(1, 1)` in between. Ending a
+//! wall at its first point makes it a loop without area, which is refused.
 //!
-//! Two points are taken as repeated, and a point as on the axis, when they are
-//! so to single precision: within `5e-7` of the size of the profile, or of its
-//! largest radius. `sin π` is not zero in floating point.
+//! Points are taken as repeated, on one line, or on the axis when they are so to
+//! single precision: within `5e-7` of the size of the profile, or for the axis
+//! of its largest radius. `sin π` is not zero in floating point.
 //!
 //! ## Winding Convention
 //!
@@ -89,8 +90,8 @@ const ROUNDING: f64 = 4.0 * f32::EPSILON as f64;
 /// # Invariants
 ///
 /// - `profile.len() >= 2`  (at least one segment)
-/// - The profile is a simple polygon, or a wall of two points that is closed
-///   through the axis
+/// - The profile is a simple polygon, or a straight wall that is closed through
+///   the axis
 /// - All `r` values in profile are `≥ 0`
 /// - `segments >= 3`
 /// - `0 < angle <= 2π`
@@ -161,34 +162,53 @@ fn section(profile: &[(f64, f64)]) -> Result<Vec<Point2<f64>>, PrimitiveError> {
         .map(|&(r, y)| Point2::new(if r <= on_axis { 0.0 } else { r }, y))
         .collect();
 
-    if let [a, b] = section[..] {
+    let no_area = || PrimitiveError::InvalidParam("profile encloses no area".into());
+    if let Some([first, last]) = straight_wall(&section) {
+        let wall = last - first;
+        if wall.y.abs() <= ROUNDING * wall.norm() || first.x.max(last.x) <= 0.0 {
+            return Err(no_area());
+        }
         // Add the feet of both ends on the axis. An end on the axis is its own.
-        if (b.y - a.y).abs() > 0.0 {
-            let ends = [b, a].into_iter().filter(|end| end.x > 0.0);
-            section.extend(ends.map(|end| Point2::new(0.0, end.y)));
-        }
+        let ends = [last, first].into_iter().filter(|end| end.x > 0.0);
+        section.extend(ends.map(|end| Point2::new(0.0, end.y)));
     } else {
-        let (mut low, mut high) = (section[0], section[0]);
-        for point in &section {
-            low = Point2::new(low.x.min(point.x), low.y.min(point.y));
-            high = Point2::new(high.x.max(point.x), high.y.max(point.y));
-        }
-        let size = (high.x - low.x).max(high.y - low.y);
         let gap = section[section.len() - 1] - section[0];
-        if gap.x.abs().max(gap.y.abs()) <= ROUNDING * size {
+        if gap.x.abs().max(gap.y.abs()) <= ROUNDING * size_of(&section) {
             section.pop();
         }
-    }
-    if section.len() < 3 {
-        return Err(PrimitiveError::InvalidParam(
-            "profile encloses no area".into(),
-        ));
+        if section.len() < 3 {
+            return Err(no_area());
+        }
     }
 
     if winding(&section)? == Orientation::Negative {
         section[1..].reverse();
     }
     Ok(section)
+}
+
+/// The longer side of the box around `points`.
+fn size_of(points: &[Point2<f64>]) -> f64 {
+    let (mut low, mut high) = (points[0], points[0]);
+    for point in points {
+        low = Point2::new(low.x.min(point.x), low.y.min(point.y));
+        high = Point2::new(high.x.max(point.x), high.y.max(point.y));
+    }
+    (high.x - low.x).max(high.y - low.y)
+}
+
+/// The ends of `points` if these follow each other along a straight line.
+fn straight_wall(points: &[Point2<f64>]) -> Option<[Point2<f64>; 2]> {
+    let ends = [points[0], points[points.len() - 1]];
+    let [first, last] = ends;
+    let along = last - first;
+    let length = along.norm();
+    let is_wall = points.windows(2).all(|pair| {
+        let (step, offset) = (pair[1] - pair[0], pair[1] - first);
+        let height = along.x * offset.y - along.y * offset.x;
+        step.dot(along) > 0.0 && height.abs() <= ROUNDING * length * length
+    });
+    is_wall.then_some(ends)
 }
 
 /// The corners of `section` that a full revolution sweeps.
