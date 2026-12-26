@@ -15,7 +15,7 @@
 //! | [`Cone`] | Right circular cone | `π r² h / 3` |
 //! | [`Torus`] | Ring torus | `2π² R r²` |
 //! | [`LinearSweep`] | Prismatic solid (polygon × extrusion) | `A_profile × h` |
-//! | [`RevolutionSweep`] | Solid of revolution (Pappus) | `2π R̄ A angle/(2π)` |
+//! | [`RevolutionSweep`] | Solid of revolution (Pappus) | `R̄ · A_profile · angle` |
 //! | [`Octahedron`] | Regular octahedron | `(4/3) R³` |
 //! | [`Icosahedron`] | Regular icosahedron | `(5(3+√5)/12) a³` |
 //! | [`Ellipsoid`] | Triaxial ellipsoid | `(4/3)π a b c` |
