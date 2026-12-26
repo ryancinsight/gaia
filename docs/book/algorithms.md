@@ -210,13 +210,17 @@ inward-pointing normals. `orient_outward` repairs them shell by shell:
    point to −X and still be outward. A shell without volume, such as a flat
    sheet, keeps the winding of the majority of its faces.
 3. A shell inside an odd number of others is the wall of a cavity and faces into
-   it, so that `signed_volume` is that of the material. Containment is decided
-   by counting the faces a ray crosses, with exact predicates.
+   it, so that `signed_volume` is that of the material. Points of the shell vote
+   on whether it is inside, by counting the faces a ray crosses with exact
+   predicates. A vote weighs as much as the point is clear of the other shell,
+   because solids that rest on each other cross by the rounding of their
+   coordinates.
 
 `analyze_normals` reports the faces that `orient_outward` would flip.
 
-**Complexity**: O(F) time and space, plus one pass over the faces of a shell for
-the shells within its bounding box.
+**Complexity**: O(F) time and space, plus O(S log S) to find the S shells with
+nested bounding boxes and a few passes over the faces of each that has others in
+its box.
 
 ---
 

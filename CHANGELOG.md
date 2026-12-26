@@ -32,12 +32,15 @@
   `−x`, and corrected all shells together if the total volume was negative. Two
   sound bodies could come back with one inside out. Cavities face into the
   cavity, bodies within cavities outward again, solids that touch along an edge
-  are kept apart, and a flat sheet keeps its winding. Containment uses exact
-  predicates instead of a probe at an absolute distance. `analyze_normals`
+  are kept apart, and a flat sheet keeps its winding. Whether a shell is inside
+  another is decided by the parts of it that are clear of the other, so bodies
+  that rest on each other stay bodies although their coordinates are rounded. It
+  was decided by a single point at an absolute distance. `analyze_normals`
   shares the decision, so it counts exactly the faces `orient_outward` would
   flip; it called half the faces of two sound bodies inward, and every wall of a
-  cavity. Repairing 100k faces takes a third of the time, and a shell with 1000
-  cavities 10 ms instead of 3.8 s.
+  cavity. Repairing 100k faces takes 13 ms instead of 32 ms, 8000 separate
+  bodies 12 ms instead of 190 ms, and a 47k-face shell with 1000 cavities 14 ms
+  instead of 2.4 s.
   See [#268](https://github.com/ryancinsight/gaia/issues/268) and
   [#269](https://github.com/ryancinsight/gaia/issues/269).
 - `signed_volume` and `measure::total_signed_volume` measure from a corner of
@@ -57,8 +60,9 @@
   holds for `triangle_normal`, `triangle_cross`, `recompute_normals`,
   `MeshRepair::remove_degenerate_faces` and `inspect_stl`. `newell_normal`,
   `average_normal` and `angle_weighted_normal` return `None` when the sum is not
-  above its rounding error. STL facets without a normal are written as `0 0 0`,
-  and give their vertices none when read, instead of `0 0 1`.
+  above its rounding error. STL facets without a normal are written as `0 0 0`
+  instead of `0 0 1`. When read they give their vertices none, and the next
+  facet at a vertex does.
   See [#267](https://github.com/ryancinsight/gaia/issues/267).
 - `inspect_stl` tells the walls of cavities from shells turned inside out, and
   exits with 1 for the latter.
