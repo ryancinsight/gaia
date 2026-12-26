@@ -247,9 +247,12 @@ from the point where the line of centres meets the plane of the face:
 | Non-orthogonality | angle between **S** and **d**, from 0° to 180°    | > 70°; ≥ 90° is an error |
 | Skewness          | \|s\| / max(0.2 \|d\|, extent of the face along **s**) | > 4                     |
 
-Cell centres are volume centroids. An angle of 90° or more means that the
-neighbour is folded back beyond the owner's centre. `folded_face_count` counts
-every face with both cells on one side, however far they reach.
+Cell centres are volume centroids. The outside of a cell is found from the closed
+surface around it and not from its centre, which lies outside some concave cells.
+`folded_face_count` counts every face with both cells on one side, however far
+they reach; a sound mesh has none. An angle of 90° or more means that a neighbour
+is folded back beyond the owner's centre, or that one of the two is strongly
+concave.
 
 ---
 

@@ -121,8 +121,10 @@
   was rounded up. See [#264](https://github.com/ryancinsight/gaia/issues/264).
 - `face_non_orthogonality` keeps the sign of the angle, as OpenFOAM does. A cell
   folded back over its neighbour gives up to 180° instead of 0°, and a face
-  without area 90°. `CellQualityReport::folded_face_count` counts every face with
-  both cells on one side, including folds too shallow for the angle to show.
+  without area 90°. The outside of the owner is found from the closed surface
+  around it, so concave cells whose centre is beyond their own faces are right as
+  well. `CellQualityReport::folded_face_count` counts every face with both cells
+  on one side, including folds too shallow for the angle to show.
   See [#265](https://github.com/ryancinsight/gaia/issues/265).
 - `face_skewness` is OpenFOAM's: the distance is divided by the extent of the
   face in that direction, or a fifth of the distance between the cells, and no

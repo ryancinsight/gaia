@@ -18,24 +18,38 @@
 //!
 //! Cell centres are volume centroids; see [`cell_centroid`].
 //!
+//! # The outside of a cell
+//!
+//! An [`IndexedMesh`] does not tie the winding of a face to one of its cells.
+//! Which way **S** points is found from the closed surface around the owner: its
+//! faces are wound alike, and the sign of the volume tells which way that is.
+//! This does not depend on the shape of the cell. The centre of a concave one
+//! can lie beyond its own faces, and would tell their outside wrongly. It
+//! decides only for tetrahedra, which are convex, and for cells without a closed
+//! surface, with two triangles at every edge, or without a volume.
+//!
 //! # Folded cells
 //!
 //! In a sound mesh the two cells lie on either side of the face. If the
 //! neighbour is folded back to the owner's side and beyond the owner's centre,
 //! `S·d < 0` and the angle exceeds 90°. If it does not reach that far the angle
 //! is an ordinary one: orthogonality compares the centres with each other and
-//! not with the face. `checkMesh` finds these cells by the volumes of the
-//! pyramids over their faces, and [`CellQualityReport::folded_face_count`]
-//! counts all faces with both cells on one side.
+//! not with the face. [`CellQualityReport::folded_face_count`] counts all faces
+//! with both cells on one side, by the outside of each. `checkMesh` finds them by
+//! the volumes of the pyramids from the centres over the faces, which are also
+//! negative at some faces of sound concave cells. The angle at such a face can
+//! exceed 90° too.
 
-use eunomia::{FloatElement, NumericElement};
+use eunomia::NumericElement;
 use leto::geometry::{Point3, Vector3};
 
 use crate::application::quality::metrics::QualityMetric;
-use crate::domain::core::index::{FaceId, VertexId};
+use crate::domain::core::index::FaceId;
 use crate::domain::core::scalar::{Real, Scalar};
 use crate::domain::mesh::IndexedMesh;
-use crate::domain::topology::Cell;
+
+mod surface;
+use self::surface::{survey, Buffers};
 
 /// Non-orthogonality above which `checkMesh` reports a face, in degrees
 /// (`primitiveMesh::nonOrthThreshold_`).
@@ -45,7 +59,32 @@ pub const SEVERE_NON_ORTHOGONALITY_DEGREES: Real = 70.0;
 /// (`primitiveMesh::skewThreshold_`).
 pub const HIGH_SKEWNESS: Real = 4.0;
 
-/// An internal face between the centres of its two cells.
+/// A cell as one of its faces sees it.
+#[derive(Clone, Copy)]
+struct Side<T: Scalar> {
+    centre: Point3<T>,
+    /// Whether the stored winding of the face points out of the cell, if its
+    /// surface tells.
+    outward: Option<bool>,
+}
+
+impl<T: Scalar> Side<T> {
+    /// Where `area`, the area vector by the stored winding, points at a face
+    /// with this centre: 1 out of the cell, −1 into it. Without a surface to
+    /// tell it is taken to point away from the centre of the cell, and 0 if that
+    /// is in the plane of the face.
+    fn sign(&self, face_centre: Point3<T>, area: Vector3<T>) -> i8 {
+        let zero = <T as NumericElement>::ZERO;
+        let height = area.dot(face_centre - self.centre);
+        match self.outward {
+            Some(true) => 1,
+            Some(false) => -1,
+            None => i8::from(height > zero) - i8::from(height < zero),
+        }
+    }
+}
+
+/// An internal face between its two cells.
 struct InternalFace<T: Scalar> {
     corners: [Point3<T>; 3],
     centre: Point3<T>,
@@ -54,12 +93,14 @@ struct InternalFace<T: Scalar> {
     owner: Point3<T>,
     /// From the owner's centre to the neighbour's.
     d: Vector3<T>,
+    /// Whether both cells are on the same side of the face.
+    is_folded: bool,
 }
 
 impl<T: Scalar> InternalFace<T> {
     /// The winding of a face is not tied to its owner in an [`IndexedMesh`], so
-    /// the normal is turned away from the owner's centre.
-    fn new(mesh: &IndexedMesh<T>, face: FaceId, owner: Point3<T>, neighbour: Point3<T>) -> Self {
+    /// the normal is turned to where the owner says its outside is.
+    fn new(mesh: &IndexedMesh<T>, face: FaceId, owner: Side<T>, neighbour: Side<T>) -> Self {
         let corners = mesh
             .faces
             .get(face)
@@ -68,13 +109,18 @@ impl<T: Scalar> InternalFace<T> {
         let [a, b, c] = corners;
         let centre = triangle_centre(&corners);
         let area = (b - a).cross(c - a);
-        let outward = area.dot(centre - owner) >= <T as NumericElement>::ZERO;
+        let [out, back] = [owner, neighbour].map(|side| side.sign(centre, area));
         Self {
             corners,
             centre,
-            area: if outward { area } else { -area },
-            owner,
-            d: neighbour - owner,
+            area: if out < 0 || (out == 0 && back > 0) {
+                -area
+            } else {
+                area
+            },
+            owner: owner.centre,
+            d: neighbour.centre - owner.centre,
+            is_folded: out * back > 0,
         }
     }
 
@@ -115,12 +161,6 @@ impl<T: Scalar> InternalFace<T> {
             .fold(self.d.norm() * <T as Scalar>::from_f64(0.2), T::max_scalar);
         length / extent
     }
-
-    /// Whether the neighbour's centre is on the owner's side of the face.
-    fn is_folded(&self) -> bool {
-        let to_neighbour = self.owner + self.d - self.centre;
-        self.area.dot(to_neighbour) < <T as NumericElement>::ZERO
-    }
 }
 
 fn triangle_centre<T: Scalar>(corners: &[Point3<T>; 3]) -> Point3<T> {
@@ -136,8 +176,8 @@ fn triangle_centre<T: Scalar>(corners: &[Point3<T>; 3]) -> Point3<T> {
 ///
 /// `OpenFOAM`'s `faceOrthogonality` returns the cosine of this angle. A
 /// neighbour folded back beyond the owner's centre gives more than 90°; see the
-/// [module documentation](self) for one that is folded less far. A face without
-/// area gives 90°.
+/// [module documentation](self) for one that is folded less far, and for how
+/// the outside of the owner is found. A face without area gives 90°.
 ///
 /// Returns `None` when either cell identifier is not present, or a cell has no
 /// vertices.
@@ -148,7 +188,7 @@ pub fn face_non_orthogonality<T: Scalar>(
     neighbour: usize,
     mesh: &IndexedMesh<T>,
 ) -> Option<T> {
-    let (owner, neighbour) = (cell_centroid(owner, mesh)?, cell_centroid(neighbour, mesh)?);
+    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
     Some(InternalFace::new(mesh, face, owner, neighbour).non_orthogonality())
 }
 
@@ -170,13 +210,33 @@ pub fn face_skewness<T: Scalar>(
     neighbour: usize,
     mesh: &IndexedMesh<T>,
 ) -> Option<T> {
-    let (owner, neighbour) = (cell_centroid(owner, mesh)?, cell_centroid(neighbour, mesh)?);
+    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
     Some(InternalFace::new(mesh, face, owner, neighbour).skewness())
+}
+
+fn sides<T: Scalar>(
+    face: FaceId,
+    owner: usize,
+    neighbour: usize,
+    mesh: &IndexedMesh<T>,
+) -> Option<[Side<T>; 2]> {
+    let side = |cell: usize| {
+        let cell = mesh.cells().get(cell)?;
+        let mut outward = None;
+        let centre = survey(cell, mesh, &mut Buffers::default(), |place, is_outward| {
+            if cell.faces[place] == face.as_usize() {
+                outward = Some(is_outward);
+            }
+        })?;
+        Some(Side { centre, outward })
+    };
+    Some([side(owner)?, side(neighbour)?])
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────
 
-/// Summary of volume-cell quality for an entire [`IndexedMesh`].
+/// Summary of volume-cell quality for an entire [`IndexedMesh`], as returned by
+/// [`cell_quality_report`].
 #[derive(Clone, Debug)]
 pub struct CellQualityReport {
     /// Non-orthogonality statistics (degrees) over all internal faces.
@@ -188,9 +248,10 @@ pub struct CellQualityReport {
     pub high_non_orthogonality_count: usize,
     /// Number of internal faces with skewness above [`HIGH_SKEWNESS`].
     pub high_skewness_count: usize,
-    /// Number of internal faces whose two cells have their centres on the same
-    /// side of the face, so that one is folded over the other. A sound mesh has
-    /// none.
+    /// Number of internal faces whose two cells are on the same side of the
+    /// face, so that one is folded over the other. A mesh of closed cells that do
+    /// not overlap has none, whatever their shape; see the
+    /// [module documentation](self) for how the side is found.
     pub folded_face_count: usize,
     /// Total internal faces evaluated.
     pub internal_face_count: usize,
@@ -203,37 +264,46 @@ pub struct CellQualityReport {
 /// Returns `None` when the mesh has no volumetric cells or no internal faces.
 #[must_use]
 pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQualityReport> {
-    // The first and the last cell at each face.
-    let mut cells_of_face: Vec<Option<(usize, usize)>> = vec![None; mesh.face_count()];
+    // The first and the last cell at each face, with what each says about it.
+    type Incidence = (usize, Option<bool>);
+    let mut cells_of_face: Vec<Option<[Incidence; 2]>> = vec![None; mesh.face_count()];
+    let mut buffers = Buffers::default();
+    let mut centroids = Vec::with_capacity(mesh.cell_count());
     for (cell_id, cell) in mesh.cells().iter().enumerate() {
         for &face in &cell.faces {
-            if let Some(sides) = cells_of_face.get_mut(face) {
-                let (owner, _) = sides.unwrap_or((cell_id, cell_id));
-                *sides = Some((owner, cell_id));
+            if let Some(cells) = cells_of_face.get_mut(face) {
+                let last = (cell_id, None);
+                *cells = Some([cells.map_or(last, |[first, _]| first), last]);
             }
         }
+        centroids.push(survey(cell, mesh, &mut buffers, |place, is_outward| {
+            for (id, outward) in cells_of_face[cell.faces[place]].iter_mut().flatten() {
+                if *id == cell_id {
+                    *outward = Some(is_outward);
+                }
+            }
+        }));
     }
-    let mut scratch = Boundary::default();
-    let centroids: Vec<Option<Point3<T>>> = mesh
-        .cells()
-        .iter()
-        .map(|cell| scratch.centroid(cell, mesh))
-        .collect();
 
     let mut non_orth_vals: Vec<Real> = Vec::new();
     let mut skew_vals: Vec<Real> = Vec::new();
     let mut folded_face_count = 0;
-    for (face, sides) in cells_of_face.into_iter().enumerate() {
-        let Some((owner, neighbour)) = sides.filter(|(owner, neighbour)| owner != neighbour) else {
+    for (face, cells) in cells_of_face.into_iter().enumerate() {
+        let Some([owner, neighbour]) = cells.filter(|[owner, neighbour]| owner.0 != neighbour.0)
+        else {
             continue;
         };
-        let (Some(owner), Some(neighbour)) = (centroids[owner], centroids[neighbour]) else {
+        let side = |(cell, outward): Incidence| {
+            let centre = centroids[cell]?;
+            Some(Side { centre, outward })
+        };
+        let (Some(owner), Some(neighbour)) = (side(owner), side(neighbour)) else {
             continue;
         };
         let face = InternalFace::new(mesh, FaceId::from_usize(face), owner, neighbour);
         non_orth_vals.push(face.non_orthogonality().to_f64());
         skew_vals.push(face.skewness().to_f64());
-        folded_face_count += usize::from(face.is_folded());
+        folded_face_count += usize::from(face.is_folded);
     }
 
     let above = |values: &[Real], limit: Real| values.iter().filter(|&&v| v > limit).count();
@@ -263,7 +333,10 @@ pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQuali
 ///
 /// A cell whose faces do not close up has no centroid, and one that is flat to
 /// within the rounding of its coordinates none that can be told from them. The
-/// mean of the corners is returned as the best estimate. Returns `None` if there is no such cell or it has no vertices.
+/// mean of the corners is returned as the best estimate, and also if a face is
+/// not in the mesh.
+///
+/// Returns `None` if there is no such cell or it has no vertices.
 ///
 /// # Example
 ///
@@ -293,126 +366,12 @@ pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQuali
 /// ```
 #[must_use]
 pub fn cell_centroid<T: Scalar>(cell_id: usize, mesh: &IndexedMesh<T>) -> Option<Point3<T>> {
-    Boundary::default().centroid(mesh.cells().get(cell_id)?, mesh)
-}
-
-/// The boundary triangles of one cell; reused for the next one.
-#[derive(Default)]
-struct Boundary {
-    triangles: Vec<[VertexId; 3]>,
-    /// Whether the winding of a triangle agrees with that of the first one.
-    agrees: Vec<Option<bool>>,
-    corners: Vec<VertexId>,
-    /// The ends of an edge in order, its triangle, and whether that one runs
-    /// along it in this order.
-    edges: Vec<(VertexId, VertexId, usize, bool)>,
-}
-
-impl Boundary {
-    fn centroid<T: Scalar>(&mut self, cell: &Cell, mesh: &IndexedMesh<T>) -> Option<Point3<T>> {
-        self.triangles.clear();
-        self.triangles.extend(
-            cell.faces
-                .iter()
-                .map(|&face| mesh.faces.get(FaceId::from_usize(face)).vertices),
-        );
-        self.corners.clear();
-        if cell.vertex_ids.is_empty() {
-            for &corner in self.triangles.iter().flatten() {
-                if !self.corners.contains(&corner) {
-                    self.corners.push(corner);
-                }
-            }
-        } else {
-            self.corners
-                .extend(cell.vertex_ids.iter().copied().map(VertexId::from_usize));
-        }
-
-        let position = |vertex: VertexId| *mesh.vertices.position(vertex);
-        let first = position(*self.corners.first()?);
-        let offsets = self.corners.iter().fold(Vector3::zeros(), |sum, &corner| {
-            sum + (position(corner) - first)
-        });
-        let mean = first + offsets / <T as FloatElement>::from_count(self.corners.len());
-        if self.corners.len() == 4 || !self.make_consistent() {
-            return Some(mean);
-        }
-
-        let zero = <T as NumericElement>::ZERO;
-        let mut moment = Vector3::<T>::zeros();
-        let (mut volume, mut area) = (zero, zero);
-        for (triangle, &agrees) in self.triangles.iter().zip(&self.agrees) {
-            let [a, b, c] = triangle.map(|vertex| position(vertex) - mean);
-            let normal = (b - a).cross(c - a);
-            let tetrahedron = if agrees == Some(true) {
-                a.dot(normal)
-            } else {
-                -a.dot(normal)
-            };
-            // Four times the centroid of the tetrahedron, from the mean.
-            moment += (a + b + c) * tetrahedron;
-            volume += tetrahedron;
-            area += normal.norm();
-        }
-        // A cell thinner than the rounding of its coordinates has no volume to
-        // speak of, and the quotient would put the centre anywhere.
-        let farthest = self
-            .corners
-            .iter()
-            .map(|&corner| position(corner))
-            .flat_map(|point| [point.x.abs(), point.y.abs(), point.z.abs()])
-            .fold(zero, T::max_scalar);
-        let steps = <T as FloatElement>::from_count(self.triangles.len() + 8);
-        if volume.abs() <= steps * T::EPSILON * farthest * area {
-            return Some(mean);
-        }
-        Some(mean + moment / (volume * T::from_int(4)))
-    }
-
-    /// Finds which triangles wind like the first one, seen from outside.
-    ///
-    /// Returns whether they form one closed surface, with exactly two of them
-    /// at every edge.
-    fn make_consistent(&mut self) -> bool {
-        self.edges.clear();
-        for (index, &[a, b, c]) in self.triangles.iter().enumerate() {
-            for (from, to) in [(a, b), (b, c), (c, a)] {
-                self.edges
-                    .push((from.min(to), from.max(to), index, from < to));
-            }
-        }
-        self.edges.sort_unstable();
-        let mut fans = self
-            .edges
-            .chunk_by(|first, second| (first.0, first.1) == (second.0, second.1));
-        if self.triangles.is_empty() || !fans.all(|fan| fan.len() == 2) {
-            return false;
-        }
-
-        // Neighbours agree if they run along their edge in opposite directions.
-        // Each pass reaches at least one ring of triangles further.
-        self.agrees.clear();
-        self.agrees.resize(self.triangles.len(), None);
-        self.agrees[0] = Some(true);
-        let mut reached = 1;
-        loop {
-            let before = reached;
-            for pair in self.edges.chunks_exact(2) {
-                let (_, _, first, first_forward) = pair[0];
-                let (_, _, second, second_forward) = pair[1];
-                let opposite = first_forward != second_forward;
-                for (known, other) in [(first, second), (second, first)] {
-                    if let (Some(agrees), None) = (self.agrees[known], self.agrees[other]) {
-                        self.agrees[other] = Some(agrees == opposite);
-                        reached += 1;
-                    }
-                }
-            }
-            if reached == before {
-                return reached == self.triangles.len();
-            }
-        }
-    }
+    survey(
+        mesh.cells().get(cell_id)?,
+        mesh,
+        &mut Buffers::default(),
+        |_, _| {},
+    )
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
