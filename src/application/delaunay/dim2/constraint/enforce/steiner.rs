@@ -5,7 +5,6 @@ use crate::application::delaunay::core::canonical_edge;
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
 use crate::application::delaunay::dim2::triangulation::locate::Location;
 use crate::application::delaunay::dim2::triangulation::triangle::{TriangleId, GHOST_TRIANGLE};
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{in_diametral_circle, incircle, orient_2d, Orientation};
 use leto::geometry::Point2;
 
@@ -111,7 +110,7 @@ impl Cdt {
     fn walk(
         &self,
         mut tid: TriangleId,
-        p: &Point2<Real>,
+        p: &Point2<f64>,
         encroached: &mut Vec<(TriangleId, usize)>,
     ) -> Option<Location> {
         // The power of `p` falls with every step (see `probe`), so the walk
@@ -205,7 +204,7 @@ impl Cdt {
 
     /// Whether `p` lies strictly inside the diametral circle of `(a, b)`.
     #[inline]
-    pub(crate) fn encroaches(&self, a: PslgVertexId, b: PslgVertexId, p: &Point2<Real>) -> bool {
+    pub(crate) fn encroaches(&self, a: PslgVertexId, b: PslgVertexId, p: &Point2<f64>) -> bool {
         let [a, b] = [a, b].map(|v| self.dt.vertex(v).to_point2());
         in_diametral_circle(&a, &b, p) == Orientation::Positive
     }

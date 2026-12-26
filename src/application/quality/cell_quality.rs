@@ -45,7 +45,7 @@ use leto::geometry::{Point3, Vector3};
 
 use crate::application::quality::metrics::QualityMetric;
 use crate::domain::core::index::FaceId;
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use crate::domain::mesh::IndexedMesh;
 
 mod surface;
@@ -53,11 +53,11 @@ use self::surface::{survey, Buffers};
 
 /// Non-orthogonality above which `checkMesh` reports a face, in degrees
 /// (`primitiveMesh::nonOrthThreshold_`).
-pub const SEVERE_NON_ORTHOGONALITY_DEGREES: Real = 70.0;
+pub const SEVERE_NON_ORTHOGONALITY_DEGREES: f64 = 70.0;
 
 /// Skewness above which `checkMesh` reports a face
 /// (`primitiveMesh::skewThreshold_`).
-pub const HIGH_SKEWNESS: Real = 4.0;
+pub const HIGH_SKEWNESS: f64 = 4.0;
 
 /// A cell as one of its faces sees it.
 #[derive(Clone, Copy)]
@@ -286,8 +286,8 @@ pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQuali
         }));
     }
 
-    let mut non_orth_vals: Vec<Real> = Vec::new();
-    let mut skew_vals: Vec<Real> = Vec::new();
+    let mut non_orth_vals: Vec<f64> = Vec::new();
+    let mut skew_vals: Vec<f64> = Vec::new();
     let mut folded_face_count = 0;
     for (face, cells) in cells_of_face.into_iter().enumerate() {
         let Some([owner, neighbour]) = cells.filter(|[owner, neighbour]| owner.0 != neighbour.0)
@@ -307,7 +307,7 @@ pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQuali
         folded_face_count += usize::from(face.is_folded);
     }
 
-    let above = |values: &[Real], limit: Real| values.iter().filter(|&&v| v > limit).count();
+    let above = |values: &[f64], limit: f64| values.iter().filter(|&&v| v > limit).count();
     Some(CellQualityReport {
         non_orthogonality: QualityMetric::from_values(&non_orth_vals)?,
         skewness: QualityMetric::from_values(&skew_vals)?,

@@ -3,7 +3,7 @@ use super::super::knot::KnotVector;
 use super::super::parameter::uniform_parameter;
 use super::super::ratio::{rational_value, scaled_rational_sum};
 use super::{BSplineCurve, CurveError};
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::Vector as SVector;
 
@@ -27,7 +27,7 @@ use leto::geometry::Vector as SVector;
 /// `W(t) = Σ N_{i,p}(t) · wᵢ` satisfy `Σ R_{i,p}(t) = 1`, inheriting
 /// the convex hull and affine invariance properties from B-splines.
 #[derive(Clone, Debug)]
-pub struct NurbsCurve<const D: usize, T = Real> {
+pub struct NurbsCurve<const D: usize, T = f64> {
     /// Control points in D-dimensional Euclidean space.
     control_points: Vec<SVector<T, D>>,
     /// Positive weights, one per control point.

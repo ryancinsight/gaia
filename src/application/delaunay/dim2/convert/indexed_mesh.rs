@@ -13,7 +13,6 @@ use leto::geometry::{Point3, Vector3};
 
 use crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTriangulation;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::Real;
 use crate::domain::mesh::IndexedMesh;
 use hashbrown::HashMap;
 
@@ -52,7 +51,7 @@ pub fn to_indexed_mesh(dt: &DelaunayTriangulation) -> IndexedMesh<f64> {
 ///
 /// A new `IndexedMesh<f64>` containing the triangulation.
 #[must_use]
-pub fn to_indexed_mesh_at_z(dt: &DelaunayTriangulation, z: Real) -> IndexedMesh<f64> {
+pub fn to_indexed_mesh_at_z(dt: &DelaunayTriangulation, z: f64) -> IndexedMesh<f64> {
     let mut mesh = IndexedMesh::<f64>::new();
     let normal = Vector3::new(0.0, 0.0, 1.0);
 

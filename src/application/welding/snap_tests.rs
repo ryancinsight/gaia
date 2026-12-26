@@ -5,7 +5,7 @@
 
 use super::*;
 
-fn pt(x: Real, y: Real, z: Real) -> Point3r {
+fn pt(x: f64, y: f64, z: f64) -> Point3r {
     Point3r::new(x, y, z)
 }
 

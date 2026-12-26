@@ -5,18 +5,18 @@ use std::f64::consts::{PI, TAU};
 use gaia::application::csg::boolean::operations::csg_boolean;
 use gaia::application::csg::boolean::BooleanOp;
 use gaia::domain::core::index::RegionId;
-use gaia::domain::core::scalar::{Point3r, Real, Vector3r};
+use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::topology::{manifold, orientation};
 use gaia::infrastructure::storage::edge_store::EdgeStore;
 use gaia::infrastructure::storage::face_store::FaceData;
 use gaia::infrastructure::storage::vertex_pool::VertexPool;
 use gaia::IndexedMesh;
 
-const EPS_VOLUME: Real = 0.1;
+const EPS_VOLUME: f64 = 0.1;
 
 #[derive(Clone, Copy)]
 struct MeshSummary {
-    volume: Real,
+    volume: f64,
     boundary_edges: usize,
     non_manifold_edges: usize,
     orientation_ok: bool,
@@ -131,7 +131,7 @@ fn is_watertight(summary: MeshSummary) -> bool {
 }
 
 fn generate_cube_outward(
-    size: Real,
+    size: f64,
     origin: Point3r,
     pool: &mut VertexPool,
     region: RegionId,
@@ -170,7 +170,7 @@ fn generate_cube_outward(
 
 fn generate_uv_sphere(
     center: Point3r,
-    radius: Real,
+    radius: f64,
     segments: usize,
     stacks: usize,
     include_caps: bool,
@@ -179,7 +179,7 @@ fn generate_uv_sphere(
 ) -> Vec<FaceData> {
     let mut faces = Vec::with_capacity(segments * stacks * 2);
 
-    let vertex_at = |theta: Real, phi: Real| -> (Point3r, Vector3r) {
+    let vertex_at = |theta: f64, phi: f64| -> (Point3r, Vector3r) {
         let sin_phi = phi.sin();
         let cos_phi = phi.cos();
         let sin_theta = theta.sin();
@@ -192,10 +192,10 @@ fn generate_uv_sphere(
 
     for i in 0..segments {
         for j in 0..stacks {
-            let t0 = i as Real / segments as Real;
-            let t1 = (i + 1) as Real / segments as Real;
-            let p0 = j as Real / stacks as Real;
-            let p1 = (j + 1) as Real / stacks as Real;
+            let t0 = i as f64 / segments as f64;
+            let t1 = (i + 1) as f64 / segments as f64;
+            let p0 = j as f64 / stacks as f64;
+            let p1 = (j + 1) as f64 / stacks as f64;
 
             let theta0 = t0 * TAU;
             let theta1 = t1 * TAU;

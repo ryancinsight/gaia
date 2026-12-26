@@ -42,7 +42,6 @@ use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
 use crate::application::delaunay::dim2::smoothing::laplacian::{
     build_frozen_set, one_ring_neighbors,
 };
-use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -57,7 +56,7 @@ pub struct AngleBasedSmoother {
     /// Number of smoothing passes.
     pub max_iter: usize,
     /// Laplacian step size ∈ `(0.0, 0.5]`.
-    pub lambda: Real,
+    pub lambda: f64,
     /// If `true`, vertices on constrained edges are never moved.
     pub preserve_boundary: bool,
 }
@@ -102,7 +101,7 @@ impl AngleBasedSmoother {
                 }
 
                 // Compute centroid of 1-ring neighbours.
-                let n = Real::from_count(neighbors.len());
+                let n = f64::from_count(neighbors.len());
                 let (sx, sy) = neighbors.iter().fold((0.0, 0.0), |(ax, ay), &id| {
                     let u = dt.vertex(id);
                     (ax + u.x, ay + u.y)
@@ -138,19 +137,19 @@ fn min_angle_in_ring(
     tris: &[crate::application::delaunay::dim2::triangulation::triangle::TriangleId],
     dt: &crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTriangulation,
     vid: PslgVertexId,
-    vx: Real,
-    vy: Real,
-) -> Real {
+    vx: f64,
+    vy: f64,
+) -> f64 {
     use crate::application::delaunay::dim2::triangulation::triangle::GHOST_TRIANGLE;
 
-    let mut min_ang = Real::INFINITY;
+    let mut min_ang = f64::INFINITY;
     for &tid in tris {
         if tid == GHOST_TRIANGLE {
             continue;
         }
         let tri = dt.triangle(tid);
         // Get the three vertex positions, substituting (vx,vy) for vid.
-        let pts: [(Real, Real); 3] = tri.vertices.map(|u| {
+        let pts: [(f64, f64); 3] = tri.vertices.map(|u| {
             if u == vid {
                 (vx, vy)
             } else {
@@ -170,8 +169,8 @@ fn min_angle_in_ring(
 ///
 /// Uses the law of cosines: `cos θ = (e1² + e2² − e3²) / (2 e1 e2)` for each
 /// vertex angle, then returns the minimum.
-fn min_angle_triangle(a: (Real, Real), b: (Real, Real), c: (Real, Real)) -> Real {
-    let edge_sq = |p: (Real, Real), q: (Real, Real)| {
+fn min_angle_triangle(a: (f64, f64), b: (f64, f64), c: (f64, f64)) -> f64 {
+    let edge_sq = |p: (f64, f64), q: (f64, f64)| {
         let dx = p.0 - q.0;
         let dy = p.1 - q.1;
         dx * dx + dy * dy
@@ -190,7 +189,7 @@ fn min_angle_triangle(a: (Real, Real), b: (Real, Real), c: (Real, Real)) -> Real
 
     // Angle at a = acos((ab + ca − bc) / (2 * sqrt(ab) * sqrt(ca)))
     // Using the clamped cos to handle rounding near ±1.
-    let angle_at = |adj1: Real, adj2: Real, opp: Real| -> Real {
+    let angle_at = |adj1: f64, adj2: f64, opp: f64| -> f64 {
         let cos = (adj1 + adj2 - opp) / (2.0 * adj1.sqrt() * adj2.sqrt());
         cos.clamp(-1.0, 1.0).acos()
     };

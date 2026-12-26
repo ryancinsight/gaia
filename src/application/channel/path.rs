@@ -1,6 +1,6 @@
 //! Channel centerline paths.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use thiserror::Error as ThisError;
 
 /// Error returned when constructing a channel centerline path.
@@ -87,7 +87,7 @@ impl ChannelPath {
 
     /// Total path length.
     #[must_use]
-    pub fn length(&self) -> Real {
+    pub fn length(&self) -> f64 {
         self.points.windows(2).map(|w| (w[1] - w[0]).norm()).sum()
     }
 

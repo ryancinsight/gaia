@@ -11,7 +11,6 @@
 
 use crate::application::quality::histograms::Histogram;
 use crate::application::quality::validation::QualityReport;
-use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
 
 // ── Full quality report ────────────────────────────────────────────────────────
@@ -46,20 +45,20 @@ pub struct FullQualityReport {
 impl FullQualityReport {
     /// Fraction of faces failing the minimum-angle threshold `[0, 1]`.
     #[must_use]
-    pub fn bad_angle_fraction(&self) -> Real {
+    pub fn bad_angle_fraction(&self) -> f64 {
         if self.base.total_faces == 0 {
             return 0.0;
         }
-        Real::from_count(self.bad_angle_count) / Real::from_count(self.base.total_faces)
+        f64::from_count(self.bad_angle_count) / f64::from_count(self.base.total_faces)
     }
 
     /// Fraction of faces failing the aspect-ratio threshold `[0, 1]`.
     #[must_use]
-    pub fn bad_aspect_fraction(&self) -> Real {
+    pub fn bad_aspect_fraction(&self) -> f64 {
         if self.base.total_faces == 0 {
             return 0.0;
         }
-        Real::from_count(self.bad_aspect_count) / Real::from_count(self.base.total_faces)
+        f64::from_count(self.bad_aspect_count) / f64::from_count(self.base.total_faces)
     }
 
     /// `true` when all faces satisfy both the minimum-angle and aspect-ratio thresholds.

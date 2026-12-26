@@ -14,7 +14,7 @@ use crate::domain::core::constants::{
     DEGENERATE_NORMAL_REL_SQ, MAX_STEINER_PER_FACE, SLIVER_AREA2D_REL,
 };
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::{HashMap, HashSet};
@@ -22,7 +22,7 @@ use hashbrown::{HashMap, HashSet};
 /// Removes degenerate snap segments and canonicalizes the survivors by endpoint bits.
 pub(super) fn dedup_and_sort_snap_segments(
     snap_segments: &[SnapSegment],
-    seg_degen_sq: Real,
+    seg_degen_sq: f64,
     dedup_snap_segments: &mut Vec<SnapSegment>,
     seen_snap_segments: &mut HashSet<([u64; 3], [u64; 3])>,
 ) {

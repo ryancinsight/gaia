@@ -15,7 +15,7 @@
 //! The helpers are generic over the `Scalar` seam: the projected orientation
 //! tests are exact for the stored precision (ADR 0005), and the segment
 //! parameter arithmetic executes in `T`. The `f64` CSG pipelines instantiate
-//! `T = Real` without annotation.
+//! `T = f64` without annotation.
 //! ## Theorem — Projection-Minor Equivalence in 3-D
 //!
 //! Let vectors `u = b-a` and `v = p-a`.

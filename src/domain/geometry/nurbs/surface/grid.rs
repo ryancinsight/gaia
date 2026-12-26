@@ -1,4 +1,4 @@
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::Point3;
 
@@ -10,7 +10,7 @@ use leto::geometry::Point3;
 /// Rows follow the `v` direction and columns follow the `u` direction.
 /// `grid.get(i, j)` returns row `i`, column `j`.
 #[derive(Clone, Debug)]
-pub struct ControlGrid<T = Real> {
+pub struct ControlGrid<T = f64> {
     data: Vec<Point3<T>>,
     n_rows: usize,
     n_cols: usize,
@@ -61,7 +61,7 @@ impl<T: Scalar> ControlGrid<T> {
 
 /// A rectangular grid of positive NURBS weights, stored row-major.
 #[derive(Clone, Debug)]
-pub struct WeightGrid<T = Real> {
+pub struct WeightGrid<T = f64> {
     data: Vec<T>,
     n_rows: usize,
     n_cols: usize,

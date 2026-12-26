@@ -5,7 +5,7 @@ use crate::application::quality::triangle;
 use crate::application::quality::triangle::triangle_angles;
 use crate::domain::core::constants;
 use crate::domain::core::error::{MeshError, MeshResult};
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use crate::infrastructure::storage::face_store::FaceStore;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use eunomia::FloatElement;
@@ -18,13 +18,13 @@ pub struct QualityThresholds {
     /// [`triangle::aspect_ratio`]: longest edge over shortest altitude, `2/√3`
     /// for an equilateral triangle. Limits stated for Verdict's aspect ratio
     /// are on another scale; see [`triangle::verdict_aspect_ratio`].
-    pub max_aspect_ratio: Real,
+    pub max_aspect_ratio: f64,
     /// Minimum allowed angle in radians (default: 15°).
-    pub min_angle: Real,
+    pub min_angle: f64,
     /// Maximum allowed equiangle skewness (default: 0.8).
-    pub max_skewness: Real,
+    pub max_skewness: f64,
     /// Minimum allowed edge length ratio (default: 0.1).
-    pub min_edge_ratio: Real,
+    pub min_edge_ratio: f64,
 }
 
 impl Default for QualityThresholds {
@@ -63,10 +63,10 @@ impl QualityThresholds {
     /// ```
     #[must_use]
     pub fn from_typed(
-        max_aspect_ratio: aequitas::systems::si::quantities::Dimensionless<Real>,
-        min_angle: aequitas::systems::si::quantities::Angle<Real>,
-        max_skewness: aequitas::systems::si::quantities::Dimensionless<Real>,
-        min_edge_ratio: aequitas::systems::si::quantities::Dimensionless<Real>,
+        max_aspect_ratio: aequitas::systems::si::quantities::Dimensionless<f64>,
+        min_angle: aequitas::systems::si::quantities::Angle<f64>,
+        max_skewness: aequitas::systems::si::quantities::Dimensionless<f64>,
+        min_edge_ratio: aequitas::systems::si::quantities::Dimensionless<f64>,
     ) -> Self {
         Self {
             max_aspect_ratio: max_aspect_ratio.into_base(),
@@ -210,8 +210,7 @@ impl MeshValidator {
         if !report.passed {
             return Err(MeshError::QualityBelowThreshold {
                 score: 1.0
-                    - (Real::from_count(report.failing_faces)
-                        / Real::from_count(report.total_faces)),
+                    - (f64::from_count(report.failing_faces) / f64::from_count(report.total_faces)),
                 threshold: 1.0,
             });
         }

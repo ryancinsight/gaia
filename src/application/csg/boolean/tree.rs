@@ -17,7 +17,6 @@ use super::indexed::{csg_boolean, csg_boolean_nary};
 use crate::application::csg::arrangement::boolean_csg::BooleanOp;
 use crate::domain::core::error::MeshResult;
 use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::Real;
 use crate::domain::mesh::IndexedMesh;
 use leto::geometry::Isometry3;
 
@@ -51,7 +50,7 @@ pub enum CsgNode {
         /// Sub-tree.
         node: Box<CsgNode>,
         /// Rigid-body isometry.
-        iso: Isometry3<Real>,
+        iso: Isometry3<f64>,
     },
 }
 
@@ -141,7 +140,7 @@ impl CsgNode {
 }
 
 /// Apply a rigid-body `Isometry3` transform to all vertices of a mesh.
-fn transform_mesh(mesh: &IndexedMesh, iso: &Isometry3<Real>) -> IndexedMesh {
+fn transform_mesh(mesh: &IndexedMesh, iso: &Isometry3<f64>) -> IndexedMesh {
     use crate::domain::core::index::VertexId;
     let mut new_mesh = IndexedMesh::new();
     let mut remap = vec![None; mesh.vertices.len()];

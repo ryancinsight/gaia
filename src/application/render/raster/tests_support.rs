@@ -4,7 +4,7 @@
 //! tests and the near-plane clipping test, so they live here rather than being
 //! repeated in each.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::indexed::IndexedMesh;
 
 use super::super::camera::OrbitCamera;
@@ -14,12 +14,12 @@ use super::renderer::Renderer;
 use super::stats::RenderStats;
 
 /// An axis-aligned cube of half-extent 1, wound outward.
-pub(super) fn cube() -> IndexedMesh<Real> {
+pub(super) fn cube() -> IndexedMesh<f64> {
     cube_between([-1.0; 3], [1.0; 3])
 }
 
 /// The axis-aligned box `[lo, hi]`, wound outward.
-pub(super) fn cube_between(lo: [Real; 3], hi: [Real; 3]) -> IndexedMesh<Real> {
+pub(super) fn cube_between(lo: [f64; 3], hi: [f64; 3]) -> IndexedMesh<f64> {
     let mut mesh = IndexedMesh::new();
     let ([x0, y0, z0], [x1, y1, z1]) = (lo, hi);
     let ids: Vec<_> = [
@@ -52,7 +52,7 @@ pub(super) fn cube_between(lo: [Real; 3], hi: [Real; 3]) -> IndexedMesh<Real> {
 /// A quad spanning y and z in `[-1, 1]` at a fixed `x`, so it faces the
 /// camera's default `+x` eye.
 #[allow(clippy::many_single_char_names)] // quad corners a/b/c/d read naturally
-pub(super) fn quad_facing_camera(mesh: &mut IndexedMesh<Real>, x: Real) {
+pub(super) fn quad_facing_camera(mesh: &mut IndexedMesh<f64>, x: f64) {
     let a = mesh.add_vertex_pos(Point3r::new(x, -1.0, -1.0));
     let b = mesh.add_vertex_pos(Point3r::new(x, 1.0, -1.0));
     let c = mesh.add_vertex_pos(Point3r::new(x, 1.0, 1.0));
@@ -100,13 +100,13 @@ pub(super) fn assert_coverage_agrees(
 /// A unit UV sphere at the origin, wound outward, carrying its exact vertex
 /// normals. The pole rows produce degenerate triangles, which the renderer
 /// counts and skips.
-pub(super) fn uv_sphere(rings: u32, segments: u32) -> IndexedMesh<Real> {
+pub(super) fn uv_sphere(rings: u32, segments: u32) -> IndexedMesh<f64> {
     let mut mesh = IndexedMesh::new();
     let mut ids = Vec::new();
     for i in 0..=rings {
-        let theta = core::f64::consts::PI * Real::from(i) / Real::from(rings);
+        let theta = core::f64::consts::PI * f64::from(i) / f64::from(rings);
         for j in 0..=segments {
-            let phi = core::f64::consts::TAU * Real::from(j) / Real::from(segments);
+            let phi = core::f64::consts::TAU * f64::from(j) / f64::from(segments);
             let n = Vector3r::new(
                 theta.sin() * phi.cos(),
                 theta.sin() * phi.sin(),
@@ -134,12 +134,12 @@ pub(super) fn uv_sphere(rings: u32, segments: u32) -> IndexedMesh<Real> {
 
 /// Project a world point to continuous screen coordinates, using the
 /// rasteriser's viewport mapping.
-pub(super) fn project(view_projection: &Mat4, p: Point3r, width: u32, height: u32) -> (Real, Real) {
+pub(super) fn project(view_projection: &Mat4, p: Point3r, width: u32, height: u32) -> (f64, f64) {
     let c = transform(view_projection, &to_homogeneous(&p));
     let (x, y) = (c[0] / c[3], c[1] / c[3]);
     (
-        (x + 1.0) * 0.5 * Real::from(width),
-        (1.0 - y) * 0.5 * Real::from(height),
+        (x + 1.0) * 0.5 * f64::from(width),
+        (1.0 - y) * 0.5 * f64::from(height),
     )
 }
 
@@ -149,7 +149,7 @@ pub(super) fn brightest_centroid(
     pixels: &[u32],
     width: u32,
     score: impl Fn(u32) -> u32,
-) -> ((Real, Real), u32) {
+) -> ((f64, f64), u32) {
     let best = pixels
         .iter()
         .map(|&p| score(p))
@@ -159,8 +159,8 @@ pub(super) fn brightest_centroid(
     let (mut sx, mut sy, mut n) = (0.0, 0.0, 0.0);
     for (index, &p) in pixels.iter().enumerate() {
         if score(p) == best {
-            sx += (index % stride) as Real + 0.5;
-            sy += (index / stride) as Real + 0.5;
+            sx += (index % stride) as f64 + 0.5;
+            sy += (index / stride) as f64 + 0.5;
             n += 1.0;
         }
     }

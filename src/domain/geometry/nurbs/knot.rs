@@ -22,14 +22,14 @@
 //!
 //! Binary search gives O(log m) lookup.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 
 /// A validated knot vector, generic over the scalar seam.
 ///
 /// Cloned cheaply — internally backed by a `Vec<T>`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct KnotVector<T = Real> {
+pub struct KnotVector<T = f64> {
     knots: Vec<T>,
 }
 

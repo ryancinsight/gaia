@@ -1,10 +1,10 @@
 use super::super::knot::KnotVector;
 use super::*;
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use leto::geometry::Vector as SVector;
 
-type V3 = SVector<Real, 3>;
-type V2 = SVector<Real, 2>;
+type V3 = SVector<f64, 3>;
+type V2 = SVector<f64, 2>;
 
 fn linear_rational_curve<T: Scalar>(
     points: [SVector<T, 2>; 2],
@@ -19,7 +19,7 @@ fn linear_rational_curve<T: Scalar>(
     .unwrap()
 }
 
-fn v3(x: Real, y: Real, z: Real) -> V3 {
+fn v3(x: f64, y: f64, z: f64) -> V3 {
     V3::new(x, y, z)
 }
 
@@ -88,7 +88,7 @@ fn nurbs_unit_weight_matches_bspline() {
     let kv = KnotVector::clamped_uniform(2, 2);
     let nc = NurbsCurve::new(pts, weights, kv, 2).unwrap();
     for i in 0..=10 {
-        let t = Real::from(i) / 10.0;
+        let t = f64::from(i) / 10.0;
         let pb = bs.point(t);
         let pn = nc.point(t);
         assert!(
@@ -104,7 +104,7 @@ fn nurbs_unit_weight_matches_bspline() {
 fn nurbs_quarter_circle() {
     // Exact unit quarter-circle in XY plane:
     // P0=(1,0), w0=1  P1=(1,1), w1=1/√2  P2=(0,1), w2=1
-    let sq2_inv: Real = <Real as Scalar>::from_f64(std::f64::consts::FRAC_1_SQRT_2);
+    let sq2_inv: f64 = <f64 as Scalar>::from_f64(std::f64::consts::FRAC_1_SQRT_2);
     let ctrl = vec![V2::new(1.0, 0.0), V2::new(1.0, 1.0), V2::new(0.0, 1.0)];
     let weights = vec![1.0, sq2_inv, 1.0];
     let knots = KnotVector::try_new(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
@@ -112,7 +112,7 @@ fn nurbs_quarter_circle() {
 
     // Sample 11 points and check that they lie on the unit circle
     for i in 0..=10 {
-        let t = Real::from(i) / 10.0;
+        let t = f64::from(i) / 10.0;
         let pt = curve.point(t);
         let r = (pt[0] * pt[0] + pt[1] * pt[1]).sqrt();
         assert!(

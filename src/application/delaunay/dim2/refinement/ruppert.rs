@@ -66,17 +66,16 @@ use crate::application::delaunay::dim2::refinement::quality::TriangleQuality;
 use crate::application::delaunay::dim2::triangulation::triangle::{
     Triangle, TriangleId, GHOST_TRIANGLE,
 };
-use crate::domain::core::scalar::Real;
 
 /// An off-center is placed for this fraction of the ratio bound, so that
 /// rounding does not push the triangle that it completes over the bound.
 /// Triangle uses the same margin.
-const OFF_CENTER_MARGIN: Real = 0.95;
+const OFF_CENTER_MARGIN: f64 = 0.95;
 
 /// Two vertices are on the same shell if their distances from the apex differ
 /// by less than this fraction. Shells are a factor of two apart, so the value
 /// only has to exceed rounding.
-const SHELL_TOLERANCE: Real = 1e-3;
+const SHELL_TOLERANCE: f64 = 1e-3;
 
 /// A triangle that needs refinement, as it was when it was queued.
 #[derive(Clone, Copy, Debug)]
@@ -84,7 +83,7 @@ struct BadTriangle {
     tid: TriangleId,
     /// Tells whether the triangle still exists: flips and insertions reuse IDs.
     vertices: [PslgVertexId; 3],
-    ratio: Real,
+    ratio: f64,
 }
 
 impl PartialEq for BadTriangle {
@@ -161,9 +160,9 @@ struct Worklist {
 pub struct RuppertRefiner {
     cdt: Cdt,
     /// Maximum allowed radius-edge ratio (default: √2 ≈ 1.414).
-    max_ratio: Real,
+    max_ratio: f64,
     /// Maximum allowed triangle area (optional constraint).
-    max_area: Option<Real>,
+    max_area: Option<f64>,
     /// Maximum number of Steiner points to insert (safety limit).
     max_steiner: usize,
     /// Number of Steiner points inserted.
@@ -218,12 +217,12 @@ impl RuppertRefiner {
     /// Must be ≥ 1.0 (lower values demand higher quality but may not terminate
     /// for inputs with small angles).  The theoretical minimum for guaranteed
     /// termination is $\sqrt{2}$.
-    pub fn set_max_ratio(&mut self, ratio: Real) {
+    pub fn set_max_ratio(&mut self, ratio: f64) {
         self.max_ratio = ratio.max(1.0);
     }
 
     /// Set the maximum triangle area constraint.
-    pub fn set_max_area(&mut self, area: Real) {
+    pub fn set_max_area(&mut self, area: f64) {
         self.max_area = Some(area);
     }
 
@@ -393,7 +392,7 @@ impl RuppertRefiner {
     }
 
     /// The radius-edge ratio of a triangle that needs refinement.
-    fn ratio_if_bad(&self, tri: &Triangle) -> Option<Real> {
+    fn ratio_if_bad(&self, tri: &Triangle) -> Option<f64> {
         let q = self.triangle_quality(tri);
         let bad =
             self.exceeds_area(&q) || (!q.is_good(self.max_ratio) && !self.spans_input_angle(tri));
@@ -714,7 +713,7 @@ mod tests {
             vertices: [0, 1, 2].map(PslgVertexId::new),
             ratio,
         };
-        let (nan_a, nan_b) = (bad(0, Real::NAN), bad(1, Real::NAN));
+        let (nan_a, nan_b) = (bad(0, f64::NAN), bad(1, f64::NAN));
         assert_eq!(nan_a.cmp(&nan_b), Ordering::Equal);
         assert_eq!(nan_a, nan_b);
 

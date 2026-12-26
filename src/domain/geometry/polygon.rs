@@ -33,24 +33,24 @@ mod status;
 mod sweep;
 
 use self::sweep::{is_folded, is_sound, Sweep};
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 
 /// The sine of the turn below which a corner counts as straight when choosing
 /// between coverings. Coordinates stored in single precision, or as text with
 /// six decimals, put a vertex about this far off the edge it was placed on.
 /// It never decides whether a covering is correct.
-const STRAIGHT: Real = 1e-5;
+const STRAIGHT: f64 = 1e-5;
 
 /// How many times the area it encloses a loop may cover, in the best
 /// triangulation so far, and still be taken for a damaged simple polygon.
-const FAR_FROM_SIMPLE: Real = 4.0;
+const FAR_FROM_SIMPLE: f64 = 4.0;
 
 /// Cuts polygon loops into triangles, reusing its buffers between loops.
 #[derive(Debug, Default)]
 pub(crate) struct PolygonTriangulator {
     /// The loop, projected so that it winds counter-clockwise.
-    plane: Vec<[Real; 2]>,
+    plane: Vec<[f64; 2]>,
     /// The vertices of the loop that [`Self::plane`] holds.
     kept: Vec<usize>,
     /// The triangles that cut off the others.
@@ -145,7 +145,7 @@ impl PolygonTriangulator {
     /// Such a triangle lies on a line, so the winding numbers of what is left
     /// of [`Self::plane`] are those of the whole loop, and an exact covering of
     /// it completes to one of the loop.
-    fn cut_flat(&mut self, is_flat: impl Fn([[Real; 2]; 3]) -> bool) -> bool {
+    fn cut_flat(&mut self, is_flat: impl Fn([[f64; 2]; 3]) -> bool) -> bool {
         let count = self.plane.len();
         // The vertices that stay are moved up to `start..end` as they are read.
         let (mut start, mut end) = (0, 0);
@@ -174,7 +174,7 @@ impl PolygonTriangulator {
         self.plane.len() < count
     }
 
-    fn cut_if(&mut self, corner: [usize; 3], is_flat: impl Fn([[Real; 2]; 3]) -> bool) -> bool {
+    fn cut_if(&mut self, corner: [usize; 3], is_flat: impl Fn([[f64; 2]; 3]) -> bool) -> bool {
         let is_cut = is_flat(self.corners(corner));
         if is_cut {
             self.flat.push(corner.map(|vertex| self.kept[vertex]));
@@ -184,7 +184,7 @@ impl PolygonTriangulator {
 
     /// Sweep the loop, and check by the module theorem that the result covers
     /// it exactly, with triangles that are counter-clockwise or `worst`.
-    fn sweep_covers(&mut self, straight: Real, worst: Orientation) -> bool {
+    fn sweep_covers(&mut self, straight: f64, worst: Orientation) -> bool {
         self.triangles.clear();
         self.sweep
             .triangulate(&self.plane, straight, &mut self.triangles);
@@ -209,7 +209,7 @@ impl PolygonTriangulator {
         let count = self.plane.len();
         let enclosed = fan(count)
             .map(|triangle| self.doubled_area(triangle))
-            .sum::<Real>()
+            .sum::<f64>()
             .abs();
         self.best.clear();
         self.best.extend(fan(count));
@@ -262,7 +262,7 @@ impl PolygonTriangulator {
         along.abs() > 0.0
     }
 
-    fn corners(&self, triangle: [usize; 3]) -> [[Real; 2]; 3] {
+    fn corners(&self, triangle: [usize; 3]) -> [[f64; 2]; 3] {
         triangle.map(|vertex| self.plane[vertex])
     }
 
@@ -272,14 +272,14 @@ impl PolygonTriangulator {
 
     /// Twice the sum of the triangle areas. The signed sum is the same for all
     /// triangulations of a loop, so this grows with the area inverted.
-    fn unsigned_area(&self, triangles: &[[usize; 3]]) -> Real {
+    fn unsigned_area(&self, triangles: &[[usize; 3]]) -> f64 {
         triangles
             .iter()
             .map(|&triangle| self.doubled_area(triangle).abs())
             .sum()
     }
 
-    fn doubled_area(&self, triangle: [usize; 3]) -> Real {
+    fn doubled_area(&self, triangle: [usize; 3]) -> f64 {
         let [a, b, c] = self.corners(triangle);
         (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
     }
@@ -289,7 +289,7 @@ impl PolygonTriangulator {
     clippy::float_cmp,
     reason = "two vertices share a place only if their coordinates are identical"
 )]
-fn same_place(a: [Real; 2], b: [Real; 2]) -> bool {
+fn same_place(a: [f64; 2], b: [f64; 2]) -> bool {
     a == b
 }
 

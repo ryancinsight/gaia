@@ -6,7 +6,7 @@
 //! interval and projection helpers below exist for it alone.
 
 use crate::domain::core::constants::{SELF_INTERSECT_NORMAL_SIN2_TOL, SELF_INTERSECT_PLANE_REL};
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 
 /// Return `true` iff triangles `ta` and `tb` properly intersect.
 ///
@@ -94,7 +94,7 @@ pub(super) fn tri_tri_intersects(ta: &[Point3r; 3], tb: &[Point3r; 3]) -> bool {
 
 /// Longest edge of a triangle — the scale its tolerances are relative to.
 #[inline]
-fn longest_edge(t: &[Point3r; 3]) -> Real {
+fn longest_edge(t: &[Point3r; 3]) -> f64 {
     (t[1] - t[0])
         .norm()
         .max((t[2] - t[1]).norm())
@@ -103,7 +103,7 @@ fn longest_edge(t: &[Point3r; 3]) -> Real {
 
 /// Axis (0=X, 1=Y, 2=Z) along which `v` has its maximum absolute component.
 #[inline]
-fn dominant_axis(v: &leto::geometry::Vector3<Real>) -> usize {
+fn dominant_axis(v: &leto::geometry::Vector3<f64>) -> usize {
     let ax = v[0].abs();
     let ay = v[1].abs();
     let az = v[2].abs();
@@ -140,7 +140,7 @@ fn dominant_axis(v: &leto::geometry::Vector3<Real>) -> usize {
 /// segment onto the dominant axis is exactly `[min_t, max_t]`.  The all-edge
 /// scan finds all crossing points (edges + on-plane vertices) and the
 /// min/max of their projections equals the true interval endpoints.  QED.
-fn tri_interval(pv: &[Real; 3], dv: &[Real; 3], plane_band: Real) -> (Real, Real) {
+fn tri_interval(pv: &[f64; 3], dv: &[f64; 3], plane_band: f64) -> (f64, f64) {
     let mut t = [0.0_f64; 3];
     let mut n = 0usize;
 
@@ -164,7 +164,7 @@ fn tri_interval(pv: &[Real; 3], dv: &[Real; 3], plane_band: Real) -> (Real, Real
 
     if n == 0 {
         // No crossings — degenerate; return an empty interval.
-        return (Real::INFINITY, Real::NEG_INFINITY);
+        return (f64::INFINITY, f64::NEG_INFINITY);
     }
 
     let mut tmin = t[0];
@@ -188,7 +188,7 @@ fn tri_interval(pv: &[Real; 3], dv: &[Real; 3], plane_band: Real) -> (Real, Real
 /// geometry) guards the division: below it the two distances are
 /// indistinguishable and the midpoint is returned.
 #[inline]
-fn lerp_crossing(pa: Real, pb: Real, da: Real, db: Real, plane_band: Real) -> Real {
+fn lerp_crossing(pa: f64, pb: f64, da: f64, db: f64, plane_band: f64) -> f64 {
     let denom = da - db;
     if denom.abs() < plane_band {
         return (pa + pb) * 0.5;

@@ -30,7 +30,7 @@
 //! `face_vertex_alignment_mean` near 1.0 means stored vertex normals agree with
 //! computed face normals (good for smooth-shaded rendering and CFD post-processing).
 
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 use crate::domain::geometry::normal::triangle_normal;
 use crate::domain::mesh::shells::{face_windings, FaceWinding};
 use crate::domain::mesh::IndexedMesh;
@@ -59,9 +59,9 @@ pub struct NormalAnalysis {
     pub degenerate_faces: usize,
     /// Mean dot product of the computed face normal vs the averaged stored
     /// vertex normals across all non-degenerate faces.
-    pub face_vertex_alignment_mean: Real,
+    pub face_vertex_alignment_mean: f64,
     /// Minimum dot product across all non-degenerate faces.
-    pub face_vertex_alignment_min: Real,
+    pub face_vertex_alignment_min: f64,
 }
 
 impl NormalAnalysis {
@@ -77,10 +77,10 @@ impl NormalAnalysis {
     /// Returns `0.0` when the mesh is empty.
     #[inline]
     #[must_use]
-    pub fn inward_fraction(&self) -> Real {
-        let n = Real::from_count(self.outward_faces + self.inward_faces);
+    pub fn inward_fraction(&self) -> f64 {
+        let n = f64::from_count(self.outward_faces + self.inward_faces);
         if n > 0.0 {
-            Real::from_count(self.inward_faces) / n
+            f64::from_count(self.inward_faces) / n
         } else {
             0.0
         }
@@ -94,7 +94,7 @@ impl NormalAnalysis {
     #[must_use]
     pub fn is_consistent_within(
         &self,
-        max_inward_fraction: aequitas::systems::si::quantities::Dimensionless<Real>,
+        max_inward_fraction: aequitas::systems::si::quantities::Dimensionless<f64>,
     ) -> bool {
         self.inward_fraction() <= max_inward_fraction.into_base()
     }
@@ -174,9 +174,9 @@ pub fn analyze_normals(mesh: &IndexedMesh) -> NormalAnalysis {
     }
 
     // Face ↔ vertex-normal alignment statistics.
-    let mut asum: Real = 0.0;
+    let mut asum: f64 = 0.0;
     let mut acnt = 0usize;
-    let mut amin: Real = 1.0;
+    let mut amin: f64 = 1.0;
 
     for (fi, face) in face_list.iter().enumerate() {
         let Some(face_n) = face_normals[fi] else {
@@ -200,7 +200,7 @@ pub fn analyze_normals(mesh: &IndexedMesh) -> NormalAnalysis {
         inward_faces: inward,
         degenerate_faces: degen,
         face_vertex_alignment_mean: if acnt > 0 {
-            asum / Real::from_count(acnt)
+            asum / f64::from_count(acnt)
         } else {
             0.0
         },

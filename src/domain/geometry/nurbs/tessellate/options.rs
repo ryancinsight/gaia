@@ -1,11 +1,11 @@
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 
 // TessellationOptions
 // ---------------------------------------------------------------------------
 
 /// Options controlling curvature-adaptive tessellation.
 #[derive(Clone, Debug)]
-pub struct TessellationOptions<T = Real> {
+pub struct TessellationOptions<T = f64> {
     /// Maximum angle (degrees) between adjacent surface/curve normals
     /// before a cell or segment is subdivided. Default: 5.0.
     pub max_angle_deg: T,

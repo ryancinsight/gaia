@@ -330,7 +330,7 @@ mod tests {
         assert_rejects(&read_obj(std::io::Cursor::new(&obj[..])), "4 are required");
     }
 
-    /// `Real`'s parser accepts these spellings, so the syntax check alone let a
+    /// `f64`'s parser accepts these spellings, so the syntax check alone let a
     /// non-finite coordinate into the mesh.
     #[test]
     fn obj_non_finite_position_is_an_error() {

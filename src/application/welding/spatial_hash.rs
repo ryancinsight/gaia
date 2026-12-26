@@ -8,7 +8,7 @@
 
 use hashbrown::HashMap;
 
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::CellIndices;
 
 /// Canonical 3-D grid cell key — re-exported from [`snap::GridCell`].
@@ -21,7 +21,7 @@ pub struct SpatialHashGrid {
     /// Buckets: grid cell → list of indices.
     buckets: HashMap<GridCell, CellIndices>,
     /// Reciprocal of cell size.
-    inv_cell_size: Real,
+    inv_cell_size: f64,
 }
 
 impl SpatialHashGrid {
@@ -33,7 +33,7 @@ impl SpatialHashGrid {
     ///
     /// Panics if `cell_size` is less than or equal to zero.
     #[must_use]
-    pub fn new(cell_size: Real) -> Self {
+    pub fn new(cell_size: f64) -> Self {
         assert!(cell_size > 0.0, "cell_size must be positive");
         Self {
             buckets: HashMap::new(),
@@ -54,7 +54,7 @@ impl SpatialHashGrid {
     ///
     /// Searches the 3×3×3 neighborhood and filters by actual distance.
     #[must_use]
-    pub fn query_radius(&self, point: &Point3r, radius: Real, positions: &[Point3r]) -> Vec<u32> {
+    pub fn query_radius(&self, point: &Point3r, radius: f64, positions: &[Point3r]) -> Vec<u32> {
         let mut results = Vec::new();
         self.query_radius_to(point, radius, positions, &mut results);
         results
@@ -66,7 +66,7 @@ impl SpatialHashGrid {
     pub fn query_radius_to(
         &self,
         point: &Point3r,
-        radius: Real,
+        radius: f64,
         positions: &[Point3r],
         out: &mut Vec<u32>,
     ) {
@@ -90,12 +90,12 @@ impl SpatialHashGrid {
     pub fn query_nearest(
         &self,
         point: &Point3r,
-        radius: Real,
+        radius: f64,
         positions: &[Point3r],
     ) -> Option<u32> {
         let cell = GridCell::from_point(point, self.inv_cell_size);
         let radius_sq = radius * radius;
-        let mut best: Option<(u32, Real)> = None;
+        let mut best: Option<(u32, f64)> = None;
 
         for neighbor in cell.neighborhood_27() {
             if let Some(indices) = self.buckets.get(&neighbor) {

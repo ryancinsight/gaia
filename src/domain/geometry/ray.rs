@@ -1,6 +1,6 @@
 //! Directed half-lines in affine three-dimensional space.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::Aabb;
 mod interval_order;
 
@@ -46,7 +46,7 @@ impl std::error::Error for RayError {}
 /// non-finite direction vectors, so [`Ray::point_at`] preserves the physical
 /// distance parameterization `origin + direction × distance`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Ray<T: Scalar = Real> {
+pub struct Ray<T: Scalar = f64> {
     origin: Point3<T>,
     direction: UnitVector3<T>,
 }

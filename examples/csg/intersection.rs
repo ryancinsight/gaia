@@ -17,7 +17,7 @@ use std::io::BufWriter;
 use std::time::Instant;
 
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
-use gaia::domain::core::scalar::{Point3r, Real};
+use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
 use gaia::{analyze_normals, Cube};
@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let normals = analyze_normals(&mesh);
     let total = mesh.face_count();
     let inward_frac = if total > 0 {
-        normals.inward_faces as Real / total as Real
+        normals.inward_faces as f64 / total as f64
     } else {
         1.0
     };

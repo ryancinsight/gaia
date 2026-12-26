@@ -25,7 +25,7 @@
 //! edges intersect only at shared vertices.  If two segments cross, the
 //! crossing point is not a vertex, violating the subdivision property.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 
 use super::segment::{PslgSegment, PslgSegmentId};
 use super::vertex::{PslgVertex, PslgVertexId};
@@ -142,7 +142,7 @@ impl std::error::Error for PslgValidationError {}
 
 /// A Planar Straight-Line Graph — the canonical input to CDT.
 ///
-/// The coordinate type is generic over [`Scalar`] and defaults to [`Real`].
+/// The coordinate type is generic over [`Scalar`] and defaults to `f64`.
 ///
 /// # Example
 ///
@@ -156,7 +156,7 @@ impl std::error::Error for PslgValidationError {}
 /// assert_eq!(pslg.validate(), Ok(()));
 /// ```
 #[derive(Clone, Debug)]
-pub struct Pslg<T = Real> {
+pub struct Pslg<T = f64> {
     /// Vertex positions.
     pub(super) vertices: Vec<PslgVertex<T>>,
     /// Constraint segments.
@@ -165,7 +165,7 @@ pub struct Pslg<T = Real> {
     pub(super) holes: Vec<PslgVertex<T>>,
 }
 
-impl Pslg<Real> {
+impl Pslg<f64> {
     /// Create an empty PSLG.
     #[must_use]
     pub fn new() -> Self {

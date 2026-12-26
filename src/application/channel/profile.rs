@@ -3,7 +3,6 @@
 use aequitas::systems::si::quantities::Length;
 
 use crate::domain::core::constants;
-use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
 
 /// Cross-section shape for a channel.
@@ -12,25 +11,25 @@ pub enum ChannelProfile {
     /// Circular cross-section with a given radius.
     Circular {
         /// Channel radius.
-        radius: Length<Real>,
+        radius: Length<f64>,
         /// Number of segments around the circle.
         segments: usize,
     },
     /// Rectangular cross-section.
     Rectangular {
         /// Width of the channel.
-        width: Length<Real>,
+        width: Length<f64>,
         /// Height of the channel.
-        height: Length<Real>,
+        height: Length<f64>,
     },
     /// Rounded rectangular (stadium) cross-section.
     RoundedRectangular {
         /// Width of the channel.
-        width: Length<Real>,
+        width: Length<f64>,
         /// Height of the channel.
-        height: Length<Real>,
+        height: Length<f64>,
         /// Corner radius.
-        corner_radius: Length<Real>,
+        corner_radius: Length<f64>,
         /// Segments per corner arc.
         corner_segments: usize,
     },
@@ -41,14 +40,14 @@ impl ChannelProfile {
     ///
     /// Returns points in CCW winding order.
     #[must_use]
-    pub fn generate_points(&self) -> Vec<[Real; 2]> {
+    pub fn generate_points(&self) -> Vec<[f64; 2]> {
         match self {
             ChannelProfile::Circular { radius, segments } => {
                 let radius = radius.into_base();
                 let n = *segments;
                 (0..n)
                     .map(|i| {
-                        let angle = constants::TAU * Real::from_count(i) / Real::from_count(n);
+                        let angle = constants::TAU * f64::from_count(i) / f64::from_count(n);
                         [radius * angle.cos(), radius * angle.sin()]
                     })
                     .collect()
@@ -83,7 +82,7 @@ impl ChannelProfile {
                 for (cx, cy, start_angle) in &corners {
                     for i in 0..=n {
                         let angle = start_angle
-                            + constants::FRAC_PI_2 * Real::from_count(i) / Real::from_count(n);
+                            + constants::FRAC_PI_2 * f64::from_count(i) / f64::from_count(n);
                         points.push([
                             cx + corner_radius * angle.cos(),
                             cy + corner_radius * angle.sin(),

@@ -14,7 +14,6 @@ use crate::domain::core::constants::{
     POINT_ON_EDGE_SIN2_TOL, SEAM_COINCIDENT_LEN_SQ, SEAM_DEGENERATE_LEN_SQ, SEAM_MIN_HASH_CELL,
     SEAM_PARAM_DEDUP_TOL, SEAM_PARAM_MARGIN, SEAM_PARAM_MIN_SPAN,
 };
-use crate::domain::core::scalar::Real;
 
 /// Collinearity tolerance for point-on-edge detection in seam propagation.
 ///
@@ -37,7 +36,7 @@ use crate::domain::core::scalar::Real;
 /// at millimetre scale where `d_perp` < 1 mm for geometrically distant points.
 ///
 /// Delegates to [`POINT_ON_EDGE_SIN2_TOL`] (SSOT).
-pub(super) const COLLINEAR_TOL_SQ: Real = POINT_ON_EDGE_SIN2_TOL;
+pub(super) const COLLINEAR_TOL_SQ: f64 = POINT_ON_EDGE_SIN2_TOL;
 
 /// Squared length below which an edge, segment, or normal is treated as a
 /// point.
@@ -47,7 +46,7 @@ pub(super) const COLLINEAR_TOL_SQ: Real = POINT_ON_EDGE_SIN2_TOL;
 /// to project onto, so every downstream parameter would be a division by zero.
 ///
 /// Delegates to [`SEAM_DEGENERATE_LEN_SQ`] (SSOT).
-pub(super) const DEGENERATE_LEN_SQ: Real = SEAM_DEGENERATE_LEN_SQ;
+pub(super) const DEGENERATE_LEN_SQ: f64 = SEAM_DEGENERATE_LEN_SQ;
 
 /// Squared length below which a point is treated as coincident with the
 /// reference point it was measured from.
@@ -59,7 +58,7 @@ pub(super) const DEGENERATE_LEN_SQ: Real = SEAM_DEGENERATE_LEN_SQ;
 /// would make that ratio `0/0` and be reported as collinear at every angle.
 ///
 /// Delegates to [`SEAM_COINCIDENT_LEN_SQ`] (SSOT).
-pub(super) const COINCIDENT_LEN_SQ: Real = SEAM_COINCIDENT_LEN_SQ;
+pub(super) const COINCIDENT_LEN_SQ: f64 = SEAM_COINCIDENT_LEN_SQ;
 
 /// Parameter margin for "strictly interior" on a normalised segment.
 ///
@@ -73,7 +72,7 @@ pub(super) const COINCIDENT_LEN_SQ: Real = SEAM_COINCIDENT_LEN_SQ;
 /// previously `MARGIN` in one function and `SEG_MARGIN` in the other.
 ///
 /// Delegates to [`SEAM_PARAM_MARGIN`] (SSOT).
-pub(super) const PARAM_MARGIN: Real = SEAM_PARAM_MARGIN;
+pub(super) const PARAM_MARGIN: f64 = SEAM_PARAM_MARGIN;
 
 /// Tolerance for merging two intersection parameters that describe the same
 /// crossing.
@@ -85,7 +84,7 @@ pub(super) const PARAM_MARGIN: Real = SEAM_PARAM_MARGIN;
 /// neighbouring edge twice at points it cannot distinguish.
 ///
 /// Delegates to [`SEAM_PARAM_DEDUP_TOL`] (SSOT).
-pub(super) const PARAM_DEDUP_TOL: Real = SEAM_PARAM_DEDUP_TOL;
+pub(super) const PARAM_DEDUP_TOL: f64 = SEAM_PARAM_DEDUP_TOL;
 
 /// Shortest sub-interval, in parameter space, worth emitting as a snap segment.
 ///
@@ -94,7 +93,7 @@ pub(super) const PARAM_DEDUP_TOL: Real = SEAM_PARAM_DEDUP_TOL;
 /// anything at all?". A zero-width interval yields a zero-length segment.
 ///
 /// Delegates to [`SEAM_PARAM_MIN_SPAN`] (SSOT).
-pub(super) const PARAM_MIN_SPAN: Real = SEAM_PARAM_MIN_SPAN;
+pub(super) const PARAM_MIN_SPAN: f64 = SEAM_PARAM_MIN_SPAN;
 
 /// Floor on the seam-position spatial-hash cell size, in world units.
 ///
@@ -104,4 +103,4 @@ pub(super) const PARAM_MIN_SPAN: Real = SEAM_PARAM_MIN_SPAN;
 /// the cell is floored rather than left to the geometry.
 ///
 /// Delegates to [`SEAM_MIN_HASH_CELL`] (SSOT).
-pub(super) const MIN_HASH_CELL: Real = SEAM_MIN_HASH_CELL;
+pub(super) const MIN_HASH_CELL: f64 = SEAM_MIN_HASH_CELL;

@@ -2,7 +2,7 @@
 
 use gaia::application::render::transform::{lerp4, to_homogeneous, transform, Mat4, Vec4};
 use gaia::application::render::{OrbitCamera, Rgba8, ShadingMode};
-use gaia::domain::core::scalar::{Point3r, Real, Vector3r};
+use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::mesh::IndexedMesh;
 
 /// Stride in bytes of one interleaved GPU vertex (`attr0: [f32; 3]`, `attr1: [f32; 3]`, `attr2: [f32; 3]`).
@@ -113,8 +113,8 @@ pub fn pack_uniforms(
     light_dir: Vector3r,
     fill_dir: Vector3r,
     view_dir: Vector3r,
-    ambient: Real,
-    diffuse: Real,
+    ambient: f64,
+    diffuse: f64,
     mode: f32,
     base_color: Rgba8,
     outline_color: Option<Rgba8>,
@@ -177,7 +177,7 @@ fn push_vertex(out: &mut Vec<u8>, a: [f64; 3], b: [f64; 3], c: [f32; 3]) {
 ///
 /// Returns the number of vertices appended.
 pub fn append_mesh_vertices(
-    mesh: &IndexedMesh<Real>,
+    mesh: &IndexedMesh<f64>,
     shading: ShadingMode,
     out: &mut Vec<u8>,
 ) -> u32 {
@@ -192,7 +192,7 @@ pub fn append_mesh_vertices(
 ///
 /// Returns the number of vertices appended.
 pub fn append_colored_mesh_vertices(
-    mesh: &IndexedMesh<Real>,
+    mesh: &IndexedMesh<f64>,
     vertex_colors: Option<&[[u8; 3]]>,
     shading: ShadingMode,
     out: &mut Vec<u8>,
@@ -257,7 +257,7 @@ pub fn append_colored_mesh_vertices(
 }
 
 /// Clip a homogeneous segment against the near plane `w >= near`.
-fn clip_segment_near(a: Vec4, b: Vec4, near: Real) -> Option<(Vec4, Vec4)> {
+fn clip_segment_near(a: Vec4, b: Vec4, near: f64) -> Option<(Vec4, Vec4)> {
     let wa = a[3];
     let wb = b[3];
     if !wa.is_finite() || !wb.is_finite() {
@@ -295,7 +295,7 @@ fn clip_gl_to_wgpu(v: Vec4) -> Vec4 {
 pub fn append_line_vertices(
     segments: &[(Point3r, Point3r)],
     vp_gl: &Mat4,
-    near: Real,
+    near: f64,
     width: u32,
     height: u32,
     thickness: u32,
@@ -304,9 +304,9 @@ pub fn append_line_vertices(
     if width == 0 || height == 0 || segments.is_empty() {
         return 0;
     }
-    let w_f = Real::from(width);
-    let h_f = Real::from(height);
-    let half_px = 0.5 * Real::from(thickness.max(1));
+    let w_f = f64::from(width);
+    let h_f = f64::from(height);
+    let half_px = 0.5 * f64::from(thickness.max(1));
     out.reserve(segments.len().saturating_mul(6 * VERTEX_STRIDE));
     let mut vertices = 0_u32;
 
@@ -383,7 +383,7 @@ pub fn append_line_vertices(
 pub fn append_point_vertices(
     points: &[Point3r],
     vp_gl: &Mat4,
-    near: Real,
+    near: f64,
     width: u32,
     height: u32,
     radius_px: u32,
@@ -399,10 +399,10 @@ pub fn append_point_vertices(
     } else {
         inner_r
     };
-    let ratio = Real::from(inner_r) / Real::from(outer_r);
+    let ratio = f64::from(inner_r) / f64::from(outer_r);
     let inner_radius_sq = (ratio * ratio) as f32;
-    let horiz_radius_ndc = Real::from(outer_r) * (2.0 / Real::from(width));
-    let vert_radius_ndc = Real::from(outer_r) * (2.0 / Real::from(height));
+    let horiz_radius_ndc = f64::from(outer_r) * (2.0 / f64::from(width));
+    let vert_radius_ndc = f64::from(outer_r) * (2.0 / f64::from(height));
 
     out.reserve(points.len().saturating_mul(6 * VERTEX_STRIDE));
     let mut vertices = 0_u32;

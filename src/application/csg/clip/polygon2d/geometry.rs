@@ -4,7 +4,7 @@
 //! all clipping algorithms: signed area, convexity test, winding-number
 //! point-in-polygon, and segment-segment intersection.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 use eunomia::NumericElement;
 
@@ -32,7 +32,7 @@ pub(crate) fn polygon_area_generic<T: Scalar + std::ops::Neg<Output = T>>(poly: 
 /// Unsigned area of a 2-D polygon.
 #[inline]
 #[must_use]
-pub fn polygon_area(poly: &[[Real; 2]]) -> Real {
+pub fn polygon_area(poly: &[[f64; 2]]) -> f64 {
     polygon_area_generic(poly)
 }
 

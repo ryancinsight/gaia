@@ -6,7 +6,7 @@
 //!
 //! ## Design Note
 //!
-//! All geometry and arithmetic is performed in `f64` (`Real`).  A generic
+//! All geometry and arithmetic is performed in `f64`.  A generic
 //! `<T: Scalar>` parameter would be a fake generic (`core_invariants` rule 2)
 //! because the algorithm uses `sin`/`cos`, square-root normalisation, and CSG
 //! Boolean union â€” all operating natively in `f64`.  Parametrising `T` would
@@ -14,7 +14,6 @@
 
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::Real;
 use crate::domain::mesh::IndexedMesh;
 use eunomia::FloatElement;
 
@@ -26,15 +25,15 @@ mod tube;
 #[derive(Clone, Debug)]
 pub struct BranchingMeshBuilder {
     /// Parent tube diameter (m).
-    pub d_parent: Real,
+    pub d_parent: f64,
     /// Parent tube length (m).
-    pub l_parent: Real,
+    pub l_parent: f64,
     /// Daughter tube diameter (m).
-    pub d_daughter: Real,
+    pub d_daughter: f64,
     /// Daughter tube length (m).
-    pub l_daughter: Real,
+    pub l_daughter: f64,
     /// Half-angle of branching (radians), in `(0, π/2)`.
-    pub branching_angle: Real,
+    pub branching_angle: f64,
     /// Axial mesh resolution per tube segment; must be at least four rings.
     pub resolution: usize,
     /// Number of daughter branches (2 = bifurcation, 3 = trifurcation).
@@ -45,11 +44,11 @@ impl BranchingMeshBuilder {
     /// Create a symmetric bifurcation (1 parent, 2 daughters).
     #[must_use]
     pub fn bifurcation(
-        d_parent: Real,
-        l_parent: Real,
-        d_daughter: Real,
-        l_daughter: Real,
-        branching_angle: Real,
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        branching_angle: f64,
         resolution: usize,
     ) -> Self {
         Self {
@@ -66,11 +65,11 @@ impl BranchingMeshBuilder {
     /// Create a symmetric trifurcation (1 parent, 3 daughters).
     #[must_use]
     pub fn trifurcation(
-        d_parent: Real,
-        l_parent: Real,
-        d_daughter: Real,
-        l_daughter: Real,
-        branching_angle: Real,
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        branching_angle: f64,
         resolution: usize,
     ) -> Self {
         Self {
@@ -109,11 +108,11 @@ impl BranchingMeshBuilder {
     /// ```
     #[must_use]
     pub fn bifurcation_typed(
-        d_parent: aequitas::systems::si::quantities::Length<Real>,
-        l_parent: aequitas::systems::si::quantities::Length<Real>,
-        d_daughter: aequitas::systems::si::quantities::Length<Real>,
-        l_daughter: aequitas::systems::si::quantities::Length<Real>,
-        branching_angle: aequitas::systems::si::quantities::Angle<Real>,
+        d_parent: aequitas::systems::si::quantities::Length<f64>,
+        l_parent: aequitas::systems::si::quantities::Length<f64>,
+        d_daughter: aequitas::systems::si::quantities::Length<f64>,
+        l_daughter: aequitas::systems::si::quantities::Length<f64>,
+        branching_angle: aequitas::systems::si::quantities::Angle<f64>,
         resolution: usize,
     ) -> Self {
         Self::bifurcation(
@@ -131,11 +130,11 @@ impl BranchingMeshBuilder {
     /// quantities.
     #[must_use]
     pub fn trifurcation_typed(
-        d_parent: aequitas::systems::si::quantities::Length<Real>,
-        l_parent: aequitas::systems::si::quantities::Length<Real>,
-        d_daughter: aequitas::systems::si::quantities::Length<Real>,
-        l_daughter: aequitas::systems::si::quantities::Length<Real>,
-        branching_angle: aequitas::systems::si::quantities::Angle<Real>,
+        d_parent: aequitas::systems::si::quantities::Length<f64>,
+        l_parent: aequitas::systems::si::quantities::Length<f64>,
+        d_daughter: aequitas::systems::si::quantities::Length<f64>,
+        l_daughter: aequitas::systems::si::quantities::Length<f64>,
+        branching_angle: aequitas::systems::si::quantities::Angle<f64>,
         resolution: usize,
     ) -> Self {
         Self::trifurcation(
@@ -214,12 +213,12 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
     meshes.push(mesh_parent);
 
     // 2. Daughter tubes
-    let half_daughters = Real::from_count(b.n_daughters - 1) / 2.0_f64;
+    let half_daughters = f64::from_count(b.n_daughters - 1) / 2.0_f64;
     for d in 0..b.n_daughters {
         let angle_step = if b.n_daughters == 1 {
             0.0_f64
         } else {
-            branching_angle * (Real::from_count(d) - half_daughters)
+            branching_angle * (f64::from_count(d) - half_daughters)
         };
         let sin_a = angle_step.sin();
         let cos_a = angle_step.cos();
@@ -301,9 +300,9 @@ fn validate_branching_result(
     b: &BranchingMeshBuilder,
 ) -> Result<(), BuildError> {
     let r_daughter = b.d_daughter / 2.0;
-    let half_daughters = Real::from_count(b.n_daughters - 1) / 2.0;
+    let half_daughters = f64::from_count(b.n_daughters - 1) / 2.0;
     for daughter in 0..b.n_daughters {
-        let angle = b.branching_angle * (Real::from_count(daughter) - half_daughters);
+        let angle = b.branching_angle * (f64::from_count(daughter) - half_daughters);
         let expected_x = b.l_daughter * angle.sin();
         let expected_z = b.l_parent + b.l_daughter * angle.cos();
         let has_outlet_neighborhood = mesh.vertices.positions().any(|point| {

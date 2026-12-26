@@ -91,7 +91,7 @@
 use hashbrown::HashMap;
 
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
@@ -113,7 +113,7 @@ const MAX_REFINE_ITERS: usize = 3;
 /// and κ = H (mean curvature as proxy for max principal curvature):
 ///   H × l ≈ √(8 × 0.01) ≈ 0.28
 /// Rounded to 0.3 for a small safety margin.
-const CURVATURE_EDGE_THRESHOLD: Real = 0.3;
+const CURVATURE_EDGE_THRESHOLD: f64 = 0.3;
 
 /// Maximum number of faces to refine per iteration.
 ///
@@ -215,7 +215,7 @@ pub(crate) fn refine_high_curvature_faces(faces: &mut Vec<FaceData>, pool: &mut 
 /// - Meyer et al., "Discrete Differential-Geometry Operators for Triangulated
 ///   2-Manifolds", `VisMath` 2003.
 /// - Wardetzky et al., "Discrete Laplace operators: No free lunch", SGP 2007.
-fn vertex_curvature_from_soup(faces: &[FaceData], pool: &VertexPool) -> HashMap<VertexId, Real> {
+fn vertex_curvature_from_soup(faces: &[FaceData], pool: &VertexPool) -> HashMap<VertexId, f64> {
     let n_verts = pool.len();
     // Phase 1: accumulate cotangent-weighted Laplacian contributions and areas.
     //
@@ -235,7 +235,7 @@ fn vertex_curvature_from_soup(faces: &[FaceData], pool: &VertexPool) -> HashMap<
         let e02 = p2 - p0;
 
         let face_area = 0.5 * e01.cross(e02).norm();
-        if face_area < Real::MIN_POSITIVE {
+        if face_area < f64::MIN_POSITIVE {
             continue;
         }
 
@@ -270,7 +270,7 @@ fn vertex_curvature_from_soup(faces: &[FaceData], pool: &VertexPool) -> HashMap<
             let cos_k = eki.dot(ekj);
             let sin_k = eki.cross(ekj).norm();
             // Clamp cotangent to avoid instability at degenerate angles.
-            let cotangent_k = if sin_k > Real::MIN_POSITIVE {
+            let cotangent_k = if sin_k > f64::MIN_POSITIVE {
                 (cos_k / sin_k).clamp(-100.0, 100.0)
             } else {
                 0.0
@@ -294,7 +294,7 @@ fn vertex_curvature_from_soup(faces: &[FaceData], pool: &VertexPool) -> HashMap<
             continue;
         }
         let area = area_sum[i];
-        if area < Real::MIN_POSITIVE {
+        if area < f64::MIN_POSITIVE {
             continue;
         }
         let hn = &laplacian[i];
@@ -349,13 +349,13 @@ fn apply_centroid_splits(
         let centroid_normal = {
             let avg = (n0 + n1 + n2) / 3.0;
             let len = avg.norm();
-            if len > Real::MIN_POSITIVE {
+            if len > f64::MIN_POSITIVE {
                 avg / len
             } else {
                 // Fallback: use face normal from cross product.
                 let face_n = (p1 - p0).cross(p2 - p0);
                 let fn_len = face_n.norm();
-                if fn_len > Real::MIN_POSITIVE {
+                if fn_len > f64::MIN_POSITIVE {
                     face_n / fn_len
                 } else {
                     Vector3r::new(0.0, 0.0, 1.0)
@@ -390,7 +390,7 @@ mod tests {
     }
 
     /// Insert a vertex into the pool and return its ID.
-    fn insert(pool: &mut VertexPool, x: Real, y: Real, z: Real) -> VertexId {
+    fn insert(pool: &mut VertexPool, x: f64, y: f64, z: f64) -> VertexId {
         pool.insert_or_weld(Point3r::new(x, y, z), Vector3r::new(0.0, 0.0, 1.0))
     }
 

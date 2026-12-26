@@ -1,7 +1,7 @@
 //! Serpentine channel mesh builder.
 //!
 //! Builds a structured mesh for a sinuous (serpentine) microchannel.
-//! All arithmetic is `f64` (`Real`) â€” fake-generic eliminated per `core_invariants` Â§2.
+//! All arithmetic is `f64` â€” fake-generic eliminated per `core_invariants` Â§2.
 
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;

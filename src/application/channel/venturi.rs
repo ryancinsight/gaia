@@ -6,12 +6,12 @@
 //!
 //! ## Design Note
 //!
-//! All arithmetic is `f64` (`Real`). A generic `<T: Scalar>` parameter is a
+//! All arithmetic is `f64`. A generic `<T: Scalar>` parameter is a
 //! fake generic (`core_invariants` Â§2): the body unconditionally converts Tâ†’f64
 //! before computation; parametrising T adds no numerical benefit.
 
 use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::PackedRows;
 use eunomia::FloatElement;
@@ -42,19 +42,19 @@ impl std::error::Error for BuildError {}
 #[derive(Clone, Debug)]
 pub struct VenturiMeshBuilder {
     /// Inlet diameter (m).
-    pub d_inlet: Real,
+    pub d_inlet: f64,
     /// Throat diameter (m).
-    pub d_throat: Real,
+    pub d_throat: f64,
     /// Inlet section length (m).
-    pub l_inlet: Real,
+    pub l_inlet: f64,
     /// Convergent section length (m).
-    pub l_convergent: Real,
+    pub l_convergent: f64,
     /// Throat section length (m).
-    pub l_throat: Real,
+    pub l_throat: f64,
     /// Divergent section length (m).
-    pub l_divergent: Real,
+    pub l_divergent: f64,
     /// Outlet section length (m).
-    pub l_outlet: Real,
+    pub l_outlet: f64,
     resolution_x: usize,
     resolution_y: usize,
     circular: bool,
@@ -64,13 +64,13 @@ impl VenturiMeshBuilder {
     /// Create a Venturi mesh builder with the given geometry (all in metres).
     #[must_use]
     pub fn new(
-        d_inlet: Real,
-        d_throat: Real,
-        l_inlet: Real,
-        l_convergent: Real,
-        l_throat: Real,
-        l_divergent: Real,
-        l_outlet: Real,
+        d_inlet: f64,
+        d_throat: f64,
+        l_inlet: f64,
+        l_convergent: f64,
+        l_throat: f64,
+        l_divergent: f64,
+        l_outlet: f64,
     ) -> Self {
         Self {
             d_inlet,
@@ -112,13 +112,13 @@ impl VenturiMeshBuilder {
     /// ```
     #[must_use]
     pub fn from_quantities(
-        d_inlet: aequitas::systems::si::quantities::Length<Real>,
-        d_throat: aequitas::systems::si::quantities::Length<Real>,
-        l_inlet: aequitas::systems::si::quantities::Length<Real>,
-        l_convergent: aequitas::systems::si::quantities::Length<Real>,
-        l_throat: aequitas::systems::si::quantities::Length<Real>,
-        l_divergent: aequitas::systems::si::quantities::Length<Real>,
-        l_outlet: aequitas::systems::si::quantities::Length<Real>,
+        d_inlet: aequitas::systems::si::quantities::Length<f64>,
+        d_throat: aequitas::systems::si::quantities::Length<f64>,
+        l_inlet: aequitas::systems::si::quantities::Length<f64>,
+        l_convergent: aequitas::systems::si::quantities::Length<f64>,
+        l_throat: aequitas::systems::si::quantities::Length<f64>,
+        l_divergent: aequitas::systems::si::quantities::Length<f64>,
+        l_outlet: aequitas::systems::si::quantities::Length<f64>,
     ) -> Self {
         Self::new(
             d_inlet.into_base(),
@@ -178,7 +178,7 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
     let inlet_region = RegionId::from_usize(1);
     let outlet_region = RegionId::from_usize(2);
 
-    let radius_at = |z: Real| -> Real {
+    let radius_at = |z: f64| -> f64 {
         let (r_in, r_th) = (d_in / 2.0, d_th / 2.0);
         let (z1, z2, z3, z4) = (
             inlet_length,
@@ -204,10 +204,10 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
     let mut ring_offsets: Vec<usize> = Vec::with_capacity(nx + 1);
     ring_offsets.push(0);
     for i in 0..nx {
-        let z = total_l * Real::from_count(i) / Real::from_count(nx - 1);
+        let z = total_l * f64::from_count(i) / f64::from_count(nx - 1);
         let r = radius_at(z);
         for ia in 0..n_ang {
-            let theta = std::f64::consts::TAU * Real::from_count(ia) / Real::from_count(n_ang);
+            let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
             let (sin_t, cos_t) = theta.sin_cos();
             ring_values.push(mesh.add_vertex(
                 Point3r::new(r * cos_t, r * sin_t, z),

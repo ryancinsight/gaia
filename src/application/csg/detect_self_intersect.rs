@@ -172,7 +172,7 @@ use tri_tri::tri_tri_intersects;
 mod tests {
     use super::tri_tri::tri_tri_intersects;
     use super::*;
-    use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+    use crate::domain::core::scalar::{Point3r, Vector3r};
     use crate::infrastructure::storage::face_store::FaceData;
 
     fn pool_with_verts(
@@ -356,7 +356,7 @@ mod tests {
     }
 
     /// Triangle in the plane `z = 0`, `scale` on a side.
-    fn flat_triangle(scale: Real) -> [Point3r; 3] {
+    fn flat_triangle(scale: f64) -> [Point3r; 3] {
         [
             Point3r::new(0.0, 0.0, 0.0),
             Point3r::new(scale, 0.0, 0.0),
@@ -370,7 +370,7 @@ mod tests {
     /// With `tilt = 1e-12` the normals are `sin²θ ≈ 1e-24` apart: far below the
     /// parallel threshold, and shallow enough that an unnormalised parallel test
     /// (`|n₁ × n₂|² ∝ L⁸`) crosses its own threshold between scales.
-    fn crossing_triangle(scale: Real, tilt: Real) -> [Point3r; 3] {
+    fn crossing_triangle(scale: f64, tilt: f64) -> [Point3r; 3] {
         let s = tilt;
         [
             Point3r::new(0.4 * scale, -0.2 * scale, -0.2 * scale * s),

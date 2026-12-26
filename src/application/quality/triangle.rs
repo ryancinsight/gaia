@@ -7,7 +7,7 @@
 //! interior angles **exactly once** per triangle.  Previously each function
 //! recomputed the same six normalized edge vectors independently.
 
-use crate::domain::core::scalar::{Point3r, Real, Scalar};
+use crate::domain::core::scalar::{Point3r, Scalar};
 use eunomia::{NumericElement, RealField};
 
 // ── Private helper ─────────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ pub(crate) fn max_angle_native<T: Scalar>(
 /// Range: 0 (equilateral) → 1 (degenerate).
 ///
 /// Computed from a single `triangle_angles` call — min and max are
-/// both extracted from the same `[Real; 3]` array, avoiding the prior 2×
+/// both extracted from the same `[f64; 3]` array, avoiding the prior 2×
 /// angle computation overhead.
 #[inline]
 #[must_use]
@@ -193,7 +193,7 @@ pub(crate) fn edge_length_ratio_native<T: Scalar>(
 /// Other tools normalize it to 1; [`verdict_aspect_ratio`] is one such metric.
 #[inline]
 #[must_use]
-pub fn aspect_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
+pub fn aspect_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
     aspect_ratio_native(a, b, c)
 }
 
@@ -239,28 +239,28 @@ pub fn verdict_aspect_ratio<T: Scalar>(
 /// Minimum interior angle of a triangle (in radians).
 #[inline]
 #[must_use]
-pub fn min_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
+pub fn min_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
     min_angle_native(a, b, c)
 }
 
 /// Maximum interior angle of a triangle (in radians).
 #[inline]
 #[must_use]
-pub fn max_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
+pub fn max_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
     max_angle_native(a, b, c)
 }
 
 /// Equiangle skewness: deviation from an equilateral triangle.
 #[inline]
 #[must_use]
-pub fn equiangle_skewness(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
+pub fn equiangle_skewness(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
     equiangle_skewness_native(a, b, c)
 }
 
 /// Edge length ratio: `shortest_edge / longest_edge`.
 #[inline]
 #[must_use]
-pub fn edge_length_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
+pub fn edge_length_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
     edge_length_ratio_native(a, b, c)
 }
 
@@ -269,7 +269,7 @@ pub fn edge_length_ratio(a: &Point3r, b: &Point3r, c: &Point3r) -> Real {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::core::scalar::{Point3r, Real};
+    use crate::domain::core::scalar::Point3r;
 
     fn equilateral() -> (Point3r, Point3r, Point3r) {
         use std::f64::consts::SQRT_2;
@@ -290,7 +290,7 @@ mod tests {
     fn triangle_angles_sum_to_pi_for_equilateral() {
         let (a, b, c) = equilateral();
         let angles = triangle_angles(&a, &b, &c);
-        let sum: Real = angles.iter().sum();
+        let sum: f64 = angles.iter().sum();
         assert!(
             (sum - std::f64::consts::PI).abs() < 1e-10,
             "angle sum {sum} should be π"

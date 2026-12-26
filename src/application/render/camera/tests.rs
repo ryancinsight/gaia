@@ -28,7 +28,7 @@ fn default_view_is_horizontal_along_negative_y() {
 fn basis_is_orthonormal_at_many_angles() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
     for step in -30..=30 {
-        let angle = Real::from(step) * 0.1;
+        let angle = f64::from(step) * 0.1;
         cam.orbit(angle, angle * 0.5);
         let (r, u, f) = (cam.right(), cam.up(), cam.forward());
         for (name, v) in [("right", r), ("up", u), ("forward", f)] {
@@ -193,7 +193,7 @@ fn fit_frames_every_corner_of_the_bounds() {
     }
 }
 
-fn corners(bounds: &Aabb<Real>) -> [Point3r; 8] {
+fn corners(bounds: &Aabb<f64>) -> [Point3r; 8] {
     let (lo, hi) = (bounds.min, bounds.max);
     [
         Point3r::new(lo.x, lo.y, lo.z),
@@ -249,7 +249,7 @@ fn fit_sphere_frames_the_sphere() {
 
 /// Six surface points: the sphere's extent along each world axis. The silhouette
 /// is the true worst case, so these are inside it.
-fn surface_probes(center: Point3r, radius: Real) -> [Point3r; 6] {
+fn surface_probes(center: Point3r, radius: f64) -> [Point3r; 6] {
     [
         center + Vector3r::new(radius, 0.0, 0.0),
         center + Vector3r::new(-radius, 0.0, 0.0),

@@ -44,7 +44,7 @@ fn cut(points: &[Place]) -> Vec<[Place; 3]> {
     )]
     let floats: Vec<Point3r> = points
         .iter()
-        .map(|&[x, y]| Point3r::new(x as Real, y as Real, 0.0))
+        .map(|&[x, y]| Point3r::new(x as f64, y as f64, 0.0))
         .collect();
     let mut triangulator = PolygonTriangulator::default();
     let triangles = triangulator.triangulate(&floats);
@@ -115,10 +115,7 @@ fn polygon(rng: &mut StdRng, count: usize, size: i64) -> Option<Vec<Place>> {
         clippy::cast_precision_loss,
         reason = "the coordinates are far below 2^53"
     )]
-    let floats = points
-        .iter()
-        .map(|&[x, y]| [x as Real, y as Real])
-        .collect();
+    let floats = points.iter().map(|&[x, y]| [x as f64, y as f64]).collect();
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the coordinates are integers that were converted above"

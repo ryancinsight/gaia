@@ -43,7 +43,6 @@
 //!     RETURN t  // q is inside t (or on its boundary)
 //! ```
 
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{orient_2d, Orientation};
 use leto::geometry::Point2;
 
@@ -71,7 +70,7 @@ fn classify_triangle_location(
     vertices: &[PslgVertex],
     tri: &Triangle,
     tid: TriangleId,
-    q: &Point2<Real>,
+    q: &Point2<f64>,
 ) -> WalkStep {
     let v0 = &vertices[tri.vertices[0].idx()];
     let v1 = &vertices[tri.vertices[1].idx()];
@@ -123,8 +122,8 @@ pub(in crate::application::delaunay::dim2::triangulation) fn locate_with_visited
     vertices: &[PslgVertex],
     triangles: &[Triangle],
     start: TriangleId,
-    qx: Real,
-    qy: Real,
+    qx: f64,
+    qy: f64,
     mut mark_visited: F,
 ) -> Option<Location>
 where
@@ -175,8 +174,8 @@ pub fn locate(
     vertices: &[PslgVertex],
     triangles: &[Triangle],
     start: TriangleId,
-    qx: Real,
-    qy: Real,
+    qx: f64,
+    qy: f64,
 ) -> Option<Location> {
     let mut visited = vec![false; triangles.len()];
     locate_with_visited(vertices, triangles, start, qx, qy, |idx| {

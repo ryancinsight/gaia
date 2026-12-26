@@ -12,7 +12,6 @@
 //! unique circumscribed circle.
 
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{orient_2d, Orientation};
 
 /// Compute the circumcenter of triangle `(a, b, c)`.
@@ -23,7 +22,7 @@ use crate::domain::geometry::predicates::{orient_2d, Orientation};
 ///
 /// Returns `None` if the three points are collinear (degenerate triangle).
 #[must_use]
-pub fn circumcenter(a: &PslgVertex, b: &PslgVertex, c: &PslgVertex) -> Option<(Real, Real)> {
+pub fn circumcenter(a: &PslgVertex, b: &PslgVertex, c: &PslgVertex) -> Option<(f64, f64)> {
     // Using the formula from Shewchuk's "Triangle" library.
     let ax = a.x - c.x;
     let ay = a.y - c.y;
@@ -82,8 +81,8 @@ pub fn off_center(
     a: &PslgVertex,
     b: &PslgVertex,
     c: &PslgVertex,
-    ratio_bound: Real,
-) -> Option<(Real, Real)> {
+    ratio_bound: f64,
+) -> Option<(f64, f64)> {
     let (ab, bc, ca) = (a.dist_sq(b), b.dist_sq(c), c.dist_sq(a));
     let (p, q, apex) = if ab <= bc && ab <= ca {
         (a, b, c)

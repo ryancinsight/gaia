@@ -4,7 +4,7 @@ use super::super::parameter::uniform_parameter;
 use super::super::ratio::{rational_value, scaled_rational_sum};
 use super::validate::validate_surface_dims;
 use super::{BSplineSurface, ControlGrid, SurfaceError, WeightGrid};
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::{Point3, UnitVector3, Vector3};
 
@@ -19,7 +19,7 @@ use leto::geometry::{Point3, UnitVector3, Vector3};
 ///
 /// Exact conics (spheres, cylinders) arise from specific weight configurations.
 #[derive(Clone, Debug)]
-pub struct NurbsSurface<T = Real> {
+pub struct NurbsSurface<T = f64> {
     /// Control point grid.
     pub control_grid: ControlGrid<T>,
     /// Positive weight at each control point.

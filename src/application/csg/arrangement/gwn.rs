@@ -118,8 +118,6 @@ pub fn gwn<T: Scalar>(
 ) -> T {
     let mut solid_angle_sum = T::ZERO;
     let near_sq = <T as Scalar>::from_f64(f64::MIN_POSITIVE);
-    let one_e_30 = <T as Scalar>::from_f64(GWN_DENOMINATOR_GUARD);
-    let two = T::from_int(2);
     let four_pi = <T as Scalar>::from_f64(4.0 * std::f64::consts::PI);
 
     for face in faces {
@@ -136,35 +134,28 @@ pub fn gwn<T: Scalar>(
             continue;
         }
 
-        let la = va.norm();
-        let lb = vb.norm();
-        let lc = vc.norm();
-
-        let num = va.dot(vb.cross(vc));
-        let den = la * lb * lc + va.dot(vb) * lc + vb.dot(vc) * la + vc.dot(va) * lb;
-
-        if (den).abs() > one_e_30 || (num).abs() > one_e_30 {
-            solid_angle_sum += two * (num).atan2(den);
-        }
+        solid_angle_sum += solid_angle(va, vb, vc);
     }
     (solid_angle_sum / four_pi).clamp(-T::ONE, T::ONE)
 }
 
 #[inline]
-fn solid_angle_f64(
-    va: leto::geometry::Vector3<f64>,
-    vb: leto::geometry::Vector3<f64>,
-    vc: leto::geometry::Vector3<f64>,
-) -> f64 {
+fn solid_angle<T: eunomia::RealField + eunomia::FloatElement + Copy>(
+    va: leto::geometry::Vector3<T>,
+    vb: leto::geometry::Vector3<T>,
+    vc: leto::geometry::Vector3<T>,
+) -> T {
     let la = va.norm();
     let lb = vb.norm();
     let lc = vc.norm();
     let num = va.dot(vb.cross(vc));
     let den = la * lb * lc + va.dot(vb) * lc + vb.dot(vc) * la + vc.dot(va) * lb;
-    if den.abs() > GWN_DENOMINATOR_GUARD || num.abs() > GWN_DENOMINATOR_GUARD {
-        2.0 * num.atan2(den)
+    let guard = <T as eunomia::FloatElement>::from_f64(GWN_DENOMINATOR_GUARD);
+    let two = <T as eunomia::FloatElement>::from_integer(2);
+    if den.abs() > guard || num.abs() > guard {
+        two * num.atan2(den)
     } else {
-        0.0
+        T::ZERO
     }
 }
 
@@ -205,7 +196,7 @@ pub(crate) fn gwn_prepared(query: &Point3r, faces: &[PreparedFace]) -> f64 {
     let mut solid_angle_sum = 0.0_f64;
     for face in faces {
         if let Some((va, vb, vc)) = vertex_offsets(query, face) {
-            solid_angle_sum += solid_angle_f64(va, vb, vc);
+            solid_angle_sum += solid_angle(va, vb, vc);
         }
     }
     (solid_angle_sum / (4.0 * std::f64::consts::PI)).clamp(-1.0, 1.0)
@@ -240,7 +231,7 @@ pub(crate) fn gwn_bounded_prepared(query: &Point3r, faces: &[PreparedFace]) -> f
     let max_omega = 2.0 * std::f64::consts::PI - GWN_SOLID_ANGLE_CLIP;
     for face in faces {
         if let Some((va, vb, vc)) = vertex_offsets(query, face) {
-            let omega = solid_angle_f64(va, vb, vc);
+            let omega = solid_angle(va, vb, vc);
             solid_angle_sum += omega.clamp(-max_omega, max_omega);
         }
     }

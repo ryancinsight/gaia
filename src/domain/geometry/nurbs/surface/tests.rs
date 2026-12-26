@@ -1,9 +1,9 @@
 use super::super::knot::KnotVector;
 use super::*;
-use crate::domain::core::scalar::{Point3r, Real, Scalar, Vector3r};
+use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use leto::geometry::Point3;
 
-fn pt(x: Real, y: Real, z: Real) -> Point3r {
+fn pt(x: f64, y: f64, z: f64) -> Point3r {
     Point3r::new(x, y, z)
 }
 
@@ -94,8 +94,8 @@ fn nurbs_unit_weight_matches_bspline() {
     let ns = NurbsSurface::from_bspline(bs.clone());
     for i in 0..=5 {
         for j in 0..=5 {
-            let u = Real::from(i) / 5.0;
-            let v = Real::from(j) / 5.0;
+            let u = f64::from(i) / 5.0;
+            let v = f64::from(j) / 5.0;
             let pb = bs.point(u, v);
             let pn = ns.point(u, v);
             assert!(

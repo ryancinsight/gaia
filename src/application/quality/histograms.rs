@@ -11,15 +11,15 @@
 //!
 //! Sturges, H.A. (1926). "The Choice of a Class Interval". *JASA* 21(153): 65-66.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::{FloatElement, NumericElement};
 
 /// Compute the exact p-th percentile (0.0 = min, 1.0 = max) from a slice of values.
 ///
 /// Non-finite values (NaN, +/-Inf) are ignored.
 #[must_use]
-pub fn exact_percentile(values: &[Real], p: f64) -> Option<Real> {
-    exact_percentile_scalar::<Real>(values, p)
+pub fn exact_percentile(values: &[f64], p: f64) -> Option<f64> {
+    exact_percentile_scalar::<f64>(values, p)
 }
 
 /// Generic exact percentile over any `T: Scalar`.
@@ -49,7 +49,7 @@ pub(crate) fn exact_percentile_scalar<T: Scalar>(values: &[T], p: f64) -> Option
     Some(finite[target_idx])
 }
 
-// ── Public histogram (Real = f64) ──────────────────────────────────────────────
+// ── Public histogram (f64) ──────────────────────────────────────────────
 
 /// Fixed-width histogram over a set of scalar values.
 ///
@@ -62,11 +62,11 @@ pub struct Histogram {
     /// Per-bin counts.
     pub bins: Vec<usize>,
     /// Bin boundary values; length = `bins.len() + 1`.
-    pub edges: Vec<Real>,
+    pub edges: Vec<f64>,
     /// Minimum value observed.
-    pub min: Real,
+    pub min: f64,
     /// Maximum value observed.
-    pub max: Real,
+    pub max: f64,
 }
 
 impl Histogram {
@@ -77,7 +77,7 @@ impl Histogram {
     /// All finite values are bucketed. Non-finite values (NaN, +/-Inf) are silently
     /// skipped so that degenerate triangle metrics do not corrupt the histogram.
     #[must_use]
-    pub fn compute(values: &[Real], n_bins: usize) -> Option<Self> {
+    pub fn compute(values: &[f64], n_bins: usize) -> Option<Self> {
         HistogramT::compute(values, n_bins).map(HistogramT::into_real_histogram)
     }
 
@@ -89,7 +89,7 @@ impl Histogram {
 
     /// Bin width (uniform).
     #[must_use]
-    pub fn bin_width(&self) -> Real {
+    pub fn bin_width(&self) -> f64 {
         if self.edges.len() < 2 {
             return 0.0;
         }
@@ -98,7 +98,7 @@ impl Histogram {
 
     /// Bin midpoint for bin index `i`.
     #[must_use]
-    pub fn midpoint(&self, i: usize) -> Real {
+    pub fn midpoint(&self, i: usize) -> f64 {
         0.5 * (self.edges[i] + self.edges[i + 1])
     }
 }
@@ -229,8 +229,8 @@ impl<T: Scalar> HistogramT<T> {
     }
 }
 
-impl HistogramT<Real> {
-    /// Convert into the public `Histogram` type (zero-cost for `Real = f64`).
+impl HistogramT<f64> {
+    /// Convert into the public `Histogram` type (zero-cost for `f64`).
     fn into_real_histogram(self) -> Histogram {
         Histogram {
             bins: self.bins,
@@ -247,7 +247,7 @@ mod tests {
 
     #[test]
     fn histogram_uniform_values_fills_all_bins() {
-        let values: Vec<Real> = (0..100).map(Real::from).collect();
+        let values: Vec<f64> = (0..100).map(f64::from).collect();
         let h = Histogram::compute(&values, 10).unwrap();
         assert_eq!(h.bins.len(), 10);
         for &count in &h.bins {
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn exact_percentile_median_is_exact() {
-        let values: Vec<Real> = (0..=100).map(Real::from).collect();
+        let values: Vec<f64> = (0..=100).map(f64::from).collect();
         let p50 = exact_percentile(&values, 0.5).unwrap();
         assert!(
             (p50 - 50.0).abs() < 1e-12,

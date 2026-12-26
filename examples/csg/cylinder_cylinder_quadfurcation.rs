@@ -36,7 +36,7 @@ use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 use gaia::application::csg::boolean::BooleanOp;
 use gaia::application::csg::CsgNode;
 use gaia::application::watertight::check::check_watertight;
-use gaia::domain::core::scalar::{Point3r, Real};
+use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{Cylinder, PrimitiveMesh};
 use gaia::domain::topology::connectivity::connected_components;
 use gaia::domain::topology::AdjacencyGraph;
@@ -132,8 +132,8 @@ fn build_quadfurcation() -> Result<Vec<IndexedMesh>, Box<dyn std::error::Error>>
         segments: SEGS,
     }
     .build()?;
-    let rot = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let iso = Isometry3::from_parts(Translation3::new(-H_TRUNK, 0.0, 0.0), rot);
@@ -161,8 +161,8 @@ fn make_branch_planar(angle_from_x: f64) -> Result<IndexedMesh, Box<dyn std::err
         segments: SEGS,
     }
     .build()?;
-    let rot = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(angle_from_x - std::f64::consts::FRAC_PI_2),
     );
     let iso = Isometry3::from_parts(Translation3::new(0.0, 0.0, 0.0), rot);
@@ -229,7 +229,7 @@ fn report(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128, expected_
         n.outward_faces,
         n.inward_faces,
         if mesh.face_count() > 0 {
-            n.inward_faces as Real / mesh.face_count() as Real * 100.0
+            n.inward_faces as f64 / mesh.face_count() as f64 * 100.0
         } else {
             0.0
         },

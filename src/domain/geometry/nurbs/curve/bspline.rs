@@ -2,7 +2,7 @@ use super::super::basis::{eval_basis_and_deriv_to_slice, eval_basis_to_slice};
 use super::super::knot::KnotVector;
 use super::super::parameter::uniform_parameter;
 use super::CurveError;
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::Vector as SVector;
 
@@ -29,7 +29,7 @@ use leto::geometry::Vector as SVector;
 /// C(t): ════════════════════════════════  (t ∈ [ξ₀, ξₘ])
 /// ```
 #[derive(Clone, Debug)]
-pub struct BSplineCurve<const D: usize, T = Real> {
+pub struct BSplineCurve<const D: usize, T = f64> {
     /// Control points in D-dimensional space.
     pub(super) control_points: Vec<SVector<T, D>>,
     /// Validated knot vector.

@@ -52,7 +52,7 @@ use leto::geometry::{Isometry3, UnitQuaternion, Vector3};
 use gaia::application::csg::boolean::BooleanOp;
 use gaia::application::csg::CsgNode;
 use gaia::application::watertight::check::check_watertight;
-use gaia::domain::core::scalar::{Point3r, Real};
+use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{Cylinder, PrimitiveMesh};
 use gaia::domain::topology::connectivity::connected_components;
 use gaia::domain::topology::AdjacencyGraph;
@@ -115,8 +115,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             segments: 64,
         }
         .build()?;
-        let rot = UnitQuaternion::<Real>::from_axis_angle(
-            Vector3::<Real>::z_axis(),
+        let rot = UnitQuaternion::<f64>::from_axis_angle(
+            Vector3::<f64>::z_axis(),
             Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2), // +Y → +X
         );
         CsgNode::Transform {
@@ -266,7 +266,7 @@ fn report(
         n.outward_faces,
         n.inward_faces,
         if mesh.face_count() > 0 {
-            n.inward_faces as Real / mesh.face_count() as Real * 100.0
+            n.inward_faces as f64 / mesh.face_count() as f64 * 100.0
         } else {
             0.0
         },

@@ -12,14 +12,13 @@ use super::snap_round;
 use crate::application::csg::diagnostics::trace_enabled;
 use crate::application::welding::GridCell;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::Real;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
 // Arrangement seam repair currently runs inside Gaia's default-precision CSG
-// kernel, so these helpers intentionally stay on `Real`/`VertexPool` rather
+// kernel, so these helpers intentionally stay on `f64`/`VertexPool` rather
 // than introducing a second scalar seam for tolerance-based repair passes.
-fn cell_key(p: &leto::geometry::Point3<Real>, inv_cell: Real) -> GridCell {
+fn cell_key(p: &leto::geometry::Point3<f64>, inv_cell: f64) -> GridCell {
     GridCell::from_point_round(p, inv_cell)
 }
 
@@ -45,7 +44,7 @@ fn cell_key(p: &leto::geometry::Point3<Real>, inv_cell: Real) -> GridCell {
 )]
 fn build_mutual_nearest_merge_map(
     bnd_verts: &[VertexId],
-    max_dist_sq: Real,
+    max_dist_sq: f64,
     pool: &VertexPool,
 ) -> HashMap<VertexId, VertexId> {
     if bnd_verts.len() < 2 || max_dist_sq <= 0.0 {
@@ -124,7 +123,7 @@ fn build_mutual_nearest_merge_map(
 )]
 fn build_greedy_nearest_merge_map(
     bnd_verts: &[VertexId],
-    max_dist_sq: Real,
+    max_dist_sq: f64,
     pool: &VertexPool,
 ) -> HashMap<VertexId, VertexId> {
     if bnd_verts.len() < 2 || max_dist_sq <= 0.0 {
@@ -307,8 +306,8 @@ pub(crate) fn stitch_boundary_seams(faces: &mut Vec<FaceData>, pool: &VertexPool
         let avg_len_sq = boundary_edges
             .iter()
             .map(|&(vi, vj)| (pool.position(vj) - pool.position(vi)).norm_squared())
-            .sum::<Real>()
-            / Real::from_count(boundary_edges.len().max(1));
+            .sum::<f64>()
+            / f64::from_count(boundary_edges.len().max(1));
         let wide_tol_sq = (avg_len_sq * 0.25).min(0.01); // (0.5 * avg_len)^2, capped at 0.1
 
         let mut merge_map = build_mutual_nearest_merge_map(&bnd_verts, wide_tol_sq, pool);
@@ -344,7 +343,7 @@ pub(crate) fn stitch_boundary_seams_conservative(faces: &mut Vec<FaceData>, pool
     // Hard cap: never merge edges longer than 0.02 units.
     // This closes residual seam gaps exposed by patch cleanup without
     // collapsing macroscopic geometry across a tube cross-section.
-    const MAX_THRESHOLD_SQ: Real = 4e-4; // 0.02^2
+    const MAX_THRESHOLD_SQ: f64 = 4e-4; // 0.02^2
 
     for iter_idx in 0..4_usize {
         #[cfg(not(test))]
@@ -435,7 +434,7 @@ mod tests {
 
     fn build_greedy_nearest_merge_map_bruteforce_reference(
         bnd_verts: &[VertexId],
-        max_dist_sq: Real,
+        max_dist_sq: f64,
         pool: &VertexPool,
     ) -> HashMap<VertexId, VertexId> {
         let mut merge_map: HashMap<VertexId, VertexId> = HashMap::new();

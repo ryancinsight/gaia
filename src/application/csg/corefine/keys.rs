@@ -4,7 +4,7 @@ use super::{PointBits3, EDGE_EPS, WELD_TOL_SQ};
 use crate::application::csg::intersect::SnapSegment;
 use crate::domain::core::constants::DEGENERATE_NORMAL_REL_SQ;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::HashMap;
@@ -61,7 +61,7 @@ pub(super) fn canonical_edge_key(u: VertexId, v: VertexId) -> (VertexId, VertexI
 /// constraint edges `{Vᵢ,S₁},{S₁,S₂},…,{Sₖ,Vᵢ₊₁}` are identical across
 /// all faces.  The CDT honours constraint edges exactly (Shewchuk predicates),
 /// so adjacent faces produce matching triangulation along the seam. ∎
-pub type SeamVertexMap = HashMap<(VertexId, VertexId), Vec<(Real, VertexId)>>;
+pub type SeamVertexMap = HashMap<(VertexId, VertexId), Vec<(f64, VertexId)>>;
 
 /// Build a global [`SeamVertexMap`] from all faces and their snap-segments.
 ///

@@ -18,7 +18,6 @@ use std::hint::black_box;
 use gaia::application::welding::MeshWelder;
 use gaia::domain::core::index::VertexId;
 use gaia::domain::core::scalar::Point3r;
-use gaia::domain::core::scalar::Real;
 use gaia::domain::core::scalar::Scalar;
 use gaia::infrastructure::storage::face_store::{FaceData, FaceStore};
 
@@ -28,7 +27,7 @@ use gaia::infrastructure::storage::face_store::{FaceData, FaceStore};
 fn unwelded_grid(n: usize) -> (Vec<Point3r>, FaceStore) {
     let mut positions = Vec::with_capacity(n * n * 6);
     let mut faces = FaceStore::with_capacity(n * n * 2);
-    let mut push_tri = |a: [Real; 3], b: [Real; 3], c: [Real; 3], positions: &mut Vec<Point3r>| {
+    let mut push_tri = |a: [f64; 3], b: [f64; 3], c: [f64; 3], positions: &mut Vec<Point3r>| {
         let base = positions.len();
         positions.push(Point3r::new(a[0], a[1], a[2]));
         positions.push(Point3r::new(b[0], b[1], b[2]));
@@ -42,12 +41,12 @@ fn unwelded_grid(n: usize) -> (Vec<Point3r>, FaceStore) {
     for y in 0..n {
         for x in 0..n {
             let (x0, y0) = (
-                <Real as Scalar>::from_usize(x),
-                <Real as Scalar>::from_usize(y),
+                <f64 as Scalar>::from_usize(x),
+                <f64 as Scalar>::from_usize(y),
             );
             let (x1, y1) = (
-                <Real as Scalar>::from_usize(x + 1),
-                <Real as Scalar>::from_usize(y + 1),
+                <f64 as Scalar>::from_usize(x + 1),
+                <f64 as Scalar>::from_usize(y + 1),
             );
             push_tri([x0, y0, 0.0], [x1, y0, 0.0], [x1, y1, 0.0], &mut positions);
             push_tri([x0, y0, 0.0], [x1, y1, 0.0], [x0, y1, 0.0], &mut positions);

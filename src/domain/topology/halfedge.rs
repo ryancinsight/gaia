@@ -57,7 +57,6 @@
 //! disk link; boundary vertices have a half-disk link. ∎
 
 use crate::domain::core::index::{FaceKey, HalfEdgeKey, PatchKey, VertexKey};
-use crate::domain::core::scalar::Real;
 use leto::geometry::{Point3, UnitVector3, Vector3};
 
 // ── Boundary patch types ──────────────────────────────────────────────────────
@@ -211,7 +210,7 @@ pub struct HalfEdgeData {
 #[derive(Debug, Clone)]
 pub struct VertexData {
     /// Position in 3D space.
-    pub position: Point3<Real>,
+    pub position: Point3<f64>,
 
     /// Any outgoing half-edge from this vertex.
     ///
@@ -225,7 +224,7 @@ impl VertexData {
     ///
     /// The `half_edge` field must be updated before any topology traversal.
     #[must_use]
-    pub fn new(position: Point3<Real>) -> Self {
+    pub fn new(position: Point3<f64>) -> Self {
         // Use a dummy key; the mesh builder overwrites this immediately.
         Self {
             position,
@@ -268,13 +267,13 @@ pub struct FaceData {
     ///
     /// Cached for performance. Recompute via cross product of face edges
     /// whenever vertex positions change.
-    pub normal: UnitVector3<Real>,
+    pub normal: UnitVector3<f64>,
 }
 
 impl FaceData {
     /// Create face data with a given entry half-edge and precomputed normal.
     #[must_use]
-    pub fn new(half_edge: HalfEdgeKey, normal: UnitVector3<Real>) -> Self {
+    pub fn new(half_edge: HalfEdgeKey, normal: UnitVector3<f64>) -> Self {
         Self {
             half_edge,
             patch: None,

@@ -7,7 +7,7 @@
 //! instrument over an anatomy, a part over its fixture — occlude each other
 //! correctly whatever order they are drawn in.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 
 use super::super::transform::{to_homogeneous, transform, Mat4};
 use super::clip::{clip_against_near_plane, ClipVertex};
@@ -47,7 +47,7 @@ impl Default for FrameSettings {
 pub(super) struct ViewState {
     pub(super) eye: Point3r,
     pub(super) forward: Vector3r,
-    pub(super) near: Real,
+    pub(super) near: f64,
     pub(super) view_projection: Mat4,
 }
 
@@ -57,7 +57,7 @@ pub(super) struct ViewState {
 pub struct Frame<'a, T: ColorTarget + ?Sized> {
     pub(super) width: u32,
     pub(super) height: u32,
-    pub(super) depth: &'a mut [Real],
+    pub(super) depth: &'a mut [f64],
     pub(super) target: &'a mut T,
     /// The renderer's per-vertex lighting cache, reused across draws and
     /// frames so per-vertex shading allocates only when a mesh outgrows it.
@@ -103,7 +103,7 @@ impl<T: ColorTarget + ?Sized> Frame<'_, T> {
     /// The depth buffer, row-major, holding `1/w` per pixel; zero where
     /// nothing has been drawn yet.
     #[must_use]
-    pub fn depth(&self) -> &[Real] {
+    pub fn depth(&self) -> &[f64] {
         self.depth
     }
 
@@ -217,12 +217,12 @@ impl<T: ColorTarget + ?Sized> Frame<'_, T> {
     fn raster<F, const N: usize>(
         &mut self,
         positions: &[Point3r; 3],
-        varyings: [[Real; N]; 3],
+        varyings: [[f64; N]; 3],
         view: &ViewState,
         stats: &mut RenderStats,
         mut shade: F,
     ) where
-        F: FnMut(&[ScreenVertex<N>; 3], [Real; 3]) -> T::Pixel,
+        F: FnMut(&[ScreenVertex<N>; 3], [f64; 3]) -> T::Pixel,
     {
         let vertex = |i: usize| ClipVertex {
             position: transform(&view.view_projection, &to_homogeneous(&positions[i])),
@@ -363,7 +363,7 @@ impl FaceShader for FlatLit<'_> {
 
 /// An unlit entry of the per-vertex cache. Lighting is clamped to `[0, 1]`,
 /// so a lit entry is never NaN.
-const UNLIT: Rgb = [Real::NAN; 3];
+const UNLIT: Rgb = [f64::NAN; 3];
 
 /// Phong-family lighting at the vertices, interpolated across the face.
 ///

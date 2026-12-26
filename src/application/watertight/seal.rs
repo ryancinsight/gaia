@@ -1,7 +1,7 @@
 //! Boundary sealing: close holes in an otherwise-manifold mesh.
 
 use crate::domain::core::index::{RegionId, VertexId};
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::topology::boundary_loops;
 use crate::infrastructure::storage::edge_store::EdgeStore;
 use crate::infrastructure::storage::face_store::{FaceData, FaceStore};
@@ -77,7 +77,7 @@ pub fn seal_boundary_loops(
         for &vid in boundary_loop {
             sum += *vertex_pool.position(vid).coords();
         }
-        let centroid = Point3r::from_coords(sum / Real::from_count(boundary_loop.len()));
+        let centroid = Point3r::from_coords(sum / f64::from_count(boundary_loop.len()));
 
         let centroid_id = vertex_pool.insert_or_weld(centroid, Vector3r::zeros());
 

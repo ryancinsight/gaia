@@ -12,12 +12,12 @@ use crate::application::csg::intersect::SnapSegment;
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
 use crate::domain::core::constants::{DEGENERATE_NORMAL_REL_SQ, DEGENERATE_SEGMENT_REL_SQ};
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::{HashMap, HashSet};
 
-pub(super) type EdgeSteiner = (Real, VertexId);
+pub(super) type EdgeSteiner = (f64, VertexId);
 pub(super) type EdgeSteinerLists = [Vec<EdgeSteiner>; 3];
 
 pub(super) struct FaceProjection {
@@ -26,7 +26,7 @@ pub(super) struct FaceProjection {
     pub(super) face_n_unit: Vector3r,
     pub(super) axis_u: usize,
     pub(super) axis_v: usize,
-    pub(super) max_edge_sq: Real,
+    pub(super) max_edge_sq: f64,
 }
 
 pub(super) struct InteriorVertexBuffers<'a> {
@@ -43,9 +43,9 @@ pub(super) struct EdgeSteinerBuffers<'a> {
 pub(super) struct PslgBuffers<'a> {
     pub(super) vid_to_pslg: &'a mut HashMap<VertexId, PslgVertexId>,
     pub(super) pslg_to_vid: &'a mut Vec<VertexId>,
-    pub(super) unique_pts: &'a mut Vec<[Real; 2]>,
+    pub(super) unique_pts: &'a mut Vec<[f64; 2]>,
     pub(super) pslg_edges: &'a mut Vec<(usize, usize)>,
-    pub(super) on_edge: &'a mut Vec<(Real, usize)>,
+    pub(super) on_edge: &'a mut Vec<(f64, usize)>,
 }
 
 // ── Main entry point ─────────────────────────────────────────────────────────

@@ -31,14 +31,14 @@ use std::io::BufWriter;
 use std::time::Instant;
 
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp, CsgNode};
-use gaia::domain::core::scalar::{Point3r, Real};
+use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
 use gaia::{analyze_normals, Cube, IndexedMesh};
 
 // BSP-cut flat-face fragments inherit zero-length vertex normals → low alignment is expected.
 // We validate geometry via exact volume instead; alignment is informational only.
-const MIN_FACE_VERTEX_ALIGN_MEAN: Real = 0.05;
+const MIN_FACE_VERTEX_ALIGN_MEAN: f64 = 0.05;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=================================================================");
@@ -148,8 +148,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn report_mesh(
     name: &str,
     mesh: &mut IndexedMesh,
-    expected_volume: Real,
-    vol_tol: Real,
+    expected_volume: f64,
+    vol_tol: f64,
     out_dir: &std::path::Path,
     t0: std::time::Instant,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -158,7 +158,7 @@ fn report_mesh(
     let normals = analyze_normals(mesh);
     let total = mesh.face_count();
     let inward_frac = if total > 0 {
-        normals.inward_faces as Real / total as Real
+        normals.inward_faces as f64 / total as f64
     } else {
         1.0
     };

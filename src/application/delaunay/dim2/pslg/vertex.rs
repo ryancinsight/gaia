@@ -10,25 +10,25 @@
 
 use std::fmt;
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 
 /// A 2-D vertex position for the Delaunay triangulation.
 ///
 /// Stored contiguously in the PSLG vertex pool. Coordinates use `T`; `f64` is
 /// the default precision.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PslgVertex<T = Real> {
+pub struct PslgVertex<T = f64> {
     /// X-coordinate.
     pub x: T,
     /// Y-coordinate.
     pub y: T,
 }
 
-impl PslgVertex<Real> {
+impl PslgVertex<f64> {
     /// Create a new vertex at `(x, y)`.
     #[inline]
     #[must_use]
-    pub fn new(x: Real, y: Real) -> Self {
+    pub fn new(x: f64, y: f64) -> Self {
         Self { x, y }
     }
 }

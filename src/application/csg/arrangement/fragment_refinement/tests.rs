@@ -6,7 +6,7 @@ fn build_cross_mesh_merge_map_reference(
     pure_a: &[VertexId],
     pure_b: &[VertexId],
     pool: &VertexPool,
-    tol_sq: Real,
+    tol_sq: f64,
 ) -> HashMap<VertexId, VertexId> {
     if pure_a.is_empty() || pure_b.is_empty() {
         return HashMap::new();

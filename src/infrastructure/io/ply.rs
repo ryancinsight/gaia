@@ -12,7 +12,7 @@ use std::io::{BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{RegionId, VertexId};
-use crate::domain::core::scalar::{Point3r, Real, Scalar, Vector3r};
+use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::geometry::polygon::PolygonTriangulator;
 use crate::domain::mesh::IndexedMesh;
 
@@ -265,7 +265,7 @@ fn read_vertices<'header, S: RecordSource<'header>>(
     };
     for ordinal in 0..element.count {
         source.begin_record(element)?;
-        let mut fields: [Real; VERTEX_FIELDS.len()] = [0.0; VERTEX_FIELDS.len()];
+        let mut fields: [f64; VERTEX_FIELDS.len()] = [0.0; VERTEX_FIELDS.len()];
         for column in &columns {
             match *column {
                 VertexColumn::Keep(field, scalar) => fields[field] = source.real(scalar)?,

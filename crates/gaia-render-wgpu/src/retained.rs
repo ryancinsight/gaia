@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gaia::application::render::ShadingMode;
-use gaia::domain::core::scalar::Real;
 use gaia::domain::mesh::IndexedMesh;
 
 use crate::math::{append_colored_mesh_vertices, append_mesh_vertices};
@@ -240,7 +239,7 @@ impl RetainedMeshCache {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         mesh_key: u64,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         shading: ShadingMode,
     ) -> Result<Option<RetainedMesh>, String> {
         self.get_or_upload_colored(device, queue, mesh_key, mesh, None, shading)
@@ -260,7 +259,7 @@ impl RetainedMeshCache {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         mesh_key: u64,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: Option<&[[u8; 3]]>,
         shading: ShadingMode,
     ) -> Result<Option<RetainedMesh>, String> {
@@ -387,7 +386,7 @@ mod tests {
     use crate::math::VERTEX_STRIDE;
     use gaia::domain::core::scalar::{Point3r, Vector3r};
 
-    fn single_triangle() -> IndexedMesh<Real> {
+    fn single_triangle() -> IndexedMesh<f64> {
         let mut mesh = IndexedMesh::new();
         let a = mesh.add_vertex_unique(Point3r::new(0.0, 0.0, 0.0), Vector3r::new(0.0, 0.0, 1.0));
         let b = mesh.add_vertex_unique(Point3r::new(1.0, 0.0, 0.0), Vector3r::new(0.0, 0.0, 1.0));

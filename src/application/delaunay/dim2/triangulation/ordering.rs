@@ -30,14 +30,13 @@
 
 use crate::application::delaunay::core::scatter;
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
-use crate::domain::core::scalar::Real;
 
-fn normalized_hilbert_coord(value: Real, min: Real, range: Real, scale: u32) -> u32 {
+fn normalized_hilbert_coord(value: f64, min: f64, range: f64, scale: u32) -> u32 {
     #[expect(
         clippy::cast_possible_truncation,
         reason = "the normalized coordinate is clamped to [0, scale] before converting through a checked integer boundary"
     )]
-    fn rounded_coord(value: Real) -> u32 {
+    fn rounded_coord(value: f64) -> u32 {
         u32::try_from(value.round() as i64).expect("Hilbert coordinate fits in u32")
     }
 
@@ -61,8 +60,8 @@ pub(crate) fn insertion_order(vertices: &[PslgVertex]) -> Vec<usize> {
     }
 
     // Compute bounding box.
-    let (mut min_x, mut min_y) = (Real::INFINITY, Real::INFINITY);
-    let (mut max_x, mut max_y) = (Real::NEG_INFINITY, Real::NEG_INFINITY);
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     for v in vertices {
         if v.x < min_x {
             min_x = v.x;
