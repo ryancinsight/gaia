@@ -33,30 +33,29 @@
 //! | $0.58$ | 59.3° (near equilateral) |
 
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
-use crate::domain::core::scalar::Real;
 
 /// Law-of-sines denominator in the circumradius formula `R = abc / (4A)`.
-const CIRCUMRADIUS_AREA_FACTOR: Real = 4.0;
+const CIRCUMRADIUS_AREA_FACTOR: f64 = 4.0;
 /// Law-of-cosines denominator factor `2ab` for the interior-angle cosine.
-const LAW_OF_COSINES_DENOMINATOR_FACTOR: Real = 2.0;
+const LAW_OF_COSINES_DENOMINATOR_FACTOR: f64 = 2.0;
 /// Clamp lower bound for cosine values before `acos`.
-const MIN_COSINE: Real = -1.0;
+const MIN_COSINE: f64 = -1.0;
 /// Clamp upper bound for cosine values before `acos`.
-const MAX_COSINE: Real = 1.0;
+const MAX_COSINE: f64 = 1.0;
 
 /// Quality metrics for a single triangle.
 #[derive(Debug, Clone, Copy)]
 pub struct TriangleQuality {
     /// The circumradius.
-    pub circumradius: Real,
+    pub circumradius: f64,
     /// The shortest edge length.
-    pub shortest_edge: Real,
+    pub shortest_edge: f64,
     /// The radius-edge ratio $R / l_{\min}$.
-    pub radius_edge_ratio: Real,
+    pub radius_edge_ratio: f64,
     /// The minimum interior angle in radians.
-    pub min_angle_rad: Real,
+    pub min_angle_rad: f64,
     /// The area.
-    pub area: Real,
+    pub area: f64,
 }
 
 impl TriangleQuality {
@@ -101,14 +100,14 @@ impl TriangleQuality {
         let circumradius = if area > area_tol {
             (lab * lbc * lca) / (CIRCUMRADIUS_AREA_FACTOR * area)
         } else {
-            Real::INFINITY
+            f64::INFINITY
         };
 
         let edge_tol = longest_sq.sqrt() * 1e-14;
         let ratio = if shortest > edge_tol {
             circumradius / shortest
         } else {
-            Real::INFINITY
+            f64::INFINITY
         };
 
         // Minimum angle via law of cosines.
@@ -126,19 +125,19 @@ impl TriangleQuality {
     /// Check if the triangle quality satisfies the given radius-edge ratio bound.
     #[inline]
     #[must_use]
-    pub fn is_good(&self, max_ratio: Real) -> bool {
+    pub fn is_good(&self, max_ratio: f64) -> bool {
         self.radius_edge_ratio <= max_ratio
     }
 
     /// Minimum angle in degrees.
     #[inline]
     #[must_use]
-    pub fn min_angle_deg(&self) -> Real {
+    pub fn min_angle_deg(&self) -> f64 {
         self.min_angle_rad.to_degrees()
     }
 
     #[inline]
-    fn min_interior_angle(ab: Real, bc: Real, ca: Real) -> Real {
+    fn min_interior_angle(ab: f64, bc: f64, ca: f64) -> f64 {
         // Angle at A (between edges AB and CA): cos A = (AB² + CA² - BC²) / (2·AB·CA)
         let cos_a = (ab * ab + ca * ca - bc * bc) / (LAW_OF_COSINES_DENOMINATOR_FACTOR * ab * ca);
         let cos_b = (ab * ab + bc * bc - ca * ca) / (LAW_OF_COSINES_DENOMINATOR_FACTOR * ab * bc);

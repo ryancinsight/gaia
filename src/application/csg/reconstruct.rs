@@ -41,7 +41,6 @@
 use hashbrown::HashMap;
 
 use crate::domain::core::index::{RegionId, VertexId};
-use crate::domain::core::scalar::Real;
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -147,10 +146,10 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
 ///
 /// If `faces` is empty or all edges are degenerate (length `0`), returns
 /// the default `1e-4`.
-fn adaptive_reconstruct_tolerance(faces: &[FaceData], pool: &VertexPool) -> Real {
-    const DEFAULT_TOL: Real = 1e-4;
+fn adaptive_reconstruct_tolerance(faces: &[FaceData], pool: &VertexPool) -> f64 {
+    const DEFAULT_TOL: f64 = 1e-4;
 
-    let mut min_sq = Real::INFINITY;
+    let mut min_sq = f64::INFINITY;
     for face in faces {
         let [a, b, c] = face.vertices;
         let pa = pool.position(a);

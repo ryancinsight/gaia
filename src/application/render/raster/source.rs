@@ -10,7 +10,7 @@
 
 use thiserror::Error as ThisError;
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::indexed::IndexedMesh;
 
 /// One triangle as the renderer reads it.
@@ -49,7 +49,7 @@ pub trait TriangleSource {
     fn visit_triangles<const WITH_NORMALS: bool, F: FnMut(&SourceTriangle)>(&self, visit: F);
 }
 
-impl TriangleSource for IndexedMesh<Real> {
+impl TriangleSource for IndexedMesh<f64> {
     fn vertex_count(&self) -> usize {
         self.vertices.len()
     }

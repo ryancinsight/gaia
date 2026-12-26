@@ -17,7 +17,6 @@
 //! triangles whose interiors lie entirely within the polygon.
 
 use crate::application::csg::clip::polygon2d::geometry::point_in_triangle;
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{incircle, orient_2d, Orientation};
 use leto::geometry::Point2;
 
@@ -71,7 +70,7 @@ pub fn retriangulate_cavity(
 
     // Pre-compute Point2 values to avoid repeated construction in inner
     // loops.  Cache is indexed by polygon position, not vertex ID.
-    let points: Vec<Point2<Real>> = polygon
+    let points: Vec<Point2<f64>> = polygon
         .iter()
         .map(|vid| {
             let v = &vertices[vid.idx()];

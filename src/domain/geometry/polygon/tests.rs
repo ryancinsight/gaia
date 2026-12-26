@@ -4,7 +4,7 @@ use proptest::prelude::*;
 
 mod touching;
 
-fn flat(points: &[[Real; 2]]) -> Vec<Point3r> {
+fn flat(points: &[[f64; 2]]) -> Vec<Point3r> {
     points
         .iter()
         .map(|&[x, y]| Point3r::new(x, y, 0.0))
@@ -12,7 +12,7 @@ fn flat(points: &[[Real; 2]]) -> Vec<Point3r> {
 }
 
 /// Twice the shoelace area, computed on the loop rather than on triangles.
-fn shoelace(points: &[[Real; 2]]) -> Real {
+fn shoelace(points: &[[f64; 2]]) -> f64 {
     (0..points.len())
         .map(|i| {
             let ([x0, y0], [x1, y1]) = (points[i], points[(i + 1) % points.len()]);
@@ -42,7 +42,7 @@ fn assert_cuts_the_loop(count: usize, triangles: &[[usize; 3]]) {
 }
 
 /// The premise of the module theorem, for a counter-clockwise loop.
-fn assert_covers_exactly(points: &[[Real; 2]]) -> Vec<[usize; 3]> {
+fn assert_covers_exactly(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
     let mut triangulator = PolygonTriangulator::default();
     let triangles = triangulator.triangulate(&flat(points)).to_vec();
     assert_cuts_the_loop(points.len(), &triangles);
@@ -169,7 +169,7 @@ fn a_bridged_hole_is_left_open() {
         [2.0, 2.0],
     ];
     let triangles = assert_covers_exactly(&keyhole);
-    let area: Real = triangles
+    let area: f64 = triangles
         .iter()
         .map(|triangle| shoelace(&triangle.map(|vertex| keyhole[vertex])))
         .sum();
@@ -192,7 +192,7 @@ fn bridges_may_share_their_ends() {
     ];
     for _ in 0..points.len() {
         points.rotate_left(1);
-        let area: Real = assert_covers_exactly(&points)
+        let area: f64 = assert_covers_exactly(&points)
             .iter()
             .map(|triangle| shoelace(&triangle.map(|vertex| points[vertex])))
             .sum();
@@ -245,7 +245,7 @@ fn a_loop_that_just_crosses_itself_is_nearly_covered() {
         let points = keyhole(shift);
         let triangles = triangulator.triangulate(&points);
         assert_cuts_the_loop(points.len(), triangles);
-        let area: Real = triangles
+        let area: f64 = triangles
             .iter()
             .map(|triangle| {
                 let [a, b, c] = triangle.map(|vertex| points[vertex]);
@@ -261,7 +261,7 @@ fn a_loop_that_just_crosses_itself_is_nearly_covered() {
 /// them. Counting it keeps the test independent of the machine.
 #[test]
 fn the_cost_is_bounded_whatever_the_loop() {
-    type Shape<'a> = (&'a str, &'a dyn Fn(usize) -> Vec<[Real; 2]>);
+    type Shape<'a> = (&'a str, &'a dyn Fn(usize) -> Vec<[f64; 2]>);
     let turn = |rounds: f64, k: usize, count: usize| {
         (std::f64::consts::TAU * rounds * k as f64 / count as f64).sin_cos()
     };
@@ -329,13 +329,13 @@ fn the_cost_is_bounded_whatever_the_loop() {
 }
 
 /// Reorder `points` until the loop through them no longer meets itself.
-fn untangle(mut points: Vec<[Real; 2]>) -> Option<Vec<[Real; 2]>> {
+fn untangle(mut points: Vec<[f64; 2]>) -> Option<Vec<[f64; 2]>> {
     let count = points.len();
-    let within = |a: [Real; 2], b: [Real; 2], p: [Real; 2]| {
+    let within = |a: [f64; 2], b: [f64; 2], p: [f64; 2]| {
         orient_2d_arr(a, b, p) == Orientation::Degenerate
             && (0..2).all(|axis| p[axis] >= a[axis].min(b[axis]) && p[axis] <= a[axis].max(b[axis]))
     };
-    let meets = |points: &[[Real; 2]], i: usize, j: usize| {
+    let meets = |points: &[[f64; 2]], i: usize, j: usize| {
         let [a, b, c, d] = [i, i + 1, j, j + 1].map(|index| points[index % count]);
         if j == i + 1 {
             return within(a, b, d) || within(c, d, a);
@@ -395,7 +395,7 @@ proptest! {
         scale in prop::sample::select(vec![1.0, 2.0_f64.powi(-30), 2.0_f64.powi(20)]),
     ) {
         let count = radii.len();
-        let mut outline: Vec<[Real; 2]> = radii
+        let mut outline: Vec<[f64; 2]> = radii
             .iter()
             .enumerate()
             .map(|(k, radius)| {

@@ -46,7 +46,6 @@
 
 use crate::application::delaunay::dim2::constraint::enforce::Cdt;
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
-use crate::domain::core::scalar::Real;
 use eunomia::FloatElement;
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -68,7 +67,7 @@ pub struct LaplacianSmoother {
     /// Number of smoothing iterations.  Higher values → smoother mesh, slower.
     pub max_iter: usize,
     /// Step size ∈ `(0.0, 0.5]`.  Values > 0.5 risk instability.
-    pub lambda: Real,
+    pub lambda: f64,
     /// If `true`, vertices on constrained edges are never moved.
     pub preserve_boundary: bool,
 }
@@ -110,7 +109,7 @@ impl LaplacianSmoother {
         // Allocate new_positions once before the loop; reset to None each iteration
         // to avoid per-iteration heap allocation (Jacobi update buffer).
         let n_verts = cdt.triangulation().vertices().len();
-        let mut new_positions: Vec<Option<(Real, Real)>> = vec![None; n_verts];
+        let mut new_positions: Vec<Option<(f64, f64)>> = vec![None; n_verts];
 
         for _ in 0..self.max_iter {
             // Reset before each Jacobi pass; `fill` is memset-equivalent.
@@ -184,8 +183,8 @@ pub(crate) fn one_ring_neighbors(
 fn centroid(
     neighbors: &[PslgVertexId],
     dt: &crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTriangulation,
-) -> (Real, Real) {
-    let n = Real::from_count(neighbors.len());
+) -> (f64, f64) {
+    let n = f64::from_count(neighbors.len());
     let (sx, sy) = neighbors.iter().fold((0.0, 0.0), |(ax, ay), &id| {
         let v = dt.vertex(id);
         (ax + v.x, ay + v.y)
@@ -236,10 +235,9 @@ pub(crate) fn build_frozen_set(cdt: &Cdt, preserve_boundary: bool) -> Vec<bool> 
 mod tests {
     use super::*;
     use crate::application::delaunay::{Cdt, Pslg};
-    use crate::domain::core::scalar::Real;
 
     /// Build a simple 5-point CDT: 4 corners of a unit square + 1 interior point.
-    fn small_square_cdt(interior_x: Real, interior_y: Real) -> Cdt {
+    fn small_square_cdt(interior_x: f64, interior_y: f64) -> Cdt {
         let mut pslg = Pslg::new();
         let v0 = pslg.add_vertex(0.0, 0.0);
         let v1 = pslg.add_vertex(1.0, 0.0);
@@ -313,7 +311,7 @@ mod tests {
     #[test]
     fn boundary_vertices_are_preserved() {
         let mut cdt = small_square_cdt(0.1, 0.1);
-        let corners_before: Vec<(Real, Real)> = {
+        let corners_before: Vec<(f64, f64)> = {
             let dt = cdt.triangulation();
             (0..4)
                 .map(|i| {
@@ -344,7 +342,7 @@ mod tests {
     #[test]
     fn zero_iterations_is_noop() {
         let mut cdt = small_square_cdt(0.1, 0.1);
-        let before: Vec<(Real, Real)> = {
+        let before: Vec<(f64, f64)> = {
             let dt = cdt.triangulation();
             dt.vertices().iter().map(|v| (v.x, v.y)).collect()
         };

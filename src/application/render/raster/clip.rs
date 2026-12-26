@@ -1,6 +1,6 @@
 //! Near-plane clipping, the stage that keeps the perspective divide safe.
 
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 
 use super::super::transform::{lerp4, Vec4};
 
@@ -8,7 +8,7 @@ use super::super::transform::{lerp4, Vec4};
 pub(super) fn clip_triangle_with_normals(
     triangle: &[Vec4; 3],
     normals: &[Vector3r; 3],
-    near: Real,
+    near: f64,
 ) -> ([Vec4; 4], [Vector3r; 4], usize) {
     let mut out_pos = [Vec4::zeros(); 4];
     let mut out_norm = [Vector3r::new(0.0, 0.0, 1.0); 4];
@@ -42,9 +42,9 @@ pub(super) fn clip_triangle_with_normals(
 pub(super) fn clip_triangle_with_normals_and_colors(
     triangle: &[Vec4; 3],
     normals: &[Vector3r; 3],
-    colors: &[[Real; 3]; 3],
-    near: Real,
-) -> ([Vec4; 4], [Vector3r; 4], [[Real; 3]; 4], usize) {
+    colors: &[[f64; 3]; 3],
+    near: f64,
+) -> ([Vec4; 4], [Vector3r; 4], [[f64; 3]; 4], usize) {
     let mut out_pos = [Vec4::zeros(); 4];
     let mut out_norm = [Vector3r::new(0.0, 0.0, 1.0); 4];
     let mut out_color = [[1.0; 3]; 4];
@@ -82,11 +82,7 @@ pub(super) fn clip_triangle_with_normals_and_colors(
 }
 
 /// Clip a line segment against the near plane `w >= near` in clip space.
-pub(super) fn clip_segment_against_near_plane(
-    a: Vec4,
-    b: Vec4,
-    near: Real,
-) -> Option<(Vec4, Vec4)> {
+pub(super) fn clip_segment_against_near_plane(a: Vec4, b: Vec4, near: f64) -> Option<(Vec4, Vec4)> {
     let a_in = a[3] >= near;
     let b_in = b[3] >= near;
     if a_in && b_in {
@@ -117,7 +113,7 @@ pub(super) fn clip_segment_against_near_plane(
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ClipVertex<const N: usize> {
     pub(super) position: Vec4,
-    pub(super) varyings: [Real; N],
+    pub(super) varyings: [f64; N],
 }
 
 /// Clip a triangle against the near plane `w >= near` in clip space.
@@ -130,7 +126,7 @@ pub(super) struct ClipVertex<const N: usize> {
 /// edge places its world-space attributes on the same edge.
 pub(super) fn clip_against_near_plane<const N: usize>(
     triangle: &[ClipVertex<N>; 3],
-    near: Real,
+    near: f64,
 ) -> ([ClipVertex<N>; 4], usize) {
     let mut out = [ClipVertex {
         position: Vec4::zeros(),
@@ -171,7 +167,7 @@ pub(super) fn clip_against_near_plane<const N: usize>(
 
 #[cfg(test)]
 mod tests {
-    use crate::domain::core::scalar::{Point3r, Real};
+    use crate::domain::core::scalar::Point3r;
     use crate::domain::mesh::indexed::IndexedMesh;
 
     use super::super::super::camera::OrbitCamera;
@@ -196,7 +192,7 @@ mod tests {
         let c = mesh.add_vertex_pos(Point3r::new(0.5, -0.5, 0.5));
         mesh.add_face(a, b, c);
 
-        let camera_with_near = |near: Real| {
+        let camera_with_near = |near: f64| {
             let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 2.0);
             cam.set_clip_planes(near, 100.0);
             cam

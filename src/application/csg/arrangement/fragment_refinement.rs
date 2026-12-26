@@ -10,7 +10,7 @@ use super::classify::FragRecord;
 use crate::application::welding::GridCell;
 use crate::domain::core::constants::COREFINE_WELD_TOL_SQ;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
@@ -88,7 +88,7 @@ fn build_cross_mesh_merge_map(
     pure_a: &[VertexId],
     pure_b: &[VertexId],
     pool: &VertexPool,
-    tol_sq: Real,
+    tol_sq: f64,
 ) -> HashMap<VertexId, VertexId> {
     if pure_a.is_empty() || pure_b.is_empty() {
         return HashMap::new();
@@ -187,8 +187,8 @@ fn union_probes_into_a_roots<F>(
     b_positions: &[Point3r],
     a_positions: &[Point3r],
     a_len: usize,
-    inv_cell: Real,
-    tol_sq: Real,
+    inv_cell: f64,
+    tol_sq: f64,
     grid: &HashMap<GridCell, Vec<usize>>,
     parent: &mut [usize],
     find_root: &F,
@@ -228,8 +228,8 @@ fn union_a_probes_into_b_grid<F>(
     a_positions: &[Point3r],
     b_positions: &[Point3r],
     a_len: usize,
-    inv_cell: Real,
-    tol_sq: Real,
+    inv_cell: f64,
+    tol_sq: f64,
     grid: &HashMap<GridCell, Vec<usize>>,
     parent: &mut [usize],
     find_root: &F,
@@ -282,7 +282,7 @@ pub(crate) fn consolidate_cross_mesh_vertices(frags: &mut Vec<FragRecord>, pool:
     // to `WELD_TOL_SQ` at its comparison sites. Derived from the SSOT constant
     // rather than restated, so a change to the corefine tolerance cannot leave
     // this pass silently behind.
-    const CONSOLIDATE_TOL_SQ: Real = 4.0 * COREFINE_WELD_TOL_SQ;
+    const CONSOLIDATE_TOL_SQ: f64 = 4.0 * COREFINE_WELD_TOL_SQ;
 
     let mut vids_a: HashSet<VertexId> = HashSet::with_capacity(frags.len());
     let mut vids_b: HashSet<VertexId> = HashSet::with_capacity(frags.len());

@@ -1,6 +1,6 @@
 //! Scanline fill of a screen-space triangle, testing a depth buffer.
 
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 use eunomia::FloatElement;
 
 use super::super::transform::Vec4;
@@ -12,23 +12,23 @@ use super::target::ColorTarget;
 /// A screen-space overlay vertex (position and depth key `1/w`) for lines and point markers.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ScreenPoint {
-    pub(super) x: Real,
-    pub(super) y: Real,
-    pub(super) inv_w: Real,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) inv_w: f64,
 }
 
 /// A screen-space vertex with perspective-divided normal and RGB color for shading.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ShadedVertex {
-    pub(super) x: Real,
-    pub(super) y: Real,
-    pub(super) inv_w: Real,
-    pub(super) nx_over_w: Real,
-    pub(super) ny_over_w: Real,
-    pub(super) nz_over_w: Real,
-    pub(super) r_over_w: Real,
-    pub(super) g_over_w: Real,
-    pub(super) b_over_w: Real,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) inv_w: f64,
+    pub(super) nx_over_w: f64,
+    pub(super) ny_over_w: f64,
+    pub(super) nz_over_w: f64,
+    pub(super) r_over_w: f64,
+    pub(super) g_over_w: f64,
+    pub(super) b_over_w: f64,
 }
 
 /// Fragment shading mode selecting single-color vs perspective-correct vertex color.
@@ -54,7 +54,7 @@ pub(super) fn screen_shaded_triangle(
 pub(super) fn screen_colored_shaded_triangle(
     clip: [Vec4; 3],
     normals: [Vector3r; 3],
-    colors: [[Real; 3]; 3],
+    colors: [[f64; 3]; 3],
     width: u32,
     height: u32,
 ) -> Option<[ShadedVertex; 3]> {
@@ -85,8 +85,8 @@ pub(super) fn screen_colored_shaded_triangle(
         if !ndc_x.is_finite() || !ndc_y.is_finite() {
             return None;
         }
-        slot.x = (ndc_x + 1.0) * 0.5 * Real::from(width);
-        slot.y = (1.0 - ndc_y) * 0.5 * Real::from(height);
+        slot.x = (ndc_x + 1.0) * 0.5 * f64::from(width);
+        slot.y = (1.0 - ndc_y) * 0.5 * f64::from(height);
         slot.inv_w = inv_w;
         slot.nx_over_w = n.x * inv_w;
         slot.ny_over_w = n.y * inv_w;
@@ -98,8 +98,8 @@ pub(super) fn screen_colored_shaded_triangle(
     Some(out)
 }
 
-fn modulate_channel(base: u8, factor: Real) -> u8 {
-    let scaled = Real::from(base) * factor;
+fn modulate_channel(base: u8, factor: f64) -> u8 {
+    let scaled = f64::from(base) * factor;
     if !scaled.is_finite() || scaled <= 0.0 {
         0
     } else if scaled >= 255.0 {
@@ -115,7 +115,7 @@ fn modulate_channel(base: u8, factor: Real) -> u8 {
     }
 }
 
-fn modulated_material(material: &Material, r: Real, g: Real, b: Real) -> Material {
+fn modulated_material(material: &Material, r: f64, g: f64, b: f64) -> Material {
     Material {
         base_color: Rgba8::rgba(
             modulate_channel(material.base_color.r, r),
@@ -148,7 +148,7 @@ const fn blend_over(src: Rgba8, dst_packed: u32) -> u32 {
 }
 
 #[inline]
-fn edge_s(a: &ShadedVertex, b: &ShadedVertex, px: Real, py: Real) -> Real {
+fn edge_s(a: &ShadedVertex, b: &ShadedVertex, px: f64, py: f64) -> f64 {
     (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
 }
 
@@ -171,7 +171,7 @@ pub(super) fn rasterize_mesh_triangle(
     width: u32,
     height: u32,
     pixels: &mut [u32],
-    depth: &mut [Real],
+    depth: &mut [f64],
 ) -> usize {
     let mut area = edge_s(&v[0], &v[1], v[2].x, v[2].y);
     if area == 0.0 || !area.is_finite() {
@@ -182,27 +182,19 @@ pub(super) fn rasterize_mesh_triangle(
         area = -area;
     }
 
-    let max_x = Real::from(width) - 1.0;
-    let max_y = Real::from(height) - 1.0;
-    let min_px = v
-        .iter()
-        .map(|s| s.x)
-        .fold(Real::INFINITY, Real::min)
-        .max(0.0);
+    let max_x = f64::from(width) - 1.0;
+    let max_y = f64::from(height) - 1.0;
+    let min_px = v.iter().map(|s| s.x).fold(f64::INFINITY, f64::min).max(0.0);
     let max_px = v
         .iter()
         .map(|s| s.x)
-        .fold(Real::NEG_INFINITY, Real::max)
+        .fold(f64::NEG_INFINITY, f64::max)
         .min(max_x);
-    let min_py = v
-        .iter()
-        .map(|s| s.y)
-        .fold(Real::INFINITY, Real::min)
-        .max(0.0);
+    let min_py = v.iter().map(|s| s.y).fold(f64::INFINITY, f64::min).max(0.0);
     let max_py = v
         .iter()
         .map(|s| s.y)
-        .fold(Real::NEG_INFINITY, Real::max)
+        .fold(f64::NEG_INFINITY, f64::max)
         .min(max_y);
     if min_px > max_px || min_py > max_py {
         return 0;
@@ -217,10 +209,10 @@ pub(super) fn rasterize_mesh_triangle(
 
     let mut written = 0;
     for y in y0..=y1 {
-        let py = Real::from_integer(y) + 0.5;
+        let py = f64::from_integer(y) + 0.5;
         let row_off = usize::try_from(y).expect("screen y is non-negative") * stride;
         for x in x0..=x1 {
-            let px = Real::from_integer(x) + 0.5;
+            let px = f64::from_integer(x) + 0.5;
             let w0 = edge_s(&v[1], &v[2], px, py);
             let w1 = edge_s(&v[2], &v[0], px, py);
             let w2 = edge_s(&v[0], &v[1], px, py);
@@ -308,7 +300,7 @@ pub(super) fn rasterize_line(
     width: u32,
     height: u32,
     pixels: &mut [u32],
-    depth: &[Real],
+    depth: &[f64],
 ) -> usize {
     if width == 0 || height == 0 || color.a == 0 {
         return 0;
@@ -328,14 +320,14 @@ pub(super) fn rasterize_line(
     let mut written = 0usize;
 
     for s in 0..=steps {
-        let t = Real::from_integer(i64::try_from(s).unwrap_or(0))
-            / Real::from_integer(i64::try_from(steps).unwrap_or(1));
+        let t = f64::from_integer(i64::try_from(s).unwrap_or(0))
+            / f64::from_integer(i64::try_from(steps).unwrap_or(1));
         let px = a.x + dx * t;
         let py = a.y + dy * t;
-        if px < -Real::from_integer(r_max + 1)
-            || py < -Real::from_integer(r_max + 1)
-            || px > Real::from_integer(w_i + r_max)
-            || py > Real::from_integer(h_i + r_max)
+        if px < -f64::from_integer(r_max + 1)
+            || py < -f64::from_integer(r_max + 1)
+            || px > f64::from_integer(w_i + r_max)
+            || py > f64::from_integer(h_i + r_max)
         {
             continue;
         }
@@ -383,7 +375,7 @@ pub(super) fn rasterize_point(
     width: u32,
     height: u32,
     pixels: &mut [u32],
-    depth: &[Real],
+    depth: &[f64],
 ) -> usize {
     if width == 0 || height == 0 {
         return 0;
@@ -440,18 +432,15 @@ pub(super) fn rasterize_point(
 /// carries for interpolation.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ScreenVertex<const N: usize> {
-    pub(super) x: Real,
-    pub(super) y: Real,
-    pub(super) inv_w: Real,
-    pub(super) varyings: [Real; N],
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) inv_w: f64,
+    pub(super) varyings: [f64; N],
 }
 
 /// Interpolate the varyings of `v` with perspective-correct `weights`.
 #[inline]
-pub(super) fn interpolate<const N: usize>(
-    v: &[ScreenVertex<N>; 3],
-    weights: [Real; 3],
-) -> [Real; N] {
+pub(super) fn interpolate<const N: usize>(v: &[ScreenVertex<N>; 3], weights: [f64; 3]) -> [f64; N] {
     let mut out = [0.0; N];
     for (k, slot) in out.iter_mut().enumerate() {
         *slot = weights[0] * v[0].varyings[k]
@@ -488,10 +477,10 @@ pub(super) fn screen_triangle<const N: usize>(
         if !ndc_x.is_finite() || !ndc_y.is_finite() {
             return None;
         }
-        slot.x = (ndc_x + 1.0) * 0.5 * Real::from(width);
+        slot.x = (ndc_x + 1.0) * 0.5 * f64::from(width);
         // Screen y grows downward, so the normalised y axis is flipped here and
         // nowhere else.
-        slot.y = (1.0 - ndc_y) * 0.5 * Real::from(height);
+        slot.y = (1.0 - ndc_y) * 0.5 * f64::from(height);
         slot.inv_w = inv_w;
         slot.varyings = vertex.varyings;
     }
@@ -500,7 +489,7 @@ pub(super) fn screen_triangle<const N: usize>(
 
 /// Twice the signed area of the triangle `(a, b, p)`, in screen coordinates.
 #[inline]
-fn edge<const N: usize>(a: &ScreenVertex<N>, b: &ScreenVertex<N>, px: Real, py: Real) -> Real {
+fn edge<const N: usize>(a: &ScreenVertex<N>, b: &ScreenVertex<N>, px: f64, py: f64) -> f64 {
     (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x)
 }
 
@@ -508,7 +497,7 @@ fn edge<const N: usize>(a: &ScreenVertex<N>, b: &ScreenVertex<N>, px: Real, py: 
     clippy::cast_possible_truncation,
     reason = "screen-space bounds are clamped to the finite viewport before flooring to integer pixel coordinates"
 )]
-fn floor_pixel_coord(value: Real) -> i64 {
+fn floor_pixel_coord(value: f64) -> i64 {
     value.floor() as i64
 }
 
@@ -538,12 +527,12 @@ pub(super) fn rasterize<T, F, const N: usize>(
     width: u32,
     height: u32,
     target: &mut T,
-    depth: &mut [Real],
+    depth: &mut [f64],
     mut shade: F,
 ) -> usize
 where
     T: ColorTarget + ?Sized,
-    F: FnMut(&[ScreenVertex<N>; 3], [Real; 3]) -> T::Pixel,
+    F: FnMut(&[ScreenVertex<N>; 3], [f64; 3]) -> T::Pixel,
 {
     let mut area = edge(&v[0], &v[1], v[2].x, v[2].y);
     if area == 0.0 || !area.is_finite() {
@@ -554,27 +543,19 @@ where
         area = -area;
     }
 
-    let max_x = Real::from(width) - 1.0;
-    let max_y = Real::from(height) - 1.0;
-    let min_px = v
-        .iter()
-        .map(|s| s.x)
-        .fold(Real::INFINITY, Real::min)
-        .max(0.0);
+    let max_x = f64::from(width) - 1.0;
+    let max_y = f64::from(height) - 1.0;
+    let min_px = v.iter().map(|s| s.x).fold(f64::INFINITY, f64::min).max(0.0);
     let max_px = v
         .iter()
         .map(|s| s.x)
-        .fold(Real::NEG_INFINITY, Real::max)
+        .fold(f64::NEG_INFINITY, f64::max)
         .min(max_x);
-    let min_py = v
-        .iter()
-        .map(|s| s.y)
-        .fold(Real::INFINITY, Real::min)
-        .max(0.0);
+    let min_py = v.iter().map(|s| s.y).fold(f64::INFINITY, f64::min).max(0.0);
     let max_py = v
         .iter()
         .map(|s| s.y)
-        .fold(Real::NEG_INFINITY, Real::max)
+        .fold(f64::NEG_INFINITY, f64::max)
         .min(max_y);
     // Screen coordinates are finite by the time they reach here, because
     // `screen_triangle` rejects a non-finite normalised coordinate.
@@ -590,9 +571,9 @@ where
 
     let mut written = 0;
     for y in y0..=y1 {
-        let py = Real::from_integer(y) + 0.5;
+        let py = f64::from_integer(y) + 0.5;
         for x in x0..=x1 {
-            let px = Real::from_integer(x) + 0.5;
+            let px = f64::from_integer(x) + 0.5;
             let w0 = edge(&v[1], &v[2], px, py);
             let w1 = edge(&v[2], &v[0], px, py);
             let w2 = edge(&v[0], &v[1], px, py);

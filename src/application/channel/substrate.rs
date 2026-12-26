@@ -5,7 +5,7 @@
 
 use crate::domain::core::error::MeshResult;
 use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -13,11 +13,11 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 /// Builder for millifluidic chip substrates.
 pub struct SubstrateBuilder {
     /// Width of the substrate (X dimension).
-    pub width: Real,
+    pub width: f64,
     /// Depth of the substrate (Y dimension).
-    pub depth: Real,
+    pub depth: f64,
     /// Height of the substrate (Z dimension).
-    pub height: Real,
+    pub height: f64,
     /// Origin corner (min X, min Y, min Z).
     pub origin: Point3r,
 }
@@ -25,7 +25,7 @@ pub struct SubstrateBuilder {
 impl SubstrateBuilder {
     /// Create a new substrate builder with the given dimensions.
     #[must_use]
-    pub fn new(width: Real, depth: Real, height: Real) -> Self {
+    pub fn new(width: f64, depth: f64, height: f64) -> Self {
         Self {
             width,
             depth,
@@ -49,7 +49,7 @@ impl SubstrateBuilder {
     /// Channels should be centered at `y = 42.735 mm` (half of 85.47) and
     /// `z = height_mm / 2.0` so they run through the centre of the block.
     #[must_use]
-    pub fn well_plate_96(height_mm: Real) -> Self {
+    pub fn well_plate_96(height_mm: f64) -> Self {
         Self::new(127.76, 85.47, height_mm)
     }
 

@@ -125,10 +125,8 @@ mod tests {
 
     #[test]
     fn apply_vertex_merge_removes_degenerate_and_duplicate_faces() {
-        use crate::domain::core::scalar::Real;
-
-        let mut pool = VertexPool::new(1.0 as Real);
-        let up = leto::geometry::Vector3::<Real>::new(0.0, 0.0, 1.0);
+        let mut pool = VertexPool::new(1.0_f64);
+        let up = leto::geometry::Vector3::<f64>::new(0.0, 0.0, 1.0);
         let v0 = pool.insert_unique(leto::geometry::Point3::new(0.0, 0.0, 0.0), up);
         let v1 = pool.insert_unique(leto::geometry::Point3::new(1.0, 0.0, 0.0), up);
         let v2 = pool.insert_unique(leto::geometry::Point3::new(0.0, 1.0, 0.0), up);
@@ -151,10 +149,8 @@ mod tests {
 
     #[test]
     fn apply_vertex_merge_removes_collinear_zero_area_faces() {
-        use crate::domain::core::scalar::Real;
-
-        let mut pool = VertexPool::new(1.0 as Real);
-        let up = leto::geometry::Vector3::<Real>::new(0.0, 0.0, 1.0);
+        let mut pool = VertexPool::new(1.0_f64);
+        let up = leto::geometry::Vector3::<f64>::new(0.0, 0.0, 1.0);
         let v0 = pool.insert_unique(leto::geometry::Point3::new(0.0, 0.0, 0.0), up);
         let v1 = pool.insert_unique(leto::geometry::Point3::new(1.0, 0.0, 0.0), up);
         let v2 = pool.insert_unique(leto::geometry::Point3::new(0.5, 0.0, 0.0), up);

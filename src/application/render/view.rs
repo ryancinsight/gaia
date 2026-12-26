@@ -23,7 +23,7 @@
 //! invert depth or clip the wrong geometry, so the trait cannot be implemented
 //! outside this crate.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 
 use super::camera::{OrbitCamera, DEFAULT_FOV_Y};
 use super::transform::{look_at, perspective, Mat4};
@@ -45,11 +45,11 @@ pub trait RenderView: sealed::Sealed {
     fn forward(&self) -> Vector3r;
 
     /// The near clip-plane distance, positive, in world units.
-    fn near(&self) -> Real;
+    fn near(&self) -> f64;
 
     /// `projection * view` for `aspect` (`width / height`), or `None` when the
     /// camera or the aspect does not define one.
-    fn view_projection(&self, aspect: Real) -> Option<Mat4>;
+    fn view_projection(&self, aspect: f64) -> Option<Mat4>;
 }
 
 impl sealed::Sealed for OrbitCamera {}
@@ -63,11 +63,11 @@ impl RenderView for OrbitCamera {
         OrbitCamera::forward(self)
     }
 
-    fn near(&self) -> Real {
+    fn near(&self) -> f64 {
         OrbitCamera::near(self)
     }
 
-    fn view_projection(&self, aspect: Real) -> Option<Mat4> {
+    fn view_projection(&self, aspect: f64) -> Option<Mat4> {
         OrbitCamera::view_projection(self, aspect)
     }
 }
@@ -82,9 +82,9 @@ pub struct LookAtCamera {
     eye: Point3r,
     target: Point3r,
     up: Vector3r,
-    fov_y: Real,
-    near: Real,
-    far: Real,
+    fov_y: f64,
+    near: f64,
+    far: f64,
 }
 
 impl LookAtCamera {
@@ -111,7 +111,7 @@ impl LookAtCamera {
     ///
     /// A value outside `(0, pi)` is ignored, as in [`OrbitCamera::set_fov_y`].
     #[must_use]
-    pub fn with_fov_y(mut self, fov_y: Real) -> Self {
+    pub fn with_fov_y(mut self, fov_y: f64) -> Self {
         if fov_y > 0.0 && fov_y < core::f64::consts::PI {
             self.fov_y = fov_y;
         }
@@ -123,7 +123,7 @@ impl LookAtCamera {
     /// Applied only when `0 < near < far` and both are finite, as in
     /// [`OrbitCamera::set_clip_planes`].
     #[must_use]
-    pub fn with_clip_planes(mut self, near: Real, far: Real) -> Self {
+    pub fn with_clip_planes(mut self, near: f64, far: f64) -> Self {
         if near > 0.0 && far > near && far.is_finite() {
             self.near = near;
             self.far = far;
@@ -145,13 +145,13 @@ impl LookAtCamera {
 
     /// The vertical field of view in radians.
     #[must_use]
-    pub const fn fov_y(&self) -> Real {
+    pub const fn fov_y(&self) -> f64 {
         self.fov_y
     }
 
     /// The far clip-plane distance.
     #[must_use]
-    pub const fn far(&self) -> Real {
+    pub const fn far(&self) -> f64 {
         self.far
     }
 }
@@ -167,11 +167,11 @@ impl RenderView for LookAtCamera {
         (self.target - self.eye).normalize()
     }
 
-    fn near(&self) -> Real {
+    fn near(&self) -> f64 {
         self.near
     }
 
-    fn view_projection(&self, aspect: Real) -> Option<Mat4> {
+    fn view_projection(&self, aspect: f64) -> Option<Mat4> {
         Some(
             perspective(self.fov_y, aspect, self.near, self.far)?
                 * look_at(&self.eye, &self.target, &self.up)?,

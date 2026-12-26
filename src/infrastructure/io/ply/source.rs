@@ -8,7 +8,6 @@ use std::io::BufRead;
 
 use super::header::{next_line, unexpected_end, Element, IntegerType, Layout, ScalarType};
 use crate::domain::core::error::{MeshError, MeshResult};
-use crate::domain::core::scalar::Real;
 use crate::infrastructure::io::parse;
 
 /// Reads the values of a PLY body in file order.
@@ -17,7 +16,7 @@ pub(super) trait RecordSource<'header> {
     fn begin_record(&mut self, element: &'header Element) -> MeshResult<()>;
 
     /// Read one value as a real number.
-    fn real(&mut self, scalar: ScalarType) -> MeshResult<Real>;
+    fn real(&mut self, scalar: ScalarType) -> MeshResult<f64>;
 
     /// Read one value as a count or an index.
     fn unsigned(&mut self, integer: IntegerType) -> MeshResult<usize>;
@@ -88,7 +87,7 @@ impl<'header, R: BufRead> RecordSource<'header> for AsciiSource<'header, R> {
         Ok(())
     }
 
-    fn real(&mut self, _scalar: ScalarType) -> MeshResult<Real> {
+    fn real(&mut self, _scalar: ScalarType) -> MeshResult<f64> {
         parse::parse_real(self.token()?)
     }
 
@@ -174,10 +173,10 @@ impl<'header, R: BufRead, const BIG_ENDIAN: bool> RecordSource<'header>
         Ok(())
     }
 
-    fn real(&mut self, scalar: ScalarType) -> MeshResult<Real> {
+    fn real(&mut self, scalar: ScalarType) -> MeshResult<f64> {
         Ok(match scalar {
             // Exact up to 53 bits, and to the nearest beyond.
-            ScalarType::Integer(integer) => self.integer(integer)? as Real,
+            ScalarType::Integer(integer) => self.integer(integer)? as f64,
             ScalarType::F32 => f32::from_le_bytes(self.little_endian()?).into(),
             ScalarType::F64 => f64::from_le_bytes(self.little_endian()?),
         })

@@ -3,11 +3,11 @@
 use super::geom::{dominant_normal_axes, inside_triangle};
 use super::*;
 use crate::domain::core::constants::MAX_STEINER_PER_FACE;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
-fn p(x: Real, y: Real, z: Real) -> Point3r {
+fn p(x: f64, y: f64, z: f64) -> Point3r {
     Point3r::new(x, y, z)
 }
 
@@ -70,8 +70,8 @@ fn corefine_face_steiner_guard_triggers_midpoint_fallback() {
     let target_len = MAX_STEINER_PER_FACE;
     'outer: for i in 1..300_usize {
         for j in 1..300_usize {
-            let x = i as Real * 1.5e-5;
-            let y = j as Real * 1.5e-5;
+            let x = i as f64 * 1.5e-5;
+            let y = j as f64 * 1.5e-5;
             let x2 = x + 0.5e-5;
             if x + y < 0.009 && x2 + y < 0.009 {
                 segments.push(SnapSegment {

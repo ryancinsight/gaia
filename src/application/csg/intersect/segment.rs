@@ -2,7 +2,7 @@
 
 use super::types::IntersectionType;
 use crate::domain::core::constants::{DEGENERATE_NORMAL_REL_SQ, INTERVAL_OVERLAP_REL};
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 
 /// Compute the 3-D intersection segment for two triangles known to straddle
 /// each other's planes.
@@ -112,9 +112,9 @@ pub(crate) fn compute_segment(
 /// crossings are found.
 fn edge_crossings_interval(
     verts: [&Point3r; 3],
-    projs: [Real; 3],
-    dists: [Real; 3],
-) -> Option<(Real, Real, Point3r, Point3r)> {
+    projs: [f64; 3],
+    dists: [f64; 3],
+) -> Option<(f64, f64, Point3r, Point3r)> {
     let mut crossings = [(0.0, Point3r::default()); 3];
     let mut count = 0;
 
@@ -155,8 +155,8 @@ fn edge_crossings_interval(
 
     // Deduplicate by 1-D projection (vertex-on-plane may appear from two edges).
     // Scale-relative: use projection span for dedup tolerance.
-    let proj_span = projs.iter().copied().fold(Real::NEG_INFINITY, Real::max)
-        - projs.iter().copied().fold(Real::INFINITY, Real::min);
+    let proj_span = projs.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+        - projs.iter().copied().fold(f64::INFINITY, f64::min);
     let dedup_tol = INTERVAL_OVERLAP_REL * proj_span.abs().max(1e-30);
 
     let slice = &mut crossings[0..count];
@@ -185,7 +185,7 @@ fn edge_crossings_interval(
 
 /// Linear interpolation between two 3-D points.
 #[inline]
-fn lerp(a: &Point3r, b: &Point3r, t: Real) -> Point3r {
+fn lerp(a: &Point3r, b: &Point3r, t: f64) -> Point3r {
     Point3r::new(
         a.x + (b.x - a.x) * t,
         a.y + (b.y - a.y) * t,

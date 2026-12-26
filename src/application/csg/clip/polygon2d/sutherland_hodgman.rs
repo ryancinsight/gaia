@@ -8,7 +8,7 @@
 //!
 //! Sutherland & Hodgman (1974), "Reentrant polygon clipping"
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 
 /// Evaluates the 2-D cross product (unscaled signed distance).
@@ -30,7 +30,7 @@ fn sh_clip_halfplane_into<T: Scalar>(
     if poly.len() < 2 {
         return;
     }
-    let intersection_eps: Real = 1e-30;
+    let intersection_eps: f64 = 1e-30;
     let intersection_eps = <T as Scalar>::from_f64(intersection_eps);
     out.reserve(poly.len() + 1);
     let n = poly.len();

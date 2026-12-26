@@ -1,6 +1,6 @@
 //! Analytic checks of lit shading and the multi-draw frame.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::indexed::IndexedMesh;
 
 use super::super::view::{LookAtCamera, RenderView};
@@ -30,7 +30,7 @@ fn camera() -> LookAtCamera {
     .with_clip_planes(0.1, 100.0)
 }
 
-fn distance(a: (Real, Real), b: (Real, Real)) -> Real {
+fn distance(a: (f64, f64), b: (f64, f64)) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
 }
 
@@ -45,11 +45,7 @@ fn point(v: Vector3r) -> Point3r {
 
 /// Render `mesh` alone with `style` from `view` into a frame cleared to
 /// transparent black.
-fn render_from(
-    view: &LookAtCamera,
-    mesh: &IndexedMesh<Real>,
-    style: &SurfaceStyle<'_>,
-) -> Vec<u32> {
+fn render_from(view: &LookAtCamera, mesh: &IndexedMesh<f64>, style: &SurfaceStyle<'_>) -> Vec<u32> {
     let mut renderer = Renderer::new(SIZE, SIZE).expect("viewport");
     let mut color = vec![0_u32; PIXELS];
     let mut frame = renderer
@@ -427,7 +423,7 @@ fn a_triangle_soup_matches_the_indexed_mesh_and_frames_can_draw_over() {
 
 /// The same mesh with its vertex sharing hidden: no corner index is below the
 /// vertex count, so a Gouraud draw lights every corner per face.
-struct Unshared<'m>(&'m IndexedMesh<Real>);
+struct Unshared<'m>(&'m IndexedMesh<f64>);
 
 impl TriangleSource for Unshared<'_> {
     fn vertex_count(&self) -> usize {

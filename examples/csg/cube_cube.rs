@@ -37,7 +37,7 @@ use std::time::Instant;
 
 use gaia::application::csg::boolean::BooleanOp;
 use gaia::application::watertight::check::check_watertight;
-use gaia::domain::core::scalar::{Point3r, Real};
+use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::domain::topology::connectivity::connected_components;
 use gaia::domain::topology::AdjacencyGraph;
@@ -208,7 +208,7 @@ fn report(label: &str, mesh: &mut IndexedMesh, expected: f64, tol: f64, ms: u128
         n.outward_faces,
         n.inward_faces,
         if mesh.face_count() > 0 {
-            n.inward_faces as Real / mesh.face_count() as Real * 100.0
+            n.inward_faces as f64 / mesh.face_count() as f64 * 100.0
         } else {
             0.0
         },

@@ -10,7 +10,7 @@ use hashbrown::HashMap;
 
 use crate::application::delaunay::{Pslg, PslgVertexId};
 use crate::application::welding::GridCell2d;
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 
 /// Canonical undirected edge key between two point slots.
 pub(crate) type PlanarEdgeKey = (usize, usize);
@@ -18,13 +18,13 @@ pub(crate) type PlanarEdgeKey = (usize, usize);
 /// Uniform-grid index over planar points for local AABB candidate queries.
 /// Accelerates "points near segment" searches from O(E·P) to near-linear.
 pub(crate) struct PlanarPointGridIndex {
-    inv_cell: Real,
+    inv_cell: f64,
     bins: HashMap<GridCell2d, Vec<usize>>,
 }
 
 impl PlanarPointGridIndex {
     #[inline]
-    fn point_to_real<T: Scalar>(p: [T; 2]) -> [Real; 2] {
+    fn point_to_real<T: Scalar>(p: [T; 2]) -> [f64; 2] {
         [p[0].to_f64(), p[1].to_f64()]
     }
 
@@ -32,7 +32,7 @@ impl PlanarPointGridIndex {
         clippy::cast_possible_truncation,
         reason = "the corridor radius is ceil()'d to an integer number of cells, non-negative, and bounded by practical mesh geometry"
     )]
-    fn corridor_radius(tol: Real, cell_size: Real) -> i64 {
+    fn corridor_radius(tol: f64, cell_size: f64) -> i64 {
         ((tol.max(0.0) / cell_size).ceil() as i64).max(0)
     }
 
@@ -57,8 +57,8 @@ impl PlanarPointGridIndex {
 
     pub(crate) fn collect_aabb_candidates(
         &self,
-        min: [Real; 2],
-        max: [Real; 2],
+        min: [f64; 2],
+        max: [f64; 2],
         out: &mut Vec<usize>,
     ) {
         out.clear();
@@ -143,16 +143,16 @@ impl PlanarPointGridIndex {
             0
         };
 
-        let mut t_max_x = Real::INFINITY;
-        let mut t_max_y = Real::INFINITY;
-        let mut t_delta_x = Real::INFINITY;
-        let mut t_delta_y = Real::INFINITY;
+        let mut t_max_x = f64::INFINITY;
+        let mut t_max_y = f64::INFINITY;
+        let mut t_delta_x = f64::INFINITY;
+        let mut t_delta_y = f64::INFINITY;
 
         if step_x != 0 {
             let next_boundary_x = if step_x > 0 {
-                Real::from_integer(cx + 1) * cell_size
+                f64::from_integer(cx + 1) * cell_size
             } else {
-                Real::from_integer(cx) * cell_size
+                f64::from_integer(cx) * cell_size
             };
             t_max_x = ((next_boundary_x - p1[0]) / dx).max(0.0);
             t_delta_x = cell_size / dx.abs();
@@ -160,9 +160,9 @@ impl PlanarPointGridIndex {
 
         if step_y != 0 {
             let next_boundary_y = if step_y > 0 {
-                Real::from_integer(cy + 1) * cell_size
+                f64::from_integer(cy + 1) * cell_size
             } else {
-                Real::from_integer(cy) * cell_size
+                f64::from_integer(cy) * cell_size
             };
             t_max_y = ((next_boundary_y - p1[1]) / dy).max(0.0);
             t_delta_y = cell_size / dy.abs();

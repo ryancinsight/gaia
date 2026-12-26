@@ -8,12 +8,12 @@
 use super::adjacency::AdjacentFaces;
 use super::{inject_cap_seam_into_barrels, propagate_seam_vertices};
 use crate::application::csg::intersect::SnapSegment;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::HashSet;
 
-fn contains_param_split(segs: &[SnapSegment], a: Point3r, b: Point3r, t: Real, tol: Real) -> bool {
+fn contains_param_split(segs: &[SnapSegment], a: Point3r, b: Point3r, t: f64, tol: f64) -> bool {
     let x = a + (b - a) * t;
     segs.iter().any(|s| {
         ((s.start).distance_squared(a) < tol && (s.end).distance_squared(x) < tol)
@@ -321,8 +321,8 @@ fn near_parallel_rejection_is_scale_equivariant() {
 /// Two triangles sharing an edge along +X, plus a snap segment `tilt` radians
 /// off that edge and offset off the edge line so it is not read as collinear.
 fn near_parallel_scenario(
-    scale: Real,
-    tilt: Real,
+    scale: f64,
+    tilt: f64,
 ) -> (VertexPool, Vec<FaceData>, Vec<Vec<SnapSegment>>) {
     let mut pool = VertexPool::new(scale * 1e-3);
     let n = Vector3r::new(0.0, 0.0, 1.0);

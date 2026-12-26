@@ -7,7 +7,6 @@ use crate::application::delaunay::dim2::triangulation::ordering::insertion_order
 use crate::application::delaunay::dim2::triangulation::triangle::{
     Triangle, TriangleId, GHOST_TRIANGLE,
 };
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{orient_2d, Orientation};
 use hashbrown::HashSet;
 
@@ -16,7 +15,7 @@ impl DelaunayTriangulation {
     ///
     /// The points are inserted incrementally via Bowyer-Watson.
     #[must_use]
-    pub fn from_points(points: &[(Real, Real)]) -> Self {
+    pub fn from_points(points: &[(f64, f64)]) -> Self {
         let vertices: Vec<PslgVertex> =
             points.iter().map(|&(x, y)| PslgVertex::new(x, y)).collect();
         Self::from_vertices(&vertices)
@@ -52,8 +51,8 @@ impl DelaunayTriangulation {
     /// input vertices.
     fn init_with_super_triangle(real_vertices: &[PslgVertex]) -> Self {
         // Compute the bounding box of the input.
-        let (mut min_x, mut min_y) = (Real::INFINITY, Real::INFINITY);
-        let (mut max_x, mut max_y) = (Real::NEG_INFINITY, Real::NEG_INFINITY);
+        let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+        let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
 
         for v in real_vertices {
             if v.x < min_x {
@@ -148,12 +147,7 @@ impl DelaunayTriangulation {
     /// monotonically (amortised $O(1)$ push); no other allocation occurs.
     /// When `g` wraps around $2^{32}$ we reset `E` to zero — this happens
     /// once per ~4 billion locate calls and costs $O(T)$.  ∎
-    pub(crate) fn locate_point(
-        &mut self,
-        start: TriangleId,
-        qx: Real,
-        qy: Real,
-    ) -> Option<Location> {
+    pub(crate) fn locate_point(&mut self, start: TriangleId, qx: f64, qy: f64) -> Option<Location> {
         self.locate_gen = self.locate_gen.wrapping_add(1);
         if self.locate_gen == 0 {
             // Epoch wrapped — clear all stamps.
@@ -194,12 +188,7 @@ impl DelaunayTriangulation {
     /// constrained edge that is not locally Delaunay can send it in a circle,
     /// and then the triangle is searched for. `None` means that no triangle
     /// contains the point.
-    pub(crate) fn locate_from(
-        &mut self,
-        start: TriangleId,
-        qx: Real,
-        qy: Real,
-    ) -> Option<Location> {
+    pub(crate) fn locate_from(&mut self, start: TriangleId, qx: f64, qy: f64) -> Option<Location> {
         self.locate_point(start, qx, qy).or_else(|| {
             let q = PslgVertex::new(qx, qy).to_point2();
             let (tid, _) = self.all_alive_triangles().find(|(_, tri)| {

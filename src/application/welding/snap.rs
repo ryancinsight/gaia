@@ -60,7 +60,7 @@
 use eunomia::FloatElement;
 use hashbrown::HashMap;
 
-use crate::domain::core::scalar::{Point3r, Real, Scalar};
+use crate::domain::core::scalar::{Point3r, Scalar};
 use crate::infrastructure::storage::CellIndices;
 
 // ── GridCell ─────────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ impl GridCell {
     )]
     #[inline]
     #[must_use]
-    pub fn from_point(p: &Point3r, inv_cell_size: Real) -> Self {
+    pub fn from_point(p: &Point3r, inv_cell_size: f64) -> Self {
         Self {
             x: (p.x * inv_cell_size).floor() as i64,
             y: (p.y * inv_cell_size).floor() as i64,
@@ -117,7 +117,7 @@ impl GridCell {
     )]
     #[inline]
     #[must_use]
-    pub fn from_point_round(p: &Point3r, inv_eps: Real) -> Self {
+    pub fn from_point_round(p: &Point3r, inv_eps: f64) -> Self {
         Self {
             x: (p.x * inv_eps + 0.5).floor() as i64,
             y: (p.y * inv_eps + 0.5).floor() as i64,
@@ -128,11 +128,11 @@ impl GridCell {
     /// Reconstruct the canonical snapped position for this cell.
     #[inline]
     #[must_use]
-    pub fn to_point(self, eps: Real) -> Point3r {
+    pub fn to_point(self, eps: f64) -> Point3r {
         Point3r::new(
-            Real::from_integer(self.x) * eps,
-            Real::from_integer(self.y) * eps,
-            Real::from_integer(self.z) * eps,
+            f64::from_integer(self.x) * eps,
+            f64::from_integer(self.y) * eps,
+            f64::from_integer(self.z) * eps,
         )
     }
 
@@ -183,7 +183,7 @@ impl GridCell2d {
     )]
     #[inline]
     #[must_use]
-    pub fn from_point(p: &[Real; 2], inv_cell_size: Real) -> Self {
+    pub fn from_point(p: &[f64; 2], inv_cell_size: f64) -> Self {
         Self {
             x: (p[0] * inv_cell_size).floor() as i64,
             y: (p[1] * inv_cell_size).floor() as i64,
@@ -233,9 +233,9 @@ pub struct SnappingGrid {
     /// Flat array of all accepted (snapped) positions.
     positions: Vec<Point3r>,
     /// Snap tolerance ε.
-    eps: Real,
+    eps: f64,
     /// 1 / ε for quantization.
-    inv_eps: Real,
+    inv_eps: f64,
 }
 
 impl SnappingGrid {
@@ -248,7 +248,7 @@ impl SnappingGrid {
     /// # Panics
     /// Panics if `eps` is not finite and positive.
     #[must_use]
-    pub fn new(eps: Real) -> Self {
+    pub fn new(eps: f64) -> Self {
         assert!(
             eps.is_finite() && eps > 0.0,
             "eps must be finite and positive"
@@ -267,7 +267,7 @@ impl SnappingGrid {
     ///
     /// Panics if `eps` is not finite or is less than or equal to zero.
     #[must_use]
-    pub fn with_capacity(capacity: usize, eps: Real) -> Self {
+    pub fn with_capacity(capacity: usize, eps: f64) -> Self {
         assert!(
             eps.is_finite() && eps > 0.0,
             "eps must be finite and positive"
@@ -289,7 +289,7 @@ impl SnappingGrid {
     /// Tolerance ε.
     #[inline]
     #[must_use]
-    pub fn eps(&self) -> Real {
+    pub fn eps(&self) -> f64 {
         self.eps
     }
 
@@ -338,9 +338,9 @@ impl SnappingGrid {
         positions: &[Point3r],
         home: GridCell,
         query: &Point3r,
-        eps_sq: Real,
-    ) -> Option<(u32, Real)> {
-        let mut best: Option<(u32, Real)> = None;
+        eps_sq: f64,
+    ) -> Option<(u32, f64)> {
+        let mut best: Option<(u32, f64)> = None;
         for cell in home.neighborhood_27() {
             if let Some(indices) = buckets.get(&cell) {
                 for &idx in indices {

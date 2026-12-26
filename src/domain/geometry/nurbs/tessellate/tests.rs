@@ -1,4 +1,4 @@
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 
 use super::super::curve::NurbsCurve;
 use super::super::knot::KnotVector;
@@ -8,11 +8,11 @@ use super::*;
 use crate::domain::core::scalar::Point3r;
 use leto::geometry::Vector as SVector;
 
-type V3 = SVector<Real, 3>;
-fn v3(x: Real, y: Real, z: Real) -> V3 {
+type V3 = SVector<f64, 3>;
+fn v3(x: f64, y: f64, z: f64) -> V3 {
     V3::new(x, y, z)
 }
-fn pt3(x: Real, y: Real, z: Real) -> Point3r {
+fn pt3(x: f64, y: f64, z: f64) -> Point3r {
     Point3r::new(x, y, z)
 }
 

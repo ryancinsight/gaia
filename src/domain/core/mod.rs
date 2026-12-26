@@ -11,4 +11,4 @@ pub use error::{require, Error, ErrorContext, MeshError, MeshResult, NurbsKind, 
 pub use index::{
     EdgeId, FaceId, FaceKey, HalfEdgeKey, PatchKey, RegionId, RegionKey, VertexId, VertexKey,
 };
-pub use scalar::{Real, Scalar};
+pub use scalar::Scalar;

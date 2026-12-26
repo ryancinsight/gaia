@@ -6,7 +6,7 @@ use std::num::NonZeroU64;
 use std::sync::{mpsc, Arc};
 
 use gaia::application::render::{CullMode, DrawOptions, OrbitCamera, Rgba8, ShadingMode};
-use gaia::domain::core::scalar::{Point3r, Real, Vector3r};
+use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::mesh::IndexedMesh;
 
 use crate::math::{
@@ -306,7 +306,7 @@ impl GpuRenderer {
     /// the camera projection is degenerate.
     pub fn draw_mesh(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         camera: &OrbitCamera,
         options: &DrawOptions,
     ) -> Result<(), String> {
@@ -323,7 +323,7 @@ impl GpuRenderer {
     /// the camera projection is degenerate.
     pub fn draw_colored_mesh(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: &[[u8; 3]],
         camera: &OrbitCamera,
         options: &DrawOptions,
@@ -347,7 +347,7 @@ impl GpuRenderer {
     pub fn draw_retained_mesh(
         &mut self,
         key: u64,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         camera: &OrbitCamera,
         options: &DrawOptions,
     ) -> Result<(), String> {
@@ -365,7 +365,7 @@ impl GpuRenderer {
     pub fn draw_retained_colored_mesh(
         &mut self,
         key: u64,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: &[[u8; 3]],
         camera: &OrbitCamera,
         options: &DrawOptions,
@@ -390,7 +390,7 @@ impl GpuRenderer {
     pub fn draw_retained_shell(
         &mut self,
         key: u64,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         camera: &OrbitCamera,
         options: &DrawOptions,
         over_content_alpha: u8,
@@ -431,7 +431,7 @@ impl GpuRenderer {
     fn queue_mesh(
         &mut self,
         key: Option<u64>,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: Option<&[[u8; 3]]>,
         camera: &OrbitCamera,
         options: &DrawOptions,
@@ -442,7 +442,7 @@ impl GpuRenderer {
             return Ok(());
         }
 
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let vp_gl = camera
             .view_projection(aspect)
             .ok_or_else(|| "degenerate camera projection".to_string())?;
@@ -537,7 +537,7 @@ impl GpuRenderer {
             return Ok(());
         }
 
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let vp_gl = camera
             .view_projection(aspect)
             .ok_or_else(|| "degenerate camera projection".to_string())?;
@@ -608,7 +608,7 @@ impl GpuRenderer {
             return Ok(());
         }
 
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let vp_gl = camera
             .view_projection(aspect)
             .ok_or_else(|| "degenerate camera projection".to_string())?;

@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::RegionId;
-use crate::domain::core::scalar::{Point3r, Real, Scalar, Vector3r};
+use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::{FaceData, FaceStore};
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -308,9 +308,9 @@ pub fn read_binary_stl<R: Read>(
             buffered_reader
                 .read_exact(&mut vbuf)
                 .map_err(MeshError::Io)?;
-            let x_coord = Real::from(f32::from_le_bytes([vbuf[0], vbuf[1], vbuf[2], vbuf[3]]));
-            let y_coord = Real::from(f32::from_le_bytes([vbuf[4], vbuf[5], vbuf[6], vbuf[7]]));
-            let z_coord = Real::from(f32::from_le_bytes([vbuf[8], vbuf[9], vbuf[10], vbuf[11]]));
+            let x_coord = f64::from(f32::from_le_bytes([vbuf[0], vbuf[1], vbuf[2], vbuf[3]]));
+            let y_coord = f64::from(f32::from_le_bytes([vbuf[4], vbuf[5], vbuf[6], vbuf[7]]));
+            let z_coord = f64::from(f32::from_le_bytes([vbuf[8], vbuf[9], vbuf[10], vbuf[11]]));
             // `f32::from_le_bytes` accepts every bit pattern, so the NaN and
             // infinity encodings are reachable from a well-formed 50-byte
             // record; the ordinal is this vertex's position in the file.

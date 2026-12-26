@@ -39,9 +39,9 @@ proptest! {
     fn segment_corridor_candidates_cover_exact_accepts(
         pts in prop::collection::vec((-120_i16..120_i16, -120_i16..120_i16), 6..100),
     ) {
-        let unique_pts: Vec<[Real; 2]> = pts
+        let unique_pts: Vec<[f64; 2]> = pts
             .into_iter()
-            .map(|(x, y)| [Real::from(x) * 0.05, Real::from(y) * 0.05])
+            .map(|(x, y)| [f64::from(x) * 0.05, f64::from(y) * 0.05])
             .collect();
 
         let p1 = unique_pts[0];
@@ -77,9 +77,9 @@ proptest! {
     fn indexed_segment_collection_matches_bruteforce(
         pts in prop::collection::vec((-100_i16..100_i16, -100_i16..100_i16), 6..80),
     ) {
-        let unique_pts: Vec<[Real; 2]> = pts
+        let unique_pts: Vec<[f64; 2]> = pts
             .into_iter()
-            .map(|(x, y)| [Real::from(x) * 0.05, Real::from(y) * 0.05])
+            .map(|(x, y)| [f64::from(x) * 0.05, f64::from(y) * 0.05])
             .collect();
 
         let p1 = unique_pts[0];

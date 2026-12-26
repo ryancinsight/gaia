@@ -12,16 +12,14 @@ use aequitas::systems::si::{
 };
 use aequitas::unit::LinearUnit;
 
-use crate::domain::core::scalar::Real;
-
 /// π
-pub const PI: Real = std::f64::consts::PI;
+pub const PI: f64 = std::f64::consts::PI;
 
 /// 2π
-pub const TAU: Real = std::f64::consts::TAU;
+pub const TAU: f64 = std::f64::consts::TAU;
 
 /// π/2
-pub const FRAC_PI_2: Real = std::f64::consts::FRAC_PI_2;
+pub const FRAC_PI_2: f64 = std::f64::consts::FRAC_PI_2;
 
 // ── Deprecated raw scales ─────────────────────────────────────
 //
@@ -32,14 +30,14 @@ pub const FRAC_PI_2: Real = std::f64::consts::FRAC_PI_2;
 ///
 /// Keep the qualified spelling for Aequitas 0.12.0, where the same marker
 /// also implements the affine position reading and bare lookup is ambiguous.
-pub(crate) const MILLIMETRE_SCALE: Real = <Millimeter as LinearUnit<dimensions::Length>>::SCALE;
+pub(crate) const MILLIMETRE_SCALE: f64 = <Millimeter as LinearUnit<dimensions::Length>>::SCALE;
 
 /// Metres per centimetre: the scale of [`Centimeter`] as a length unit.
-const CENTIMETRE_SCALE: Real = <Centimeter as LinearUnit<dimensions::Length>>::SCALE;
+const CENTIMETRE_SCALE: f64 = <Centimeter as LinearUnit<dimensions::Length>>::SCALE;
 
 /// 1 mm in metres. Prefer [`Length::from_unit::<Millimeter>`].
 #[deprecated(since = "0.10.0", note = "use Length::from_unit::<Millimeter>")]
-pub const MM: Real = MILLIMETRE_SCALE;
+pub const MM: f64 = MILLIMETRE_SCALE;
 
 /// 1 µm in metres.
 ///
@@ -50,63 +48,63 @@ pub const MM: Real = MILLIMETRE_SCALE;
     since = "0.10.0",
     note = "aequitas 0.12.0 has no Micrometer; construct a Length in metres"
 )]
-pub const UM: Real = 1e-6;
+pub const UM: f64 = 1e-6;
 
 /// 1 cm in metres. Prefer [`Length::from_unit::<Centimeter>`].
 #[deprecated(since = "0.10.0", note = "use Length::from_unit::<Centimeter>")]
-pub const CM: Real = CENTIMETRE_SCALE;
+pub const CM: f64 = CENTIMETRE_SCALE;
 
 // ── Millifluidic defaults ─────────────────────────────────────
 
 /// Default channel diameter, 1 mm.
-pub const DEFAULT_CHANNEL_DIAMETER: Length<Real> = Length::from_base(MILLIMETRE_SCALE);
+pub const DEFAULT_CHANNEL_DIAMETER: Length<f64> = Length::from_base(MILLIMETRE_SCALE);
 
 /// Default channel diameter in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_CHANNEL_DIAMETER")]
-pub const DEFAULT_CHANNEL_DIAMETER_MM: Real = 1.0;
+pub const DEFAULT_CHANNEL_DIAMETER_MM: f64 = 1.0;
 
 /// Default substrate height, 10 mm.
-pub const DEFAULT_SUBSTRATE_HEIGHT: Length<Real> = Length::from_base(10.0 * MILLIMETRE_SCALE);
+pub const DEFAULT_SUBSTRATE_HEIGHT: Length<f64> = Length::from_base(10.0 * MILLIMETRE_SCALE);
 
 /// Default substrate height in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_SUBSTRATE_HEIGHT")]
-pub const DEFAULT_SUBSTRATE_HEIGHT_MM: Real = 10.0;
+pub const DEFAULT_SUBSTRATE_HEIGHT_MM: f64 = 10.0;
 
 /// Default wall thickness, 2 mm.
-pub const DEFAULT_WALL_THICKNESS: Length<Real> = Length::from_base(2.0 * MILLIMETRE_SCALE);
+pub const DEFAULT_WALL_THICKNESS: Length<f64> = Length::from_base(2.0 * MILLIMETRE_SCALE);
 
 /// Default wall thickness in millimetres.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_WALL_THICKNESS")]
-pub const DEFAULT_WALL_THICKNESS_MM: Real = 2.0;
+pub const DEFAULT_WALL_THICKNESS_MM: f64 = 2.0;
 
 /// Minimum segment length before it is collapsed, 0.001 mm.
-pub const MIN_SEGMENT_LENGTH: Length<Real> = Length::from_base(1e-3 * MILLIMETRE_SCALE);
+pub const MIN_SEGMENT_LENGTH: Length<f64> = Length::from_base(1e-3 * MILLIMETRE_SCALE);
 
 /// Minimum segment length in millimetres.
 #[deprecated(since = "0.10.0", note = "use MIN_SEGMENT_LENGTH")]
-pub const MIN_SEGMENT_LENGTH_MM: Real = 1e-3;
+pub const MIN_SEGMENT_LENGTH_MM: f64 = 1e-3;
 
 // ── Mesh quality defaults ─────────────────────────────────────
 
 /// Minimum acceptable triangle quality score [0, 1].
-pub const DEFAULT_MIN_QUALITY: Real = 0.3;
+pub const DEFAULT_MIN_QUALITY: f64 = 0.3;
 
 /// Maximum acceptable aspect ratio, longest edge over shortest altitude.
-pub const DEFAULT_MAX_ASPECT_RATIO: Real = 10.0;
+pub const DEFAULT_MAX_ASPECT_RATIO: f64 = 10.0;
 
 /// Minimum acceptable interior angle, 15°.
-pub const DEFAULT_MIN_INTERIOR_ANGLE: Angle<Real> = Angle::from_base(15.0 * Degree::SCALE);
+pub const DEFAULT_MIN_INTERIOR_ANGLE: Angle<f64> = Angle::from_base(15.0 * Degree::SCALE);
 
 /// Minimum acceptable interior angle in degrees.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_MIN_INTERIOR_ANGLE")]
-pub const DEFAULT_MIN_ANGLE_DEG: Real = 15.0;
+pub const DEFAULT_MIN_ANGLE_DEG: f64 = 15.0;
 
 /// Maximum acceptable interior angle, 150°.
-pub const DEFAULT_MAX_INTERIOR_ANGLE: Angle<Real> = Angle::from_base(150.0 * Degree::SCALE);
+pub const DEFAULT_MAX_INTERIOR_ANGLE: Angle<f64> = Angle::from_base(150.0 * Degree::SCALE);
 
 /// Maximum acceptable interior angle in degrees.
 #[deprecated(since = "0.10.0", note = "use DEFAULT_MAX_INTERIOR_ANGLE")]
-pub const DEFAULT_MAX_ANGLE_DEG: Real = 150.0;
+pub const DEFAULT_MAX_ANGLE_DEG: f64 = 150.0;
 
 // ── Mesh quality constants needed by various modules ─────────
 
@@ -114,16 +112,16 @@ pub const DEFAULT_MAX_ANGLE_DEG: Real = 150.0;
 ///
 /// The stored number is the historical radian value `15 · π / 180`, which
 /// matches [`Degree::SCALE`] for this magnitude.
-pub const DEFAULT_MIN_ANGLE: Real = 15.0 * Degree::SCALE;
+pub const DEFAULT_MIN_ANGLE: f64 = 15.0 * Degree::SCALE;
 
 /// Maximum acceptable equiangle skewness [0, 1].
-pub const DEFAULT_MAX_SKEWNESS: Real = 0.8;
+pub const DEFAULT_MAX_SKEWNESS: f64 = 0.8;
 
 /// Minimum acceptable edge-length ratio [0, 1].
-pub const DEFAULT_MIN_EDGE_RATIO: Real = 0.1;
+pub const DEFAULT_MIN_EDGE_RATIO: f64 = 0.1;
 
 /// Default channel radius, half of [`DEFAULT_CHANNEL_DIAMETER`].
-pub const DEFAULT_CHANNEL_RADIUS: Length<Real> = Length::from_base(0.5 * MILLIMETRE_SCALE);
+pub const DEFAULT_CHANNEL_RADIUS: Length<f64> = Length::from_base(0.5 * MILLIMETRE_SCALE);
 
 // ── Aequitas-typed physical-quantity helpers ──────────────────────────────────
 //
@@ -135,7 +133,7 @@ pub const DEFAULT_CHANNEL_RADIUS: Length<Real> = Length::from_base(0.5 * MILLIME
 /// Construct a typed [`Length`] from a value in metres.
 #[inline]
 #[must_use]
-pub fn length_m(metres: Real) -> Length<Real> {
+pub fn length_m(metres: f64) -> Length<f64> {
     Length::from_base(metres)
 }
 
@@ -144,14 +142,14 @@ pub fn length_m(metres: Real) -> Length<Real> {
 /// The scale is [`Millimeter`]'s, 1 mm = 10⁻³ m.
 #[inline]
 #[must_use]
-pub fn length_mm(millimetres: Real) -> Length<Real> {
+pub fn length_mm(millimetres: f64) -> Length<f64> {
     Length::from_unit::<Millimeter>(millimetres)
 }
 
 /// Construct a typed [`Angle`] from a value in radians.
 #[inline]
 #[must_use]
-pub fn angle_rad(radians: Real) -> Angle<Real> {
+pub fn angle_rad(radians: f64) -> Angle<f64> {
     Angle::from_base(radians)
 }
 
@@ -160,28 +158,28 @@ pub fn angle_rad(radians: Real) -> Angle<Real> {
 /// The scale is [`Degree::SCALE`].
 #[inline]
 #[must_use]
-pub fn angle_deg(degrees: Real) -> Angle<Real> {
+pub fn angle_deg(degrees: f64) -> Angle<f64> {
     Angle::from_unit::<Degree>(degrees)
 }
 
 /// Default channel diameter as a typed [`Length`].
 #[inline]
 #[must_use]
-pub fn default_channel_diameter() -> Length<Real> {
+pub fn default_channel_diameter() -> Length<f64> {
     DEFAULT_CHANNEL_DIAMETER
 }
 
 /// Default substrate height as a typed [`Length`].
 #[inline]
 #[must_use]
-pub fn default_substrate_height() -> Length<Real> {
+pub fn default_substrate_height() -> Length<f64> {
     DEFAULT_SUBSTRATE_HEIGHT
 }
 
 /// Default wall thickness as a typed [`Length`].
 #[inline]
 #[must_use]
-pub fn default_wall_thickness() -> Length<Real> {
+pub fn default_wall_thickness() -> Length<f64> {
     DEFAULT_WALL_THICKNESS
 }
 
@@ -195,7 +193,7 @@ pub fn default_wall_thickness() -> Length<Real> {
 ///
 /// For `f32` meshes use `GWN_DENOMINATOR_GUARD_F32` instead; this constant
 /// is only safe for `f64` arithmetic.
-pub const GWN_DENOMINATOR_GUARD: Real = 1e-30;
+pub const GWN_DENOMINATOR_GUARD: f64 = 1e-30;
 
 /// Solid-angle clip margin for bounded GWN evaluation.
 ///
@@ -205,7 +203,7 @@ pub const GWN_DENOMINATOR_GUARD: Real = 1e-30;
 /// triangles are clipped, the total change is at most `kδ/(4π)` by the
 /// triangle inequality. This bound depends on the number of clipped faces;
 /// it gives no query-distance threshold or classification guarantee.
-pub const GWN_SOLID_ANGLE_CLIP: Real = 1e-6;
+pub const GWN_SOLID_ANGLE_CLIP: f64 = 1e-6;
 
 /// GWN threshold: `|wn| > GWN_INSIDE_THRESHOLD` → query is classified inside.
 ///
@@ -221,14 +219,14 @@ pub const GWN_SOLID_ANGLE_CLIP: Real = 1e-6;
 /// probability. The generalized winding number can take other values for open,
 /// non-manifold, duplicated, or inconsistently oriented triangle soups. Its
 /// scale invariance follows from its dimensionless solid-angle definition.
-pub const GWN_INSIDE_THRESHOLD: Real = 0.75;
+pub const GWN_INSIDE_THRESHOLD: f64 = 0.75;
 
 /// GWN threshold: `|wn| < GWN_OUTSIDE_THRESHOLD` → query is classified outside.
 ///
 /// The band `[GWN_OUTSIDE_THRESHOLD, GWN_INSIDE_THRESHOLD]` triggers the
 /// tiebreaker predicates in `classify_fragment`. Its value is the symmetric
 /// maximin choice derived above.
-pub const GWN_OUTSIDE_THRESHOLD: Real = 0.25;
+pub const GWN_OUTSIDE_THRESHOLD: f64 = 0.25;
 
 /// Scale-relative tolerance for the nearest-face signed distance tiebreaker.
 ///
@@ -244,7 +242,7 @@ pub const GWN_OUTSIDE_THRESHOLD: Real = 0.25;
 ///
 /// **Previous absolute threshold 1e-9** breaks for meshes at scales ≫ 1 m
 /// (threshold too tight) or ≪ 1 mm (threshold too loose). ∎
-pub const TIEBREAK_SIGN_REL_TOL: Real = 1e-7;
+pub const TIEBREAK_SIGN_REL_TOL: f64 = 1e-7;
 
 /// Sliver face exclusion ratio for Phase 4 fragment classification.
 ///
@@ -261,7 +259,7 @@ pub const TIEBREAK_SIGN_REL_TOL: Real = 1e-7;
 ///
 /// **Previous value `1e-10`** (altitude ratio ~3 × 10⁻⁵) incorrectly skipped
 /// valid 80:1 aspect-ratio millifluidic faces (50 µm / 4 mm edge).
-pub const SLIVER_AREA_RATIO_SQ: Real = 1e-14;
+pub const SLIVER_AREA_RATIO_SQ: f64 = 1e-14;
 
 /// CDT co-refinement weld tolerance squared (metres²).
 ///
@@ -270,13 +268,13 @@ pub const SLIVER_AREA_RATIO_SQ: Real = 1e-14;
 ///
 /// Set to `1e-12` to provide a 1 µm weld distance. (Previously `1e-6` resulted
 /// in a 1 mm weld distance, causing entire millifluidic channels to web/weld together).
-pub const COREFINE_WELD_TOL_SQ: Real = 1e-12;
+pub const COREFINE_WELD_TOL_SQ: f64 = 1e-12;
 
 /// CDT co-refinement edge-endpoint exclusion margin.
 ///
 /// Snap endpoints within this normalised parameter distance of an edge corner
 /// are treated as corner snaps, not interior edge Steiner insertions.
-pub const COREFINE_EDGE_EPS: Real = 1e-6;
+pub const COREFINE_EDGE_EPS: f64 = 1e-6;
 
 /// Angular tolerance for "this point lies on that edge", as `sin²θ`.
 ///
@@ -297,7 +295,7 @@ pub const COREFINE_EDGE_EPS: Real = 1e-6;
 /// is equivalent, which is why both seam passes and `snap_round` share this
 /// constant: they differ in what they do with the answer, not in what "on the
 /// edge" means.
-pub const POINT_ON_EDGE_SIN2_TOL: Real = 1e-6;
+pub const POINT_ON_EDGE_SIN2_TOL: f64 = 1e-6;
 
 /// The historical name for [`POINT_ON_EDGE_SIN2_TOL`], kept because it is public.
 ///
@@ -308,7 +306,7 @@ pub const POINT_ON_EDGE_SIN2_TOL: Real = 1e-6;
 /// this alias exists so that retiring the name does not break a published API.
 ///
 /// Prefer [`POINT_ON_EDGE_SIN2_TOL`]: it says what the threshold measures.
-pub const SEAM_COLLINEAR_TOL_SQ: Real = POINT_ON_EDGE_SIN2_TOL;
+pub const SEAM_COLLINEAR_TOL_SQ: f64 = POINT_ON_EDGE_SIN2_TOL;
 
 /// Maximum Steiner vertices per face during CDT co-refinement.
 ///
@@ -329,7 +327,7 @@ pub const MAX_STEINER_PER_FACE: usize = 32768;
 /// expands by ≈ 10 fm (sub-atomic, harmless), while a 1 m mesh expands by
 /// ≈ 1 µm.  The previous absolute 1e-6 m expansion was 10 % of a 10 µm
 /// mesh's diagonal — large enough to merge disjoint features. ∎
-pub const AABB_RELATIVE_EXPANSION: Real = 1e-6;
+pub const AABB_RELATIVE_EXPANSION: f64 = 1e-6;
 
 /// Relative degenerate-normal threshold factor for CDT corefine and
 /// fragment classification.
@@ -344,7 +342,7 @@ pub const AABB_RELATIVE_EXPANSION: Real = 1e-6;
 /// regardless of scale.  Previously the absolute check `‖n‖² < 1e-20`
 /// triggered for any triangle with edge lengths below ≈ 3e-10, which
 /// misclassified micro-scale millifluidic geometry. ∎
-pub const DEGENERATE_NORMAL_REL_SQ: Real = 1e-20;
+pub const DEGENERATE_NORMAL_REL_SQ: f64 = 1e-20;
 
 /// Relative degenerate-segment threshold factor.
 ///
@@ -358,7 +356,7 @@ pub const DEGENERATE_NORMAL_REL_SQ: Real = 1e-20;
 /// threshold `1e-24` is `(1e-12)²` which is correct for unit-scale meshes
 /// but too strict at macro scale (1 m mesh: segments up to 1e-12 m would
 /// be kept, wasting CDT effort on sub-picometer features). ∎
-pub const DEGENERATE_SEGMENT_REL_SQ: Real = 1e-24;
+pub const DEGENERATE_SEGMENT_REL_SQ: f64 = 1e-24;
 
 /// Relative 2-D projected-area threshold for sliver detection in corefine.
 ///
@@ -368,7 +366,7 @@ pub const DEGENERATE_SEGMENT_REL_SQ: Real = 1e-24;
 ///
 /// The 2-D shoelace area scales as length², so comparing against ∑edge²
 /// yields a dimensionless ratio that is independent of mesh scale. ∎
-pub const SLIVER_AREA2D_REL: Real = 1e-10;
+pub const SLIVER_AREA2D_REL: f64 = 1e-10;
 
 /// Relative interval-overlap tolerance for T-T intersection segment
 /// computation.
@@ -382,7 +380,7 @@ pub const SLIVER_AREA2D_REL: Real = 1e-10;
 /// The 1-D projections onto the intersection line scale linearly with
 /// mesh dimensions.  Using a relative tolerance ensures the gap test
 /// is uniform across scales. ∎
-pub const INTERVAL_OVERLAP_REL: Real = 1e-12;
+pub const INTERVAL_OVERLAP_REL: f64 = 1e-12;
 
 // ── Seam propagation and snap-round thresholds (SSOT) ───────────────────────
 //
@@ -399,7 +397,7 @@ pub const INTERVAL_OVERLAP_REL: Real = 1e-12;
 ///
 /// An edge this short has no direction to project onto, so every downstream
 /// parameter would be a division by zero.
-pub const SEAM_DEGENERATE_LEN_SQ: Real = 1e-20;
+pub const SEAM_DEGENERATE_LEN_SQ: f64 = 1e-20;
 
 /// Squared world length below which two points count as coincident.
 /// `(squared world length)`: `1e-30` is `1e-15`, the `f64` noise floor at unit
@@ -408,7 +406,7 @@ pub const SEAM_DEGENERATE_LEN_SQ: Real = 1e-20;
 /// Deliberately tighter than [`SEAM_DEGENERATE_LEN_SQ`]: the angular
 /// collinearity test divides by `|P − Va|²`, so a point that *is* the edge start
 /// would make that ratio `0/0` and read as collinear at every angle.
-pub const SEAM_COINCIDENT_LEN_SQ: Real = 1e-30;
+pub const SEAM_COINCIDENT_LEN_SQ: f64 = 1e-30;
 
 /// Parameter margin for "strictly interior" on a normalised segment.
 /// `(dimensionless parameter)`: a `t ∈ (SEAM_PARAM_MARGIN, 1 − SEAM_PARAM_MARGIN)`
@@ -417,7 +415,7 @@ pub const SEAM_COINCIDENT_LEN_SQ: Real = 1e-30;
 /// An endpoint touch is not an interior crossing — it is already a vertex of the
 /// neighbouring face — so accepting it here would inject a zero-length snap
 /// segment and split the edge at a duplicate Steiner vertex.
-pub const SEAM_PARAM_MARGIN: Real = 1e-7;
+pub const SEAM_PARAM_MARGIN: f64 = 1e-7;
 
 /// Tolerance for merging two intersection parameters that describe the same
 /// crossing. `(dimensionless parameter)` on the same normalised segment.
@@ -425,7 +423,7 @@ pub const SEAM_PARAM_MARGIN: Real = 1e-7;
 /// One crossing solved from two different axis pairs can land a few ULP apart;
 /// emitting both would split the neighbouring edge twice at points it cannot
 /// distinguish.
-pub const SEAM_PARAM_DEDUP_TOL: Real = 1e-9;
+pub const SEAM_PARAM_DEDUP_TOL: f64 = 1e-9;
 
 /// Shortest sub-interval, in parameter space, worth emitting as a snap segment.
 /// `(dimensionless parameter)`.
@@ -434,7 +432,7 @@ pub const SEAM_PARAM_DEDUP_TOL: Real = 1e-9;
 /// question: dedup asks "are these the same crossing?", this asks "is this
 /// interval anything at all?" — a zero-width interval yields a zero-length
 /// segment.
-pub const SEAM_PARAM_MIN_SPAN: Real = 1e-12;
+pub const SEAM_PARAM_MIN_SPAN: f64 = 1e-12;
 
 /// Floor on the seam-position spatial-hash cell size. `(world length)`.
 ///
@@ -442,7 +440,7 @@ pub const SEAM_PARAM_MIN_SPAN: Real = 1e-12;
 /// neighbourhood stays complete for every rim face in the pass); a degenerate or
 /// single-point rim would give a cell of zero and an infinite inverse, so the
 /// cell is floored rather than left to the geometry.
-pub const SEAM_MIN_HASH_CELL: Real = 1e-6;
+pub const SEAM_MIN_HASH_CELL: f64 = 1e-6;
 
 /// Endpoint margin for the snap-round edge-parameter test `t`.
 /// `(dimensionless parameter)`: candidate split vertices must be strictly
@@ -450,7 +448,7 @@ pub const SEAM_MIN_HASH_CELL: Real = 1e-6;
 ///
 /// Wider than [`SEAM_PARAM_MARGIN`] because it screens which vertices are worth
 /// splitting at, rather than deciding whether a found crossing is interior.
-pub const SNAP_ROUND_EDGE_PARAM_MARGIN: Real = 5e-3;
+pub const SNAP_ROUND_EDGE_PARAM_MARGIN: f64 = 5e-3;
 
 // ── Boolean repair, 2-D clip and self-intersection thresholds (SSOT) ────────
 //
@@ -465,7 +463,7 @@ pub const SNAP_ROUND_EDGE_PARAM_MARGIN: Real = 5e-3;
 ///
 /// The degenerate-face collapse pass treats a degenerate face whose shortest
 /// edge is below this as a coincident-vertex pair and unions the two vertices.
-pub const BOOLEAN_COINCIDENT_LEN_SQ: Real = 1e-18;
+pub const BOOLEAN_COINCIDENT_LEN_SQ: f64 = 1e-18;
 
 /// Dimensionless lower bound on the squared sine of the smallest angle.
 /// Compare squared double area with this value times the product of the
@@ -473,7 +471,7 @@ pub const BOOLEAN_COINCIDENT_LEN_SQ: Real = 1e-18;
 /// [`DEGENERATE_NORMAL_REL_SQ`], which screens fragment normals.
 /// A flagged face permits a coincident weld. Otherwise collapse requires
 /// a nearly straight largest angle under the same bound and safety checks.
-pub const BOOLEAN_DEGENERACY_SIN2_TOL: Real = 1e-12;
+pub const BOOLEAN_DEGENERACY_SIN2_TOL: f64 = 1e-12;
 
 /// The historical name for [`BOOLEAN_DEGENERACY_SIN2_TOL`], kept because it is
 /// public.
@@ -483,12 +481,12 @@ pub const BOOLEAN_DEGENERACY_SIN2_TOL: Real = 1e-12;
 /// this value, so the same face at a given `sin²θ` was classified differently at
 /// different mesh scales. The value is dimensionless now; prefer
 /// [`BOOLEAN_DEGENERACY_SIN2_TOL`], which says what the threshold measures.
-pub const BOOLEAN_DEGENERACY_LEN_SQ: Real = BOOLEAN_DEGENERACY_SIN2_TOL;
+pub const BOOLEAN_DEGENERACY_LEN_SQ: f64 = BOOLEAN_DEGENERACY_SIN2_TOL;
 
 /// Weld distance for the 2-D clip CDT's point grid and intersection welds.
 /// `(world length)` in the clip plane, which spans the same units as the mesh
 /// it clips.
-pub const CLIP2D_WELD_LEN: Real = 1e-8;
+pub const CLIP2D_WELD_LEN: f64 = 1e-8;
 
 /// Parameter margin for "strictly interior" on a 2-D clip segment.
 /// `(dimensionless parameter)`: an edge crossing counts only within
@@ -497,7 +495,7 @@ pub const CLIP2D_WELD_LEN: Real = 1e-8;
 /// Tighter than [`SEAM_PARAM_MARGIN`] on purpose: here the endpoints are polygon
 /// corners whose own edges already carry the crossing, so accepting a
 /// corner-touching crossing would shatter an edge at a vertex that exists.
-pub const CLIP2D_INTERSECT_PARAM_MARGIN: Real = 1e-10;
+pub const CLIP2D_INTERSECT_PARAM_MARGIN: f64 = 1e-10;
 
 /// Parameter margin for the 2-D clip CDT's shattered-edge collector.
 /// `(dimensionless parameter)`.
@@ -506,11 +504,11 @@ pub const CLIP2D_INTERSECT_PARAM_MARGIN: Real = 1e-10;
 /// which points along an edge are interior enough to become Steiner vertices,
 /// rather than whether a found crossing is interior — so it keeps its own value
 /// even though the two are within two orders of magnitude.
-pub const CLIP2D_SHATTER_PARAM_MARGIN: Real = 1e-8;
+pub const CLIP2D_SHATTER_PARAM_MARGIN: f64 = 1e-8;
 
 /// Squared distance tolerance for the 2-D clip CDT's shattered-edge collector.
 /// `(squared world length)`: `1e-12` is a length of `1e-6`.
-pub const CLIP2D_SHATTER_DIST_SQ: Real = 1e-12;
+pub const CLIP2D_SHATTER_DIST_SQ: f64 = 1e-12;
 
 /// `sin²θ` between two face normals below which the self-intersection narrow
 /// phase treats their planes as parallel, and conservatively reports no
@@ -520,7 +518,7 @@ pub const CLIP2D_SHATTER_DIST_SQ: Real = 1e-12;
 /// `sin²θ(n₁, n₂)`. The previous form compared `|n₁ × n₂|²` directly — a
 /// quantity that scales as `L⁸` for unnormalised normals — so the same pair of
 /// planes was judged parallel at one mesh scale and not at another.
-pub const SELF_INTERSECT_NORMAL_SIN2_TOL: Real = 1e-20;
+pub const SELF_INTERSECT_NORMAL_SIN2_TOL: f64 = 1e-20;
 
 /// Plane-band width for the self-intersection narrow phase, relative to the
 /// longest edge of the triangles involved. `(dimensionless)`.
@@ -529,7 +527,7 @@ pub const SELF_INTERSECT_NORMAL_SIN2_TOL: Real = 1e-20;
 /// that plane is within `SELF_INTERSECT_PLANE_REL × edge_scale`. The previous
 /// form compared the plane equation `n · p + d` directly, which scales as `L³`
 /// for an unnormalised normal, so the band's real width drifted with mesh scale.
-pub const SELF_INTERSECT_PLANE_REL: Real = 1e-10;
+pub const SELF_INTERSECT_PLANE_REL: f64 = 1e-10;
 
 /// The historical name for [`SELF_INTERSECT_NORMAL_SIN2_TOL`], kept because it
 /// is public.
@@ -537,14 +535,14 @@ pub const SELF_INTERSECT_PLANE_REL: Real = 1e-10;
 /// Its name asserts a squared direction and its doc recorded the `L⁸` scaling as
 /// an open item; the quantity is dimensionless once the normals are normalised,
 /// which is what made the old test scale-dependent. Prefer the constant above.
-pub const SELF_INTERSECT_LINE_DIR_SQ_EPS: Real = SELF_INTERSECT_NORMAL_SIN2_TOL;
+pub const SELF_INTERSECT_LINE_DIR_SQ_EPS: f64 = SELF_INTERSECT_NORMAL_SIN2_TOL;
 
 /// The historical name for [`SELF_INTERSECT_PLANE_REL`], kept because it is
 /// public.
 ///
 /// It was an absolute plane-equation value (`L³` for an unnormalised normal);
 /// the band is now relative to the triangle scale. Prefer the constant above.
-pub const SELF_INTERSECT_PLANE_EPS: Real = SELF_INTERSECT_PLANE_REL;
+pub const SELF_INTERSECT_PLANE_EPS: f64 = SELF_INTERSECT_PLANE_REL;
 
 /// Vertex-consolidation distance for merging cross-mesh duplicates during
 /// multi-resolution arrangement. `(world length)`.
@@ -554,7 +552,7 @@ pub const SELF_INTERSECT_PLANE_EPS: Real = SELF_INTERSECT_PLANE_REL;
 /// tolerances rather than being stale copies: this one is `2e-4` (from a `1e-4`
 /// weld) and `patch_small_boundary_holes` merges at `2e-3`. Unifying the numbers
 /// would break whichever pass moved.
-pub const MULTI_MESH_CONSOLIDATE_LEN: Real = 2e-4;
+pub const MULTI_MESH_CONSOLIDATE_LEN: f64 = 2e-4;
 
 #[cfg(test)]
 mod tests {
@@ -563,7 +561,7 @@ mod tests {
     /// Compared through a call so the check is not folded into an assertion on a
     /// constant (which the workspace lint rejects) while still pinning the
     /// documented ordering.
-    fn assert_ordering(lo: Real, hi: Real, why: &str) {
+    fn assert_ordering(lo: f64, hi: f64, why: &str) {
         assert!(lo < hi, "{why} (got {lo:e} < {hi:e})");
     }
 

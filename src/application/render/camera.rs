@@ -20,36 +20,36 @@
 //! direction is parallel to the world up vector, the camera's right vector
 //! vanishes, and the view matrix is undefined.
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::aabb::Aabb;
 
 use super::transform::{look_at, perspective, Mat4};
 
 /// Default vertical field of view, 45°.
-pub const DEFAULT_FOV_Y: Real = core::f64::consts::FRAC_PI_4;
+pub const DEFAULT_FOV_Y: f64 = core::f64::consts::FRAC_PI_4;
 
 /// Pitch is clamped this far short of vertical.
-const PITCH_LIMIT: Real = core::f64::consts::FRAC_PI_2 - 1.0e-3;
+const PITCH_LIMIT: f64 = core::f64::consts::FRAC_PI_2 - 1.0e-3;
 
 /// Nearest distance the camera may dolly to.
-const MIN_DISTANCE: Real = 1.0e-9;
+const MIN_DISTANCE: f64 = 1.0e-9;
 
 /// Farthest distance the camera may dolly to.
-const MAX_DISTANCE: Real = 1.0e12;
+const MAX_DISTANCE: f64 = 1.0e12;
 
 /// Multiplier applied per dolly step, so zooming is geometric and reversible.
-const DOLLY_STEP: Real = 0.9;
+const DOLLY_STEP: f64 = 0.9;
 
 /// An orbit camera looking at `target` from `distance` away.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OrbitCamera {
     target: Point3r,
-    distance: Real,
-    yaw: Real,
-    pitch: Real,
-    fov_y: Real,
-    near: Real,
-    far: Real,
+    distance: f64,
+    yaw: f64,
+    pitch: f64,
+    fov_y: f64,
+    near: f64,
+    far: f64,
 }
 
 impl OrbitCamera {
@@ -60,7 +60,7 @@ impl OrbitCamera {
     /// non-positive value falls back to the far end of that range rather than
     /// producing an unusable camera.
     #[must_use]
-    pub fn new(target: Point3r, distance: Real) -> Self {
+    pub fn new(target: Point3r, distance: f64) -> Self {
         Self {
             target,
             distance: clamp_distance(distance),
@@ -76,7 +76,7 @@ impl OrbitCamera {
     ///
     /// A value outside `(0, pi)` is rejected and the previous field of view is
     /// kept, because a degenerate frustum has no projection to render with.
-    pub fn set_fov_y(&mut self, fov_y: Real) {
+    pub fn set_fov_y(&mut self, fov_y: f64) {
         if fov_y > 0.0 && fov_y < core::f64::consts::PI {
             self.fov_y = fov_y;
         }
@@ -84,7 +84,7 @@ impl OrbitCamera {
 
     /// Builder form of [`Self::set_fov_y`].
     #[must_use]
-    pub fn with_fov_y(mut self, fov_y: Real) -> Self {
+    pub fn with_fov_y(mut self, fov_y: f64) -> Self {
         self.set_fov_y(fov_y);
         self
     }
@@ -93,7 +93,7 @@ impl OrbitCamera {
     ///
     /// The pair is applied only when it is usable (`0 < near < far`, both
     /// finite); otherwise the previous planes are kept.
-    pub fn set_clip_planes(&mut self, near: Real, far: Real) {
+    pub fn set_clip_planes(&mut self, near: f64, far: f64) {
         if near > 0.0 && far > near && far.is_finite() {
             self.near = near;
             self.far = far;
@@ -102,7 +102,7 @@ impl OrbitCamera {
 
     /// Builder form of [`Self::set_clip_planes`].
     #[must_use]
-    pub fn with_clip_planes(mut self, near: Real, far: Real) -> Self {
+    pub fn with_clip_planes(mut self, near: f64, far: f64) -> Self {
         self.set_clip_planes(near, far);
         self
     }
@@ -115,37 +115,37 @@ impl OrbitCamera {
 
     /// The eye's distance from the target.
     #[must_use]
-    pub const fn distance(&self) -> Real {
+    pub const fn distance(&self) -> f64 {
         self.distance
     }
 
     /// The azimuthal angle in radians.
     #[must_use]
-    pub const fn yaw(&self) -> Real {
+    pub const fn yaw(&self) -> f64 {
         self.yaw
     }
 
     /// The elevation angle in radians, clamped just short of vertical.
     #[must_use]
-    pub const fn pitch(&self) -> Real {
+    pub const fn pitch(&self) -> f64 {
         self.pitch
     }
 
     /// The vertical field of view in radians.
     #[must_use]
-    pub const fn fov_y(&self) -> Real {
+    pub const fn fov_y(&self) -> f64 {
         self.fov_y
     }
 
     /// The near clip plane.
     #[must_use]
-    pub const fn near(&self) -> Real {
+    pub const fn near(&self) -> f64 {
         self.near
     }
 
     /// The far clip plane.
     #[must_use]
-    pub const fn far(&self) -> Real {
+    pub const fn far(&self) -> f64 {
         self.far
     }
 
@@ -194,7 +194,7 @@ impl OrbitCamera {
 
     /// The projection matrix for the given `aspect` (`width / height`).
     #[must_use]
-    pub fn projection(&self, aspect: Real) -> Option<Mat4> {
+    pub fn projection(&self, aspect: f64) -> Option<Mat4> {
         perspective(self.fov_y, aspect, self.near, self.far)
     }
 
@@ -204,13 +204,13 @@ impl OrbitCamera {
     /// `projection * view`. A point is transformed as `(P * V) * p`, which is
     /// `P * (V * p)` — world to eye, then eye to clip.
     #[must_use]
-    pub fn view_projection(&self, aspect: Real) -> Option<Mat4> {
+    pub fn view_projection(&self, aspect: f64) -> Option<Mat4> {
         Some(self.projection(aspect)? * self.view()?)
     }
 
     /// Wrap and set the camera azimuth (`yaw`) and clamped elevation (`pitch`)
     /// in radians. Non-finite inputs leave the angles unchanged.
-    pub fn set_angles(&mut self, yaw: Real, pitch: Real) {
+    pub fn set_angles(&mut self, yaw: f64, pitch: f64) {
         if yaw.is_finite() {
             self.yaw = wrap_angle(yaw);
         }
@@ -228,7 +228,7 @@ impl OrbitCamera {
 
     /// Set the eye distance from the target, clamped into the usable range.
     /// Non-finite or non-positive values are ignored.
-    pub fn set_distance(&mut self, distance: Real) {
+    pub fn set_distance(&mut self, distance: f64) {
         if distance.is_finite() && distance > 0.0 {
             self.distance = clamp_distance(distance);
         }
@@ -242,16 +242,16 @@ impl OrbitCamera {
     #[must_use]
     pub fn pixel_ray(
         &self,
-        px: Real,
-        py: Real,
+        px: f64,
+        py: f64,
         width: u32,
         height: u32,
     ) -> Option<(Point3r, Vector3r)> {
         if width == 0 || height == 0 || !px.is_finite() || !py.is_finite() {
             return None;
         }
-        let w = Real::from(width);
-        let h = Real::from(height);
+        let w = f64::from(width);
+        let h = f64::from(height);
         let aspect = w / h;
         let ndc_x = (2.0 * px / w) - 1.0;
         let ndc_y = 1.0 - (2.0 * py / h);
@@ -275,7 +275,7 @@ impl OrbitCamera {
     /// `delta_yaw` and `delta_pitch` are in radians. `pitch` is clamped; `yaw`
     /// wraps, and is kept in `(-pi, pi]` so a long drag cannot drift into
     /// accumulating rounding error.
-    pub fn orbit(&mut self, delta_yaw: Real, delta_pitch: Real) {
+    pub fn orbit(&mut self, delta_yaw: f64, delta_pitch: f64) {
         if !delta_yaw.is_finite() || !delta_pitch.is_finite() {
             return;
         }
@@ -286,7 +286,7 @@ impl OrbitCamera {
     /// Translate the target within the camera's image plane.
     ///
     /// `right` and `up` are in world units.
-    pub fn pan_world(&mut self, right: Real, up: Real) {
+    pub fn pan_world(&mut self, right: f64, up: f64) {
         if !right.is_finite() || !up.is_finite() {
             return;
         }
@@ -298,11 +298,11 @@ impl OrbitCamera {
     ///
     /// Screen `y` grows downward, so a downward drag moves the target up in
     /// world space, which is what makes the model follow the cursor.
-    pub fn pan_pixels(&mut self, dx: Real, dy: Real, viewport_height: u32) {
+    pub fn pan_pixels(&mut self, dx: f64, dy: f64, viewport_height: u32) {
         if viewport_height == 0 {
             return;
         }
-        let height = Real::from(viewport_height);
+        let height = f64::from(viewport_height);
         // World units per pixel on the plane through the target.
         let units_per_pixel = 2.0 * self.distance * (self.fov_y * 0.5).tan() / height;
         self.pan_world(-dx * units_per_pixel, dy * units_per_pixel);
@@ -311,7 +311,7 @@ impl OrbitCamera {
     /// Multiply the eye distance by `factor`.
     ///
     /// Clamped to the camera's usable range; a non-finite factor is ignored.
-    pub fn dolly(&mut self, factor: Real) {
+    pub fn dolly(&mut self, factor: f64) {
         if !factor.is_finite() || factor <= 0.0 {
             return;
         }
@@ -319,7 +319,7 @@ impl OrbitCamera {
     }
 
     /// Dolly by `steps` scroll notches; positive zooms in.
-    pub fn zoom_steps(&mut self, steps: Real) {
+    pub fn zoom_steps(&mut self, steps: f64) {
         if !steps.is_finite() {
             return;
         }
@@ -341,7 +341,7 @@ impl OrbitCamera {
     ///
     /// A non-positive or non-finite radius, or an unusable `aspect`
     /// (non-finite or `<= 0`), leaves the camera unchanged.
-    pub fn fit_sphere(&mut self, center: Point3r, radius: Real, aspect: Real) {
+    pub fn fit_sphere(&mut self, center: Point3r, radius: f64, aspect: f64) {
         if !radius.is_finite() || radius <= 0.0 || aspect.is_nan() || aspect <= 0.0 {
             return;
         }
@@ -366,7 +366,7 @@ impl OrbitCamera {
     /// [`Self::fit_sphere`] with the half-diagonal as the radius.
     ///
     /// An empty or degenerate box leaves the camera unchanged.
-    pub fn fit(&mut self, bounds: &Aabb<Real>, aspect: Real) {
+    pub fn fit(&mut self, bounds: &Aabb<f64>, aspect: f64) {
         let half = (bounds.max - bounds.min) * 0.5;
         self.fit_sphere(bounds.center(), half.norm(), aspect);
     }
@@ -374,7 +374,7 @@ impl OrbitCamera {
 
 /// Clamp a distance into the camera's usable range, mapping non-finite and
 /// non-positive values to the far end rather than leaving a broken camera.
-fn clamp_distance(distance: Real) -> Real {
+fn clamp_distance(distance: f64) -> f64 {
     if !distance.is_finite() || distance <= 0.0 {
         return MAX_DISTANCE;
     }
@@ -382,7 +382,7 @@ fn clamp_distance(distance: Real) -> Real {
 }
 
 /// Wrap an angle into `(-pi, pi]`.
-fn wrap_angle(angle: Real) -> Real {
+fn wrap_angle(angle: f64) -> f64 {
     let two_pi = core::f64::consts::TAU;
     let mut wrapped = angle % two_pi;
     if wrapped > core::f64::consts::PI {

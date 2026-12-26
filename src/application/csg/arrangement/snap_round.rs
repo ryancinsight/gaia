@@ -30,7 +30,6 @@ use crate::application::csg::diagnostics::trace_enabled;
 use crate::application::csg::predicates3d::point_on_segment_exact;
 use crate::domain::core::constants::{POINT_ON_EDGE_SIN2_TOL, SNAP_ROUND_EDGE_PARAM_MARGIN};
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::Real;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
@@ -41,18 +40,18 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 ///
 /// Delegates to [`POINT_ON_EDGE_SIN2_TOL`] (SSOT): the seam passes test the same
 /// angular condition, so "on the edge" means one thing across the crate.
-const SNAP_TOL_SQ: Real = POINT_ON_EDGE_SIN2_TOL;
+const SNAP_TOL_SQ: f64 = POINT_ON_EDGE_SIN2_TOL;
 /// Endpoint margin for edge-parameter test `t`.
 ///
 /// Candidate split vertices must be strictly interior to the edge and at least
 /// this fraction away from either endpoint.
 ///
 /// Delegates to [`SNAP_ROUND_EDGE_PARAM_MARGIN`] (SSOT).
-const SNAP_EDGE_PARAM_EPS: Real = SNAP_ROUND_EDGE_PARAM_MARGIN;
+const SNAP_EDGE_PARAM_EPS: f64 = SNAP_ROUND_EDGE_PARAM_MARGIN;
 
 type FaceEdgeRef = (usize, VertexId, VertexId);
 
-type SplitCandidate = (bool, Real, Real, VertexId, VertexId, VertexId);
+type SplitCandidate = (bool, f64, f64, VertexId, VertexId, VertexId);
 
 // ── Helper functions ─────────────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 //! The renderer: a depth buffer, a viewport, and the per-frame loop.
 
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::indexed::IndexedMesh;
 
 use super::super::camera::OrbitCamera;
@@ -33,7 +33,7 @@ pub struct PickHit {
     /// Unit triangle face normal at the hit.
     pub normal: Vector3r,
     /// Ray parameter (world distance from the camera eye).
-    pub distance: Real,
+    pub distance: f64,
     /// Zero-based face index inside the picked [`IndexedMesh`].
     pub face_index: usize,
 }
@@ -48,7 +48,7 @@ pub struct PickHit {
 pub struct Renderer {
     width: u32,
     height: u32,
-    depth: Vec<Real>,
+    depth: Vec<f64>,
     /// Per-vertex colours of a Gouraud draw, kept so later draws reuse the
     /// allocation.
     vertex_colors: Vec<Rgb>,
@@ -107,13 +107,13 @@ impl Renderer {
     /// Exposed for tests and for a host that wants to pick a world position out
     /// of a pixel; a value of zero means nothing was drawn there.
     #[must_use]
-    pub fn depth(&self) -> &[Real] {
+    pub fn depth(&self) -> &[f64] {
         &self.depth
     }
 
     /// Shared reciprocal clip depths for a host raster pass between mesh draws.
     /// The pass must preserve the camera, pixel order and greater-than test.
-    pub fn depth_mut(&mut self) -> &mut [Real] {
+    pub fn depth_mut(&mut self) -> &mut [f64] {
         &mut self.depth
     }
 
@@ -163,7 +163,7 @@ impl Renderer {
             });
         }
 
-        let aspect = Real::from(width) / Real::from(height);
+        let aspect = f64::from(width) / f64::from(height);
         let view_projection = view
             .view_projection(aspect)
             .ok_or(RenderError::DegenerateCamera)?;
@@ -207,7 +207,7 @@ impl Renderer {
     /// projection for the current aspect.
     pub fn render(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         camera: &OrbitCamera,
         color: &mut [u32],
         settings: &RenderSettings,
@@ -266,7 +266,7 @@ impl Renderer {
     /// has no usable projection.
     pub fn draw_mesh(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         camera: &OrbitCamera,
         color: &mut [u32],
         options: &DrawOptions,
@@ -287,7 +287,7 @@ impl Renderer {
     /// has no usable projection.
     pub fn draw_colored_mesh(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: &[[u8; 3]],
         camera: &OrbitCamera,
         color: &mut [u32],
@@ -298,7 +298,7 @@ impl Renderer {
 
     fn draw_mesh_with_colors(
         &mut self,
-        mesh: &IndexedMesh<Real>,
+        mesh: &IndexedMesh<f64>,
         vertex_colors: Option<&[[u8; 3]]>,
         camera: &OrbitCamera,
         color: &mut [u32],
@@ -318,7 +318,7 @@ impl Renderer {
 
         let active_colors =
             vertex_colors.filter(|c| !c.is_empty() && c.len() == mesh.vertex_count());
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let view_projection = camera
             .view_projection(aspect)
             .ok_or(RenderError::DegenerateCamera)?;
@@ -373,15 +373,15 @@ impl Renderer {
             };
 
             if let Some(colors_slice) = active_colors {
-                let vc = |id: VertexId| -> [Real; 3] {
+                let vc = |id: VertexId| -> [f64; 3] {
                     usize::try_from(id.0)
                         .ok()
                         .and_then(|i| colors_slice.get(i))
                         .map_or([1.0, 1.0, 1.0], |&[r, g, b]| {
                             [
-                                Real::from(r) / 255.0,
-                                Real::from(g) / 255.0,
-                                Real::from(b) / 255.0,
+                                f64::from(r) / 255.0,
+                                f64::from(g) / 255.0,
+                                f64::from(b) / 255.0,
                             ]
                         })
                 };
@@ -490,7 +490,7 @@ impl Renderer {
                 provided: color.len(),
             });
         }
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let vp = camera
             .view_projection(aspect)
             .ok_or(RenderError::DegenerateCamera)?;
@@ -553,7 +553,7 @@ impl Renderer {
                 provided: color.len(),
             });
         }
-        let aspect = Real::from(self.width) / Real::from(self.height);
+        let aspect = f64::from(self.width) / f64::from(self.height);
         let vp = camera
             .view_projection(aspect)
             .ok_or(RenderError::DegenerateCamera)?;
@@ -601,8 +601,8 @@ fn project_clip_point(
         return None;
     }
     Some(ScreenPoint {
-        x: (ndc_x + 1.0) * 0.5 * Real::from(width),
-        y: (1.0 - ndc_y) * 0.5 * Real::from(height),
+        x: (ndc_x + 1.0) * 0.5 * f64::from(width),
+        y: (1.0 - ndc_y) * 0.5 * f64::from(height),
         inv_w,
     })
 }
@@ -618,10 +618,10 @@ fn project_clip_point(
     reason = "Möller–Trumbore ray-triangle intersection uses standard h, a, f, s, u, q, v, t variables"
 )]
 pub fn pick_mesh(
-    mesh: &IndexedMesh<Real>,
+    mesh: &IndexedMesh<f64>,
     camera: &OrbitCamera,
-    px: Real,
-    py: Real,
+    px: f64,
+    py: f64,
     width: u32,
     height: u32,
 ) -> Option<PickHit> {
@@ -726,7 +726,7 @@ mod vertex_color_tests {
         (r, g, b)
     }
 
-    fn front_facing_triangle(x_depth: Real) -> IndexedMesh<Real> {
+    fn front_facing_triangle(x_depth: f64) -> IndexedMesh<f64> {
         let mut mesh = IndexedMesh::new();
         let n = Vector3r::new(1.0, 0.0, 0.0);
         let a = mesh.add_vertex_unique(Point3r::new(x_depth, -2.0, -1.5), n);
@@ -736,7 +736,7 @@ mod vertex_color_tests {
         mesh
     }
 
-    fn quad_at(x_depth: Real, half: Real) -> IndexedMesh<Real> {
+    fn quad_at(x_depth: f64, half: f64) -> IndexedMesh<f64> {
         let mut mesh = IndexedMesh::new();
         let normal = Vector3r::new(1.0, 0.0, 0.0);
         let v0 = mesh.add_vertex_unique(Point3r::new(x_depth, -half, -half), normal);

@@ -1,6 +1,5 @@
 //! Quality metric definitions.
 
-use crate::domain::core::scalar::Real;
 use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 
@@ -8,36 +7,36 @@ use eunomia::NumericElement;
 #[derive(Clone, Debug)]
 pub struct QualityMetric {
     /// Minimum value across all elements.
-    pub min: Real,
+    pub min: f64,
     /// Maximum value across all elements.
-    pub max: Real,
+    pub max: f64,
     /// Mean value across all elements.
-    pub mean: Real,
+    pub mean: f64,
     /// Number of elements measured.
     pub count: usize,
 }
 
 impl QualityMetric {
     /// Create from a slice of values.
-    pub fn from_values(values: &[Real]) -> Option<Self> {
+    pub fn from_values(values: &[f64]) -> Option<Self> {
         if values.is_empty() {
             return None;
         }
         if values.iter().any(|value| value.is_nan()) {
             return Some(Self {
-                min: Real::NAN,
-                max: Real::NAN,
-                mean: Real::NAN,
+                min: f64::NAN,
+                max: f64::NAN,
+                mean: f64::NAN,
                 count: values.len(),
             });
         }
-        let min = values.iter().copied().fold(Real::INFINITY, Real::min);
-        let max = values.iter().copied().fold(Real::NEG_INFINITY, Real::max);
+        let min = values.iter().copied().fold(f64::INFINITY, f64::min);
+        let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         let sum = values
             .iter()
             .copied()
-            .fold(<Real as NumericElement>::ZERO, |acc, value| acc + value);
-        let count = <Real as Scalar>::from_usize(values.len());
+            .fold(<f64 as NumericElement>::ZERO, |acc, value| acc + value);
+        let count = <f64 as Scalar>::from_usize(values.len());
         Some(Self {
             min,
             max,
@@ -57,9 +56,9 @@ impl QualityMetric {
         }
         if values.iter().copied().any(<T as NumericElement>::is_nan) {
             return Some(Self {
-                min: Real::NAN,
-                max: Real::NAN,
-                mean: Real::NAN,
+                min: f64::NAN,
+                max: f64::NAN,
+                mean: f64::NAN,
                 count: values.len(),
             });
         }
@@ -97,7 +96,7 @@ impl QualityMetric {
 
     /// Number of elements below a threshold.
     #[must_use]
-    pub fn count_below(values: &[Real], threshold: Real) -> usize {
+    pub fn count_below(values: &[f64], threshold: f64) -> usize {
         Self::count_below_scalar(values, threshold)
     }
 

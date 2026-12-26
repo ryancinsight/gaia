@@ -135,7 +135,7 @@ pub fn vertex_mean_curvature<T: Scalar>(mesh: &IndexedMesh<T>) -> Vec<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::core::scalar::{Point3r, Real};
+    use crate::domain::core::scalar::Point3r;
     use crate::domain::geometry::primitives::{Cube, PrimitiveMesh, UvSphere};
 
     /// A flat mesh (all vertices coplanar) should have near-zero mean curvature.
@@ -154,7 +154,7 @@ mod tests {
         let h = vertex_mean_curvature(&mesh);
         // Cube has 8 corner vertices; each face is flat but corners have 3 meeting
         // at 90°. The curvature magnitudes should all be finite and relatively small.
-        let finite: Vec<Real> = h.iter().copied().filter(|v| v.is_finite()).collect();
+        let finite: Vec<f64> = h.iter().copied().filter(|v| v.is_finite()).collect();
         assert!(
             !finite.is_empty(),
             "at least some curvatures should be finite"
@@ -177,14 +177,14 @@ mod tests {
         .build()
         .expect("sphere build");
         let h = vertex_mean_curvature(&mesh);
-        let finite: Vec<Real> = h
+        let finite: Vec<f64> = h
             .iter()
             .copied()
             .filter(|v| v.is_finite() && *v > 0.0)
             .collect();
         assert!(!finite.is_empty(), "sphere should have positive curvatures");
 
-        let mean_h: Real = finite.iter().sum::<Real>() / finite.len() as Real;
+        let mean_h: f64 = finite.iter().sum::<f64>() / finite.len() as f64;
         let expected = 1.0 / r;
         let rel_err = (mean_h - expected).abs() / expected;
         assert!(

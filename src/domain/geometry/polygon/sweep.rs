@@ -18,7 +18,6 @@
 use std::cmp::Ordering;
 
 use super::status::Status;
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 
 const NONE: usize = usize::MAX;
@@ -82,8 +81,8 @@ impl Sweep {
     /// sides of one bridge.
     pub(super) fn triangulate(
         &mut self,
-        plane: &[[Real; 2]],
-        straight: Real,
+        plane: &[[f64; 2]],
+        straight: f64,
         triangles: &mut Vec<[usize; 3]>,
     ) {
         let count = plane.len();
@@ -132,7 +131,7 @@ impl Sweep {
     ///
     /// The index settles the rest: the order is strict, which keeps the
     /// bookkeeping consistent for every loop.
-    fn sort(&mut self, plane: &[[Real; 2]]) {
+    fn sort(&mut self, plane: &[[f64; 2]]) {
         let compare = |a: usize, b: usize| compare(plane[a], plane[b]);
         self.order.clear();
         self.order.extend(0..plane.len());
@@ -190,7 +189,7 @@ impl Sweep {
     /// the wedge. If they are inside an interval, it is a gap that the second
     /// opens and the first fills. If not, it is an interval that the first
     /// begins and the second divides again. Only the sweep can tell.
-    fn settle_tie(&mut self, plane: &[[Real; 2]], at: usize) {
+    fn settle_tie(&mut self, plane: &[[f64; 2]], at: usize) {
         let Some(&[first, second]) = self.order[at..].first_chunk() else {
             return;
         };
@@ -314,7 +313,7 @@ impl Sweep {
     /// interval, and as outside when it would begin one.
     fn locate(
         &mut self,
-        plane: &[[Real; 2]],
+        plane: &[[f64; 2]],
         vertex: usize,
         ends: [usize; 2],
         within: bool,
@@ -428,8 +427,8 @@ pub(super) fn neighbours(vertex: usize, count: usize) -> [usize; 2] {
 
 /// What the sweep cuts, and into what.
 struct Cut<'a> {
-    plane: &'a [[Real; 2]],
-    straight: Real,
+    plane: &'a [[f64; 2]],
+    straight: f64,
     triangles: &'a mut Vec<[usize; 3]>,
 }
 
@@ -442,19 +441,19 @@ impl Cut<'_> {
 /// Whether the corner at `b` turns back on itself or shares a place with one of
 /// its neighbours, rather than leading straight on. A triangle that cuts it off
 /// has no area, and nor has any other triangle at a corner without an inside.
-pub(super) fn is_folded([a, b, c]: [[Real; 2]; 3]) -> bool {
+pub(super) fn is_folded([a, b, c]: [[f64; 2]; 3]) -> bool {
     let (to, from) = (compare(a, b), compare(b, c));
     orient_2d_arr(a, b, c) == Orientation::Degenerate && (to != from || to.is_eq())
 }
 
 /// The order in which the line reaches two places.
-fn compare(a: [Real; 2], b: [Real; 2]) -> Ordering {
+fn compare(a: [f64; 2], b: [f64; 2]) -> Ordering {
     a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1]))
 }
 
 /// Whether a triangle is counter-clockwise, and its widest corner is short of
 /// straight by an angle whose sine is more than `straight`.
-pub(super) fn is_sound(corners: [[Real; 2]; 3], straight: Real) -> bool {
+pub(super) fn is_sound(corners: [[f64; 2]; 3], straight: f64) -> bool {
     let [a, b, c] = corners;
     if orient_2d_arr(a, b, c) != Orientation::Positive {
         return false;

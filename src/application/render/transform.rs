@@ -18,13 +18,13 @@
 
 use leto::{FixedMatrix, FixedVector};
 
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 
 /// A 4x4 homogeneous transform.
-pub type Mat4 = FixedMatrix<Real, 4, 4>;
+pub type Mat4 = FixedMatrix<f64, 4, 4>;
 
 /// A 4-component homogeneous vector.
-pub type Vec4 = FixedVector<Real, 4>;
+pub type Vec4 = FixedVector<f64, 4>;
 
 /// Lift a position into homogeneous coordinates with `w = 1`.
 #[inline]
@@ -60,7 +60,7 @@ pub fn transform_direction(m: &Mat4, d: &Vector3r) -> Vector3r {
 /// are reachable values, not programmer errors, and a caller that receives
 /// `None` should keep the previous camera rather than render garbage.
 #[must_use]
-pub fn perspective(fov_y: Real, aspect: Real, near: Real, far: Real) -> Option<Mat4> {
+pub fn perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Option<Mat4> {
     // Each guard names its rejection positively and tests `is_nan` explicitly.
     // A negated comparison would read shorter but is *also* false for `NaN`,
     // which would silently admit a `NaN` field of view.
@@ -97,7 +97,7 @@ pub fn perspective(fov_y: Real, aspect: Real, near: Real, far: Real) -> Option<M
 /// Recover only collapsed depth coefficients, retaining ordinary result bits.
 #[cold]
 #[inline(never)]
-fn recover_depth_coefficients(near: Real, far: Real, scale: Real, offset: Real) -> (Real, Real) {
+fn recover_depth_coefficients(near: f64, far: f64, scale: f64, offset: f64) -> (f64, f64) {
     // The guards prove finite 0 < near < far. Their positive difference is
     // representable, and far/(far-near) is bounded by floating-point spacing.
     // Scale before multiplying distances: neither a reciprocal of a tiny
@@ -151,7 +151,7 @@ pub fn to_ndc(v: &Vec4) -> Option<Vector3r> {
     // zero exponent bits identify exactly signed zero and subnormal values;
     // the infinity representation supplies the exponent mask. Keep this
     // classification in integer registers, without an extra FP comparison.
-    if w.to_bits() & Real::INFINITY.to_bits() == 0 {
+    if w.to_bits() & f64::INFINITY.to_bits() == 0 {
         if w == 0.0 {
             return None;
         }
@@ -164,7 +164,7 @@ pub fn to_ndc(v: &Vec4) -> Option<Vector3r> {
 /// Divide finite components directly when the reciprocal exceeds scalar range.
 #[cold]
 #[inline(never)]
-fn divide_small_w(v: &Vec4, w: Real) -> Vector3r {
+fn divide_small_w(v: &Vec4, w: f64) -> Vector3r {
     let inv = 1.0 / w;
     if inv.is_infinite() && v[0].is_finite() && v[1].is_finite() && v[2].is_finite() {
         Vector3r::new(v[0] / w, v[1] / w, v[2] / w)
@@ -176,7 +176,7 @@ fn divide_small_w(v: &Vec4, w: Real) -> Vector3r {
 
 /// Linear blend of two homogeneous vectors.
 #[must_use]
-pub fn lerp4(a: &Vec4, b: &Vec4, t: Real) -> Vec4 {
+pub fn lerp4(a: &Vec4, b: &Vec4, t: f64) -> Vec4 {
     Vec4::new([
         a[0] + (b[0] - a[0]) * t,
         a[1] + (b[1] - a[1]) * t,

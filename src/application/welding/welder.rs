@@ -7,7 +7,7 @@ use hashbrown::HashMap;
 use super::incidence::VertexFaceIncidence;
 use crate::application::welding::spatial_hash::SpatialHashGrid;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real, TOLERANCE};
+use crate::domain::core::scalar::{Point3r, TOLERANCE};
 use crate::infrastructure::storage::face_store::FaceStore;
 
 /// Result of a vertex welding operation.
@@ -64,7 +64,7 @@ fn pack_merged_vertices(
 /// Topology-preserving vertex welder for coincident-position cleanup.
 pub struct MeshWelder {
     /// Tolerance for vertex welding.
-    tolerance: Real,
+    tolerance: f64,
 }
 
 impl MeshWelder {
@@ -78,7 +78,7 @@ impl MeshWelder {
 
     /// Create a topological welder with a custom tolerance.
     #[must_use]
-    pub fn with_tolerance(tolerance: Real) -> Self {
+    pub fn with_tolerance(tolerance: f64) -> Self {
         Self { tolerance }
     }
 

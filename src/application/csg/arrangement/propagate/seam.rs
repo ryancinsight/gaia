@@ -2,7 +2,7 @@
 
 use crate::application::csg::intersect::SnapSegment;
 use crate::application::csg::predicates3d::point_on_segment_exact;
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::HashMap;
@@ -26,7 +26,7 @@ use super::tolerances::{
 /// (`1e-14 * n_sq.sqrt() * (d1.norm() + d2.norm())` — two lengths multiplied),
 /// so both passes agree on what "near-parallel" means at any scale.
 #[must_use]
-pub(super) fn min_axis_determinant(edge_len_sq: Real, seg_len_sq: Real) -> Real {
+pub(super) fn min_axis_determinant(edge_len_sq: f64, seg_len_sq: f64) -> f64 {
     let edge_len = edge_len_sq.sqrt();
     1e-14 * edge_len * (edge_len + seg_len_sq.sqrt())
 }
@@ -39,7 +39,7 @@ fn collect_edge_split_points(
     snap_segs: &[SnapSegment],
     pa: Point3r,
     pb: Point3r,
-    t_params: &mut Vec<Real>,
+    t_params: &mut Vec<f64>,
     pts: &mut Vec<Point3r>,
 ) -> bool {
     let edge_vec = pb - pa;
@@ -209,7 +209,7 @@ fn propagate_seam_vertices_impl(
         AdjacentFaces,
     >,
     injections: &mut Vec<(usize, SnapSegment)>,
-    t_params: &mut Vec<Real>,
+    t_params: &mut Vec<f64>,
     pts: &mut Vec<Point3r>,
 ) {
     injections.clear();

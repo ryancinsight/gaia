@@ -71,7 +71,7 @@ fn adversarial_endpoint_index_matches_full_scan_candidates() {
     let mut pool = VertexPool::default_millifluidic();
     let n = Vector3r::new(0.0, 0.0, 1.0);
     let ids: Vec<VertexId> = (0..7)
-        .map(|i| pool.insert_or_weld(Point3r::new(Real::from(i), 0.0, 0.0), n))
+        .map(|i| pool.insert_or_weld(Point3r::new(f64::from(i), 0.0, 0.0), n))
         .collect();
     let [v0, v1, v2, v3, v4, v5, v6] = <[VertexId; 7]>::try_from(ids).expect("7 ids");
 

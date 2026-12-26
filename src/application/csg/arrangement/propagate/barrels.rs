@@ -3,7 +3,7 @@
 use crate::application::csg::intersect::SnapSegment;
 use crate::application::csg::predicates3d::point_on_segment_exact;
 use crate::application::welding::SpatialHashGrid;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::HashSet;
@@ -19,7 +19,7 @@ fn find_rim_faces(
     coplanar_used: &HashSet<usize>,
     plane_pt: &Point3r,
     plane_n: &Vector3r,
-    tol: Real,
+    tol: f64,
     pool: &VertexPool,
 ) -> Vec<(usize, Point3r, Point3r)> {
     let mut rim_faces: Vec<(usize, Point3r, Point3r)> = Vec::with_capacity(barrel_faces.len() / 4);
@@ -57,8 +57,8 @@ fn find_rim_faces(
 /// Build the seam-position spatial hash and return its query radius.
 fn build_seam_position_hash(
     seam_positions: &[Point3r],
-    max_rim_edge_len: Real,
-) -> (SpatialHashGrid, Real) {
+    max_rim_edge_len: f64,
+) -> (SpatialHashGrid, f64) {
     let hash_cell = (max_rim_edge_len / 8.0).max(MIN_HASH_CELL);
     let mut seam_hash = SpatialHashGrid::new(hash_cell);
     for (i, position) in seam_positions.iter().enumerate() {
@@ -166,8 +166,8 @@ pub fn inject_cap_seam_into_barrels(
 
     // ── Phase 3: Query & inject ───────────────────────────────────────────────
     let mut candidates: Vec<u32> = Vec::new();
-    let mut cut_params: Vec<Real> = Vec::new();
-    let mut params: Vec<Real> = Vec::new();
+    let mut cut_params: Vec<f64> = Vec::new();
+    let mut params: Vec<f64> = Vec::new();
 
     for &(face_idx, pa, pb) in &rim_faces {
         let edge = pb - pa;
@@ -177,7 +177,7 @@ pub fn inject_cap_seam_into_barrels(
         // Deduplication via sort+dedup on the candidate index list.
         candidates.clear();
         for k in 0..=4_u8 {
-            let t = Real::from(k) * 0.25;
+            let t = f64::from(k) * 0.25;
             let sample = pa + edge * t;
             seam_hash.query_radius_to(&sample, hash_cell, seam_positions, &mut candidates);
         }

@@ -24,7 +24,7 @@ use crate::application::csg::coplanar::basis::PlaneBasis;
 use crate::application::csg::diagnostics::trace_enabled;
 use crate::application::delaunay::{Cdt, Pslg};
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 use crate::domain::topology::boundary_loops;
 use crate::infrastructure::storage::face_store::FaceData;
@@ -101,7 +101,7 @@ fn record_triangle(
 )]
 fn find_and_clip_ear(
     poly: &[VertexId],
-    pts2d: &[[Real; 2]],
+    pts2d: &[[f64; 2]],
     ccw: bool,
     pool: &VertexPool,
     indices: &mut Vec<usize>,
@@ -256,7 +256,7 @@ pub(crate) fn cdt_fill_loop(
     let Some(basis) = PlaneBasis::from_points_centroid(&positions) else {
         return 0;
     };
-    let pts2d: Vec<[Real; 2]> = positions.iter().map(|p| basis.project(p)).collect();
+    let pts2d: Vec<[f64; 2]> = positions.iter().map(|p| basis.project(p)).collect();
     let Some(poly_ccw) = winding_ccw(&pts2d) else {
         return 0;
     };
@@ -347,7 +347,7 @@ pub(crate) fn ear_clip_fill(
         return 0; // Degenerate (collinear) polygon — cannot triangulate.
     };
     let normal = basis.normal;
-    let pts2d: Vec<[Real; 2]> = positions.iter().map(|p| basis.project(p)).collect();
+    let pts2d: Vec<[f64; 2]> = positions.iter().map(|p| basis.project(p)).collect();
 
     // Determine polygon orientation with exact predicates.
     let Some(ccw) = winding_ccw(&pts2d) else {

@@ -1,6 +1,6 @@
 //! What to draw and how: cull mode, material, and the settings bundle.
 
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 
 use super::color::Rgba8;
 
@@ -34,9 +34,9 @@ pub struct Material {
     /// The unlit surface colour.
     pub base_color: Rgba8,
     /// Fraction of the base colour present with no light contribution.
-    pub ambient: Real,
+    pub ambient: f64,
     /// Fraction of the base colour that the diffuse term may add.
-    pub diffuse: Real,
+    pub diffuse: f64,
 }
 
 impl Default for Material {
@@ -102,7 +102,7 @@ impl Material {
         };
         let base = self.base_color.scaled(diff);
         let add_spec = |ch: u8| -> u8 {
-            let v = Real::from(ch) + spec * 255.0;
+            let v = f64::from(ch) + spec * 255.0;
             if v.is_nan() || v <= 0.0 {
                 0
             } else if v >= 255.0 {

@@ -59,18 +59,17 @@ use super::stitch;
 use crate::application::csg::diagnostics::trace_enabled;
 use crate::application::csg::predicates3d::triangle_is_degenerate_exact;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::Real;
 use crate::domain::topology::boundary_loops;
 use crate::domain::topology::PackedRows;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
 const MAX_PATCH_LOOP: usize = 256;
-const BOUNDARY_MERGE_TOL_SQ: Real = 4e-6;
-const COLLINEAR_THRESH: Real = 1e-8;
+const BOUNDARY_MERGE_TOL_SQ: f64 = 4e-6;
+const COLLINEAR_THRESH: f64 = 1e-8;
 
 /// Compute the squared area proxy used by the patch cleanup passes.
-fn triangle_area_sq(face: &FaceData, pool: &VertexPool) -> Real {
+fn triangle_area_sq(face: &FaceData, pool: &VertexPool) -> f64 {
     let p0 = pool.position(face.vertices[0]);
     let p1 = pool.position(face.vertices[1]);
     let p2 = pool.position(face.vertices[2]);
@@ -151,8 +150,8 @@ fn is_collinear_loop(poly: &[VertexId], pool: &VertexPool) -> bool {
         return true;
     }
 
-    let mut max_area_sq: Real = 0.0;
-    let mut diameter_sq: Real = 0.0;
+    let mut max_area_sq: f64 = 0.0;
+    let mut diameter_sq: f64 = 0.0;
     for &vi in &poly[1..] {
         let pi = pool.position(vi);
         diameter_sq = diameter_sq.max((pi - p0).norm_squared());
@@ -223,7 +222,7 @@ fn collapse_collinear_loops(
             continue;
         }
 
-        let mut best_dist_sq: Real = 0.0;
+        let mut best_dist_sq: f64 = 0.0;
         let mut endpoint_a = poly[0];
         let mut endpoint_b = poly[1];
         for i in 0..poly.len() {
@@ -405,7 +404,7 @@ mod tests {
         (pool, ids)
     }
 
-    fn p(x: Real, y: Real, z: Real) -> Point3r {
+    fn p(x: f64, y: f64, z: f64) -> Point3r {
         Point3r::new(x, y, z)
     }
 

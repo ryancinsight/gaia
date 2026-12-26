@@ -332,13 +332,12 @@ fn perpendicular_cylinder_union_is_watertight() {
 #[test]
 fn t_junction_volume_and_watertightness() {
     use crate::application::csg::CsgNode;
-    use crate::domain::core::scalar::Real;
     use crate::domain::geometry::primitives::{Cylinder, PrimitiveMesh};
     use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
-    let r: Real = 0.5;
-    let h: Real = 3.0;
+    let r: f64 = 0.5;
+    let h: f64 = 3.0;
 
     let stem = Cylinder {
         base_center: Point3r::new(0.0, -h / 2.0, 0.0),
@@ -359,8 +358,8 @@ fn t_junction_volume_and_watertightness() {
     .expect("crossbar build");
 
     // +Y -> +X, then translate crossbar to the stem top cap.
-    let rot = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let iso = Isometry3::from_parts(Translation3::new(0.0, h / 2.0, 0.0), rot);
@@ -642,7 +641,6 @@ fn asymmetric_cylinder_union_is_watertight() {
 #[test]
 fn l_shape_compound_union_is_watertight() {
     use crate::application::csg::CsgNode;
-    use crate::domain::core::scalar::Real;
     use crate::domain::geometry::primitives::{Cylinder, Elbow, PrimitiveMesh};
     use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
@@ -673,8 +671,8 @@ fn l_shape_compound_union_is_watertight() {
     .build()
     .expect("elbow build");
     // L-shape example uses -90° about X (not Y): +Z → +Y, +X → +X
-    let rot_elbow = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::x_axis(),
+    let rot_elbow = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::x_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let elbow = CsgNode::Transform {
@@ -692,8 +690,8 @@ fn l_shape_compound_union_is_watertight() {
     }
     .build()
     .expect("arm build");
-    let rot_arm = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot_arm = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let arm_y = h; // arm_y = R_BEND + straight_len = r_bend + stem_len = 1 + 2 = 3
@@ -737,7 +735,6 @@ fn l_shape_compound_union_is_watertight() {
 #[test]
 fn v_shape_right_branch_is_watertight() {
     use crate::application::csg::CsgNode;
-    use crate::domain::core::scalar::Real;
     use crate::domain::geometry::primitives::{Cylinder, Elbow, PrimitiveMesh};
     use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
@@ -766,8 +763,8 @@ fn v_shape_right_branch_is_watertight() {
 
     // Elbow isometry: -90Ã‚Â° about X + translate to elbow inlet y = -H + stem_len = -axial_reach
     let elbow_inlet_y = -h + stem_len;
-    let rot_base = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::x_axis(),
+    let rot_base = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::x_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let right_elbow = CsgNode::Transform {
@@ -786,8 +783,8 @@ fn v_shape_right_branch_is_watertight() {
     }
     .build()
     .expect("arm build");
-    let rot_arm = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot_arm = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-theta),
     );
     let tx = radial_reach - eps * s_th;
@@ -869,7 +866,6 @@ fn v_shape_right_branch_is_watertight() {
 /// crossings at multiple elbow ring edges.
 #[test]
 fn elbow_cylinder_union_is_watertight() {
-    use crate::domain::core::scalar::Real;
     use crate::domain::geometry::primitives::{Cylinder, Elbow, PrimitiveMesh};
     use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
@@ -899,8 +895,8 @@ fn elbow_cylinder_union_is_watertight() {
 
     // Apply elbow isometry: -90Ã‚Â° about X, then translate to elbow inlet position.
     let elbow_inlet_y = -(h - axial_reach);
-    let rot_base = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::x_axis(),
+    let rot_base = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::x_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let elbow = crate::application::csg::CsgNode::Transform {
@@ -922,8 +918,8 @@ fn elbow_cylinder_union_is_watertight() {
     .expect("arm build");
 
     // Rotate arm: +Y Ã¢â€ â€™ right branch direction (sinÃŽÂ¸, cosÃŽÂ¸, 0)
-    let rot = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-theta),
     );
     let tx = radial_reach - eps * s_th;
@@ -985,16 +981,15 @@ fn elbow_cylinder_union_is_watertight() {
 #[ignore = "Slow exact predicates in debug mode with elevated MAX_STEINER_PER_FACE"]
 fn v_shape_right_branch_64x32_is_watertight() {
     use crate::application::csg::CsgNode;
-    use crate::domain::core::scalar::Real;
     use crate::domain::geometry::primitives::{Cylinder, Elbow, PrimitiveMesh};
     use aequitas::systems::si::{quantities::Angle, units::Radian};
     use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
-    let r: Real = 0.5;
-    let h: Real = 3.0;
-    let r_bend: Real = 1.0;
-    let theta: Real = std::f64::consts::PI / 6.0;
-    let eps: Real = r * 0.10;
+    let r: f64 = 0.5;
+    let h: f64 = 3.0;
+    let r_bend: f64 = 1.0;
+    let theta: f64 = std::f64::consts::PI / 6.0;
+    let eps: f64 = r * 0.10;
 
     let (s_th, c_th) = theta.sin_cos();
     let axial_reach = r_bend * s_th;
@@ -1012,8 +1007,8 @@ fn v_shape_right_branch_64x32_is_watertight() {
     }
     .build()
     .expect("elbow build");
-    let rot_base = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::x_axis(),
+    let rot_base = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::x_axis(),
         Angle::from_unit::<Radian>(-std::f64::consts::FRAC_PI_2),
     );
     let right_elbow = CsgNode::Transform {
@@ -1032,8 +1027,8 @@ fn v_shape_right_branch_64x32_is_watertight() {
     }
     .build()
     .expect("arm build");
-    let rot_arm = UnitQuaternion::<Real>::from_axis_angle(
-        Vector3::<Real>::z_axis(),
+    let rot_arm = UnitQuaternion::<f64>::from_axis_angle(
+        Vector3::<f64>::z_axis(),
         Angle::from_unit::<Radian>(-theta),
     );
     let tx = radial_reach - eps * s_th;

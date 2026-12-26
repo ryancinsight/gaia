@@ -37,7 +37,7 @@
 //!   aspect ratios (> 10) indicate poor mesh quality.
 
 use gaia::application::watertight::check::{check_watertight, WatertightReport};
-use gaia::domain::core::scalar::{Point3r, Real, Vector3r};
+use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::geometry::measure::total_signed_volume;
 use gaia::domain::geometry::normal::triangle_cross;
 use gaia::domain::topology::connectivity::connected_components;
@@ -55,12 +55,12 @@ struct StlStats {
     /// Closure, manifoldness, winding and total volume, as the library sees them.
     topology: WatertightReport,
     /// Signed volume of each edge-connected shell.
-    shell_volumes: Vec<Real>,
+    shell_volumes: Vec<f64>,
     /// Faces whose normal points into the material, given how shells nest.
     faces_into_solid: usize,
-    area: Real,
-    max_aspect_ratio: Real,
-    mean_aspect_ratio: Real,
+    area: f64,
+    max_aspect_ratio: f64,
+    mean_aspect_ratio: f64,
     min_corner: Point3r,
     max_corner: Point3r,
     centroid: Point3r,
@@ -134,11 +134,11 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
 
     let mut degenerate_faces = 0;
     let mut total_area = 0.0;
-    let mut max_aspect_ratio: Real = 0.0;
-    let mut min_corner = Point3r::new(Real::MAX, Real::MAX, Real::MAX);
-    let mut max_corner = Point3r::new(Real::MIN, Real::MIN, Real::MIN);
+    let mut max_aspect_ratio: f64 = 0.0;
+    let mut min_corner = Point3r::new(f64::MAX, f64::MAX, f64::MAX);
+    let mut max_corner = Point3r::new(f64::MIN, f64::MIN, f64::MIN);
     let mut centroid_sum = Vector3r::zeros();
-    let mut aspect_sum: Real = 0.0;
+    let mut aspect_sum: f64 = 0.0;
 
     for face in mesh.faces.iter() {
         let [p0, p1, p2] = corners(face.vertices);
@@ -177,7 +177,7 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
         let ar = if shortest > 1e-20 {
             longest / shortest
         } else {
-            Real::MAX
+            f64::MAX
         };
         if ar.is_finite() && ar > max_aspect_ratio {
             max_aspect_ratio = ar;
@@ -202,7 +202,7 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
         faces_into_solid: analyze_normals(mesh).inward_faces,
         area: total_area,
         max_aspect_ratio,
-        mean_aspect_ratio: aspect_sum / mesh.face_count() as Real,
+        mean_aspect_ratio: aspect_sum / mesh.face_count() as f64,
         min_corner,
         max_corner,
         centroid,

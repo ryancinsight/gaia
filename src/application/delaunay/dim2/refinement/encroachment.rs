@@ -39,7 +39,6 @@
 
 use crate::application::delaunay::dim2::pslg::vertex::{PslgVertex, PslgVertexId};
 use crate::application::delaunay::dim2::triangulation::bowyer_watson::DelaunayTriangulation;
-use crate::domain::core::scalar::Real;
 use crate::domain::geometry::predicates::{in_diametral_circle, Orientation};
 
 /// Check if the segment `(a, b)` is encroached by any vertex in the
@@ -118,7 +117,7 @@ pub fn encroaching_vertex(
 /// The test is exact, so it holds at every scale: the midpoint of a segment
 /// encroaches it however short it is, and its endpoints never do.
 #[must_use]
-pub fn point_encroaches_segment(va: &PslgVertex, vb: &PslgVertex, px: Real, py: Real) -> bool {
+pub fn point_encroaches_segment(va: &PslgVertex, vb: &PslgVertex, px: f64, py: f64) -> bool {
     let p = PslgVertex::new(px, py).to_point2();
     in_diametral_circle(&va.to_point2(), &vb.to_point2(), &p) == Orientation::Positive
 }

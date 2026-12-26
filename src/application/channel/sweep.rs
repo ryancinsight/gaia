@@ -6,7 +6,6 @@
 use crate::application::channel::path::ChannelPath;
 use crate::application::channel::profile::ChannelProfile;
 use crate::domain::core::index::{RegionId, VertexId};
-use crate::domain::core::scalar::Real;
 use crate::domain::topology::PackedRows;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -71,7 +70,7 @@ impl SweepMesher {
         &self,
         profile: &ChannelProfile,
         path: &ChannelPath,
-        width_scales: &[Real],
+        width_scales: &[f64],
         vertex_pool: &mut VertexPool,
         region: RegionId,
     ) -> Result<Vec<FaceData>, SweepError> {
@@ -92,7 +91,7 @@ impl SweepMesher {
         &self,
         profile: &ChannelProfile,
         path: &ChannelPath,
-        scale_x_fn: impl Fn(usize) -> Real,
+        scale_x_fn: impl Fn(usize) -> f64,
         vertex_pool: &mut VertexPool,
         region: RegionId,
     ) -> Vec<FaceData> {

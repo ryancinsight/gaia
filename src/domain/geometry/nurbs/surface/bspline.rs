@@ -2,7 +2,7 @@ use super::super::basis::{eval_basis_and_deriv_to_slice, eval_basis_to_slice};
 use super::super::knot::KnotVector;
 use super::validate::validate_surface_dims;
 use super::{ControlGrid, SurfaceError};
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::{Point3, UnitVector3, Vector3};
 
@@ -17,7 +17,7 @@ use leto::geometry::{Point3, UnitVector3, Vector3};
 /// where N_{i,p} and N_{j,q} are B-spline basis functions computed by
 /// Cox-de Boor recursion.
 #[derive(Clone, Debug)]
-pub struct BSplineSurface<T = Real> {
+pub struct BSplineSurface<T = f64> {
     /// Control point grid, row-major with `v` rows and `u` columns.
     pub control_grid: ControlGrid<T>,
     /// Knot vector in the u direction.

@@ -4,7 +4,7 @@
 //! than owned `Polygon<S>` structs. The plane is defined by the Hessian
 //! normal form: `n · x + d = 0`.
 
-use crate::domain::core::scalar::{Real, Scalar};
+use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 use leto::geometry::{Point3, Vector3};
 
@@ -28,7 +28,7 @@ pub enum PointClassification {
 /// tolerance is [`Scalar::tolerance`], so each precision uses its own
 /// documented geometry tolerance (`f64`: 1 nm, `f32`: 10 µm).
 #[derive(Clone, Copy, Debug)]
-pub struct Plane<T = Real> {
+pub struct Plane<T = f64> {
     /// Unit normal vector.
     pub normal: Vector3<T>,
     /// Signed distance from origin (w = -normal · `point_on_plane`).

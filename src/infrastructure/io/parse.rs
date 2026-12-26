@@ -14,15 +14,15 @@
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 
-/// Parse one field as a [`Real`].
+/// Parse one field as an `f64`.
 ///
 /// # Errors
 /// Returns [`MeshError::Other`] if the field is not a valid number.
-pub(crate) fn parse_real(field: &str) -> MeshResult<Real> {
+pub(crate) fn parse_real(field: &str) -> MeshResult<f64> {
     field
-        .parse::<Real>()
+        .parse::<f64>()
         .map_err(|_| MeshError::Other(format!("invalid number: {field}")))
 }
 
@@ -66,7 +66,7 @@ fn invalid_coordinate(ordinal: usize, point: Point3r) -> MeshError {
 /// it through [`parse_point`], and the readers of typed records — binary STL,
 /// and PLY in every encoding — call it directly.
 ///
-/// Finiteness is checked separately from parsing because `Real`'s parser
+/// Finiteness is checked separately from parsing because `f64`'s parser
 /// *accepts* `"nan"`, `"inf"` and `"-inf"`. A parser that only reports syntax
 /// errors therefore lets a non-finite coordinate through, and a non-finite
 /// position is not merely inaccurate: it propagates into every predicate,
@@ -227,11 +227,11 @@ mod tests {
     #[test]
     fn finite_point_rejects_a_bad_component_on_any_axis() {
         for bad in [
-            Point3r::new(Real::NAN, 0.0, 0.0),
-            Point3r::new(0.0, Real::NAN, 0.0),
-            Point3r::new(0.0, 0.0, Real::NAN),
-            Point3r::new(Real::INFINITY, 0.0, 0.0),
-            Point3r::new(0.0, Real::NEG_INFINITY, 0.0),
+            Point3r::new(f64::NAN, 0.0, 0.0),
+            Point3r::new(0.0, f64::NAN, 0.0),
+            Point3r::new(0.0, 0.0, f64::NAN),
+            Point3r::new(f64::INFINITY, 0.0, 0.0),
+            Point3r::new(0.0, f64::NEG_INFINITY, 0.0),
         ] {
             let err = finite_point(bad, 3).unwrap_err();
             assert!(

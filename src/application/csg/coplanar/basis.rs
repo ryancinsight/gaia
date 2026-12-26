@@ -19,7 +19,7 @@
 //! are equivalent to global coplanarity. ∎
 
 use crate::application::csg::predicates3d::triangle_is_degenerate_exact;
-use crate::domain::core::scalar::{Point3r, Real, Scalar};
+use crate::domain::core::scalar::{Point3r, Scalar};
 use crate::domain::geometry::normal::newell_normal;
 use crate::domain::topology::predicates::{orient3d, Sign};
 use crate::infrastructure::storage::face_store::FaceData;
@@ -28,11 +28,11 @@ use leto::geometry::{Point3, Vector3};
 
 /// Orthonormal 2-D projection basis for a plane in 3-D.
 ///
-/// Generic over the scalar `T` (defaulting to [`Real`], i.e. `f64`) so the same
+/// Generic over the scalar `T` (defaulting to `f64`) so the same
 /// construction serves the default-precision CSG pipeline and the
 /// scalar-generic boundary-loop stitcher.  Naming the bare `PlaneBasis` keeps
 /// the default-precision instantiation, so existing callers are unchanged.
-pub(crate) struct PlaneBasis<T = Real> {
+pub(crate) struct PlaneBasis<T = f64> {
     pub(crate) origin: Point3<T>,
     pub(crate) u: Vector3<T>,
     pub(crate) v: Vector3<T>,
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
     use crate::infrastructure::storage::face_store::FaceData;
 
-    fn p(x: Real, y: Real, z: Real) -> Point3r {
+    fn p(x: f64, y: f64, z: f64) -> Point3r {
         Point3r::new(x, y, z)
     }
 
@@ -233,7 +233,7 @@ mod tests {
         assert!((basis.origin.x - 1.0).abs() < 1e-12);
         assert!((basis.origin.y - 0.5).abs() < 1e-12);
         // Projection is isometric: the first side is 2 units long in the plane.
-        let proj: Vec<[Real; 2]> = pts.iter().map(|q| basis.project(q)).collect();
+        let proj: Vec<[f64; 2]> = pts.iter().map(|q| basis.project(q)).collect();
         let side = ((proj[1][0] - proj[0][0]).powi(2) + (proj[1][1] - proj[0][1]).powi(2)).sqrt();
         assert!((side - 2.0).abs() < 1e-10, "expected side 2.0, got {side}");
     }

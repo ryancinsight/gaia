@@ -328,7 +328,6 @@ pub fn fan_triangulate(polygon: &[Point3r]) -> Vec<[Point3r; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::core::scalar::Real;
 
     // CCW plane normal points in +z: pa=(0,0,0), pb=(1,0,0), pc=(0,1,0)
     // → inside = z ≥ 0.
@@ -412,7 +411,7 @@ mod tests {
     fn fan_triangulate_pentagon() {
         let poly: Vec<Point3r> = (0..5)
             .map(|i| {
-                let angle = Real::from(i) * std::f64::consts::TAU / 5.0;
+                let angle = f64::from(i) * std::f64::consts::TAU / 5.0;
                 Point3r::new(angle.cos(), angle.sin(), 0.0)
             })
             .collect();

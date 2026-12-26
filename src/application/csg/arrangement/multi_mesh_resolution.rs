@@ -70,7 +70,7 @@ use super::tiebreaker::FragmentClass;
 use crate::application::welding::GridCell;
 use crate::domain::core::constants::MULTI_MESH_CONSOLIDATE_LEN;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real};
+use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::aabb::Aabb;
 use crate::domain::topology::predicates::{orient3d, Sign};
 use crate::infrastructure::storage::face_store::FaceData;
@@ -152,8 +152,8 @@ fn union_consolidation_roots(parent: &mut [usize], rank: &mut [u8], a: usize, b:
 fn union_coincident_vertex_groups(
     positions: &[Point3r],
     grid: &HashMap<GridCell, Vec<usize>>,
-    inv_cell: Real,
-    tol_sq: Real,
+    inv_cell: f64,
+    tol_sq: f64,
     parent: &mut [usize],
     rank: &mut [u8],
 ) {
@@ -364,7 +364,7 @@ fn fragment_survives_against_operand(
 /// pass that produced the near-duplicates", which is the rule that makes it
 /// correct; unifying the numbers would break whichever pass moved.
 /// Delegates to [`MULTI_MESH_CONSOLIDATE_LEN`] (SSOT).
-const CONSOLIDATE_TOL: Real = MULTI_MESH_CONSOLIDATE_LEN;
+const CONSOLIDATE_TOL: f64 = MULTI_MESH_CONSOLIDATE_LEN;
 
 /// Merge spatially coincident vertices across mesh boundaries.
 ///

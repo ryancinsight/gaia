@@ -169,23 +169,17 @@ impl Scalar for f32 {
 
 // ── Default-precision convenience aliases ─────────────────────────────────────
 
-/// Default scalar precision — `f64` for sub-nanometer millifluidic accuracy.
-///
-/// All existing code that references `Real` continues to compile unchanged.
-/// New code should prefer the generic `T: Scalar` pattern.
-pub type Real = f64;
-
 /// 3-D point at default (`f64`) precision.
-pub type Point3r = Point3<Real>;
+pub type Point3r = Point3<f64>;
 
 /// 3-D vector at default (`f64`) precision.
-pub type Vector3r = Vector3<Real>;
+pub type Vector3r = Vector3<f64>;
 
 /// Absolute geometry tolerance at default precision (1 nm).
-pub const TOLERANCE: Real = 1e-9;
+pub const TOLERANCE: f64 = 1e-9;
 
 /// Squared tolerance at default precision — avoids `sqrt` in distance checks.
-pub const TOLERANCE_SQ: Real = TOLERANCE * TOLERANCE;
+pub const TOLERANCE_SQ: f64 = TOLERANCE * TOLERANCE;
 
 // ── Generic sanitisation helpers ──────────────────────────────────────────────
 

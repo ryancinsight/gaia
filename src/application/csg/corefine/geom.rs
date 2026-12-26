@@ -2,7 +2,7 @@
 
 use crate::domain::core::constants::DEGENERATE_NORMAL_REL_SQ;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::{Point3r, Real, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -31,7 +31,7 @@ pub(super) fn dominant_normal_axes(n: Vector3r) -> (usize, usize) {
 
 /// Project a 3-D point to 2-D by selecting two coordinate axes.
 #[inline]
-pub(super) fn project_2d(p: Point3r, axis_u: usize, axis_v: usize) -> (Real, Real) {
+pub(super) fn project_2d(p: Point3r, axis_u: usize, axis_v: usize) -> (f64, f64) {
     (p[axis_u], p[axis_v])
 }
 
@@ -113,7 +113,7 @@ fn inside_triangle_exact_projected(
 
 #[inline]
 fn inside_triangle_eps(p: Point3r, a: Point3r, b: Point3r, c: Point3r, face_n: Vector3r) -> bool {
-    const EPS: Real = 1e-9;
+    const EPS: f64 = 1e-9;
     let d0 = (b - a).cross(p - a).dot(face_n);
     let d1 = (c - b).cross(p - b).dot(face_n);
     let d2 = (a - c).cross(p - c).dot(face_n);
@@ -137,7 +137,7 @@ fn inside_triangle_eps(p: Point3r, a: Point3r, b: Point3r, c: Point3r, face_n: V
 /// cracks even for the tightest sliver angles (≤ 1°).
 pub(super) fn midpoint_subdivide(
     face: &FaceData,
-    edge_steiners: &[Vec<(Real, VertexId)>; 3],
+    edge_steiners: &[Vec<(f64, VertexId)>; 3],
     pool: &VertexPool,
     face_n: Vector3r,
 ) -> Vec<FaceData> {

@@ -28,8 +28,6 @@
 //! - Labelle & Shewchuk (2003), "Anisotropic Voronoi Diagrams and Guaranteed-Quality
 //!   Anisotropic Mesh Generation", `SoCG`.
 
-use crate::domain::core::scalar::Real;
-
 // ── MetricTensor ──────────────────────────────────────────────────────────────
 
 /// A symmetric positive-definite 2×2 metric tensor for anisotropic mesh quality.
@@ -59,11 +57,11 @@ use crate::domain::core::scalar::Real;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MetricTensor {
     /// M\[0,0\].
-    pub m00: Real,
+    pub m00: f64,
     /// M\[0,1\] = M\[1,0\] (symmetry).
-    pub m01: Real,
+    pub m01: f64,
     /// M\[1,1\].
-    pub m11: Real,
+    pub m11: f64,
 }
 
 impl MetricTensor {
@@ -97,7 +95,7 @@ impl MetricTensor {
     /// `MetricTensor::anisotropic(0.0, 10.0)` → 10:1 elongation along x,
     /// useful for channel interiors aligned with the x-axis.
     #[must_use]
-    pub fn anisotropic(theta: Real, aspect_ratio: Real) -> Self {
+    pub fn anisotropic(theta: f64, aspect_ratio: f64) -> Self {
         let r = aspect_ratio.max(1.0);
         let (s, c) = theta.sin_cos();
         // Scale the heading, not its perpendicular, to permit longer edges along it.
@@ -115,7 +113,7 @@ impl MetricTensor {
     /// Always finite and ≥ 0 for positive-definite M.
     #[must_use]
     #[inline]
-    pub fn length(&self, e: &[Real; 2]) -> Real {
+    pub fn length(&self, e: &[f64; 2]) -> f64 {
         let (ex, ey) = (e[0], e[1]);
         let q = self.m00 * ex * ex + 2.0 * self.m01 * ex * ey + self.m11 * ey * ey;
         q.max(0.0).sqrt()
@@ -131,7 +129,7 @@ impl MetricTensor {
     ///
     /// Returns `None` if M is not positive definite (numerically).
     #[must_use]
-    pub(crate) fn cholesky(&self) -> Option<[Real; 3]> {
+    pub(crate) fn cholesky(&self) -> Option<[f64; 3]> {
         let l00 = self.m00.sqrt();
         if l00 <= 0.0 || !l00.is_finite() {
             return None;
@@ -163,7 +161,7 @@ impl MetricTensor {
     /// **Proof**: `|e|_M² = eᵀ M e = eᵀ L Lᵀ e = (Lᵀ e)ᵀ (Lᵀ e) = |Lᵀ e|₂²`. QED.
     #[must_use]
     #[inline]
-    pub(crate) fn apply_cholesky(l: &[Real; 3], x: Real, y: Real) -> (Real, Real) {
+    pub(crate) fn apply_cholesky(l: &[f64; 3], x: f64, y: f64) -> (f64, f64) {
         // Lᵀ = [[l[0], l[1]], [0, l[2]]]
         // Lᵀ · [x; y] = [l[0]·x + l[1]·y,  l[2]·y]
         (l[0] * x + l[1] * y, l[2] * y)

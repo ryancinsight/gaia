@@ -51,12 +51,12 @@
 //! does. A host that supplies linear-light colours and wants sRGB output
 //! applies the transfer after the frame.
 
-use crate::domain::core::scalar::{Real, Vector3r};
+use crate::domain::core::scalar::Vector3r;
 
 use super::color::Rgba8;
 
 /// A linear RGB triple in `[0, 1]` per channel.
-pub type Rgb = [Real; 3];
+pub type Rgb = [f64; 3];
 
 /// A parallel light infinitely far away.
 ///
@@ -115,7 +115,7 @@ impl DirectionalLight {
 impl Default for DirectionalLight {
     /// White, from `(1, 1, 1)`.
     fn default() -> Self {
-        let third = 1.0 / Real::sqrt(3.0);
+        let third = 1.0 / f64::sqrt(3.0);
         Self {
             direction: Vector3r::new(third, third, third),
             color: [1.0; 3],
@@ -165,9 +165,9 @@ pub struct PhongMaterial {
     pub specular: Rgb,
     /// Specular exponent `s`; larger is a tighter highlight. Negative or
     /// non-finite values are treated as zero.
-    pub shininess: Real,
+    pub shininess: f64,
     /// Opacity in `[0, 1]`, written as the fragment's alpha.
-    pub opacity: Real,
+    pub opacity: f64,
     /// The specular lobe.
     pub specular_model: SpecularModel,
 }
@@ -197,22 +197,22 @@ impl PhongMaterial {
     #[must_use]
     pub fn from_base_color(
         base: Rgba8,
-        ambient: Real,
-        diffuse: Real,
-        specular: Real,
-        shininess: Real,
+        ambient: f64,
+        diffuse: f64,
+        specular: f64,
+        shininess: f64,
     ) -> Self {
         let rgb = [
-            Real::from(base.r) / 255.0,
-            Real::from(base.g) / 255.0,
-            Real::from(base.b) / 255.0,
+            f64::from(base.r) / 255.0,
+            f64::from(base.g) / 255.0,
+            f64::from(base.b) / 255.0,
         ];
         Self {
             ambient: rgb.map(|c| c * ambient),
             diffuse: rgb.map(|c| c * diffuse),
             specular: [specular; 3],
             shininess,
-            opacity: Real::from(base.a) / 255.0,
+            opacity: f64::from(base.a) / 255.0,
             specular_model: SpecularModel::BlinnPhong,
         }
     }
@@ -284,7 +284,7 @@ impl PhongMaterial {
 /// Quantise a unit-interval value to 8 bits, rounding to nearest; `NaN` and
 /// values at or below zero give 0, values at or above one give 255.
 #[must_use]
-pub fn unit_to_u8(value: Real) -> u8 {
+pub fn unit_to_u8(value: f64) -> u8 {
     if value.is_nan() || value <= 0.0 {
         return 0;
     }
@@ -314,14 +314,14 @@ pub fn rgb_to_rgba8(rgb: Rgb, alpha: u8) -> Rgba8 {
 mod tests {
     use super::*;
 
-    fn unit(x: Real, y: Real, z: Real) -> Vector3r {
+    fn unit(x: f64, y: f64, z: f64) -> Vector3r {
         Vector3r::new(x, y, z).normalize()
     }
 
     #[test]
     fn a_light_needs_a_finite_nonzero_direction() {
         assert!(DirectionalLight::white(Vector3r::zeros()).is_none());
-        assert!(DirectionalLight::white(Vector3r::new(Real::NAN, 0.0, 0.0)).is_none());
+        assert!(DirectionalLight::white(Vector3r::new(f64::NAN, 0.0, 0.0)).is_none());
         let light = DirectionalLight::white(Vector3r::new(0.0, 3.0, 4.0)).expect("light");
         assert!((light.direction() - Vector3r::new(0.0, 0.6, 0.8)).norm() < 1e-15);
     }
@@ -354,7 +354,7 @@ mod tests {
     fn the_two_specular_lobes_follow_their_closed_forms() {
         let n = Vector3r::new(0.0, 0.0, 1.0);
         let light = DirectionalLight::white(n).expect("light");
-        let theta: Real = 0.2;
+        let theta: f64 = 0.2;
         // The mirror direction of a head-on light is n itself, so an eye 2θ off
         // the normal is 2θ off the mirror, and its half vector is θ off n.
         let to_eye = unit((2.0 * theta).sin(), 0.0, (2.0 * theta).cos());
@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(m.ambient, [0.2, 0.0, 0.2 * 0.2]);
         assert_eq!(m.specular, [0.3; 3]);
         assert_eq!(m.alpha(), 128);
-        assert_eq!(unit_to_u8(Real::NAN), 0);
+        assert_eq!(unit_to_u8(f64::NAN), 0);
         assert_eq!(unit_to_u8(0.5), 128);
         assert_eq!(unit_to_u8(2.0), 255);
     }

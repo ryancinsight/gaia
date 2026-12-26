@@ -76,7 +76,6 @@ use hashbrown::HashMap;
 
 use super::intersect::SnapSegment;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::scalar::Real;
 
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertexId;
 use crate::domain::core::constants::{COREFINE_EDGE_EPS, COREFINE_WELD_TOL_SQ};
@@ -86,11 +85,11 @@ use crate::domain::core::constants::{COREFINE_EDGE_EPS, COREFINE_WELD_TOL_SQ};
 /// Delegates to [`COREFINE_WELD_TOL_SQ`] from the SSOT constants module.
 /// Widened from 1e-8 to 1e-6 to handle shallow-angle tangent junctions
 /// (e.g. elbow-cylinder V-shape) where floating-point drift can exceed 1e-8.
-const WELD_TOL_SQ: Real = COREFINE_WELD_TOL_SQ;
+const WELD_TOL_SQ: f64 = COREFINE_WELD_TOL_SQ;
 /// Exclude snap endpoints that fall exactly at a face corner.
 ///
 /// Delegates to [`COREFINE_EDGE_EPS`] from the SSOT constants module.
-const EDGE_EPS: Real = COREFINE_EDGE_EPS;
+const EDGE_EPS: f64 = COREFINE_EDGE_EPS;
 
 type PointBits3 = [u64; 3];
 
@@ -122,7 +121,7 @@ pub(crate) struct CorefinerScratch {
     /// Pre-computed 1-D bounding intervals of projected segments.
     seg_bounds: Vec<SegBounds>,
     /// Edge Steiner vertices along the 3 face edges, sorted by parameter.
-    edge_steiners: [Vec<(Real, VertexId)>; 3],
+    edge_steiners: [Vec<(f64, VertexId)>; 3],
     /// Ordered list of boundary vertex IDs.
     boundary_vids: Vec<VertexId>,
     /// Mapping from `VertexId` to PSLG vertex identifier.
@@ -130,11 +129,11 @@ pub(crate) struct CorefinerScratch {
     /// Inverse mapping from PSLG vertex identifier index to `VertexId`.
     pslg_to_vid: Vec<VertexId>,
     /// Unique 2D coordinates of PSLG vertices.
-    unique_pts: Vec<[Real; 2]>,
+    unique_pts: Vec<[f64; 2]>,
     /// Planar edge keys in the PSLG.
     pslg_edges: Vec<(usize, usize)>,
     /// Points collected along the interior of a segment.
-    on_edge: Vec<(Real, usize)>,
+    on_edge: Vec<(f64, usize)>,
 }
 
 impl CorefinerScratch {
