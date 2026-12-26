@@ -4,10 +4,11 @@
 
 ### Changed
 
-- `CellQualityReport` has a new field, `folded_face_count`, so code that builds
-  one by hand has to name it. `high_skewness_count` counts faces above
-  `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness is now on;
-  it was 0.85 on another scale.
+- `CellQualityReport` has a new field, `folded_face_count`, and is
+  `#[non_exhaustive]`: code outside the crate can no longer build one or match it
+  without `..`, and later fields will not break it. `high_skewness_count` counts
+  faces above `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness
+  is now on; it was 0.85 on another scale.
 - Indexed Booleans no longer copy out-of-band operands to normalize them.
   Positions are read through the coordinate transform as they are welded into
   the shared pool, the vertex remap is a flat table instead of a hash map, and

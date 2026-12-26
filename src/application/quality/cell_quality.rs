@@ -238,6 +238,7 @@ fn sides<T: Scalar>(
 /// Summary of volume-cell quality for an entire [`IndexedMesh`], as returned by
 /// [`cell_quality_report`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct CellQualityReport {
     /// Non-orthogonality statistics (degrees) over all internal faces.
     pub non_orthogonality: QualityMetric,
