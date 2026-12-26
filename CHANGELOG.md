@@ -25,6 +25,13 @@
   in randomized rounds, so points on facing curves take expected `O(n log n)`
   as well. With 100k vertices in a square, a CDT takes 0.3 s instead of 5.5 s.
 
+- A `RevolutionSweep` is always a closed solid. Its last profile point joins the
+  first, as the caps of a partial turn already assumed, so repeating the first
+  point is optional: `(0.5, 0), (1, 0), (1, 2), (0.5, 2)` is a hollow cylinder
+  with its bore, which used to be missing. A profile of two points is closed
+  through the axis, which makes the default a cylinder with its end faces.
+  Profiles that cross themselves or enclose no area are an `InvalidParam`.
+
 ### Fixed
 
 - Every segment of a valid PSLG is in the CDT. Flips could lose the edges still
@@ -57,6 +64,36 @@
   See [#299](https://github.com/ryancinsight/gaia/issues/299).
 - `is_k_connected` and `min_vertex_connectivity` look at all vertices of a
   refined mesh. They took the super triangle for the last three.
+- `LinearSweep` tiles the caps of any simple profile. The fan from the first
+  vertex covered the notches of a profile it could not see across, twice, with
+  triangles that faced into the solid. A profile that crosses or touches itself
+  or repeats a point is an `InvalidParam` instead of a broken mesh.
+  See [#315](https://github.com/ryancinsight/gaia/issues/315).
+- `RevolutionSweep` faces outward whichever way its profile runs. A clockwise
+  one, such as `(0, 2), (1, 0)`, gave the solid inside out.
+  See [#319](https://github.com/ryancinsight/gaia/issues/319).
+- A wall of a `RevolutionSweep` that ends on the axis ends in one vertex with
+  one triangle per segment. Each segment had a second one that named the vertex
+  twice, so a half-disc gave a sphere with `χ = 64`. Two walls that end in the
+  same point of the axis have a vertex each. Its caps tile the profile as those
+  of `LinearSweep` do.
+  See [#321](https://github.com/ryancinsight/gaia/issues/321).
+- `HelixSweep` rounds the number of arc segments up. Less than half a segment
+  became none, and every vertex NaN. A pitch at which the turns run into each
+  other is an `InvalidParam` that names the smallest one.
+  See [#323](https://github.com/ryancinsight/gaia/issues/323).
+- `Elbow` and `RevolutionSweep` have caps at both ends or are closed rings, at
+  every angle. Just below 2π some or all vertices of the end were welded to the
+  start and both caps added on top. The turn is closed if all of the end is
+  within the weld distance of the start. An `Elbow` with steps of half a turn or
+  more is an `InvalidParam`.
+  See [#340](https://github.com/ryancinsight/gaia/issues/340).
+- `RoundedCube` is sound at its largest radius, where it is a sphere, a rod with
+  round ends or a slab with a round rim. The straight edges without length left
+  204 faces that named a vertex twice on a 2 mm cube of radius 1.
+  See [#309](https://github.com/ryancinsight/gaia/issues/309).
+- These builders refuse parameters that are not finite, and no longer weld
+  vertices, so parts of any size keep their shape.
 - Cartesian face crossing no longer selects a parallel axis when all outgoing
   ray parameters overflow. The selected outgoing face is returned with an
   infinite distance.
