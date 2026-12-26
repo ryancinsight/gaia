@@ -12,7 +12,7 @@ use crate::infrastructure::permission::{PermissionedArena, TokenAccess};
 ///
 /// This is the single traversal body behind the overlap queries and
 /// [`super::BvhTree::visit`], with `access` resolving to
-/// `PermissionedArena::get` or `::get_shared` through [`TokenAccess`].  It
+/// `PermissionedArena::as_slice` or `::as_slice_shared` through [`TokenAccess`].  It
 /// traverses with a `[u32; MAX_STACK_DEPTH]` stack; exact per-primitive checks
 /// at leaves eliminate false positives from conservative union AABBs.
 ///
@@ -44,6 +44,9 @@ pub(super) fn visit<'brand, A: TokenAccess<'brand>, S>(
         return;
     }
 
+    // Hoist the single branded slice projection outside the traversal loop.
+    let node_kinds = access.as_slice(node_kinds);
+
     let mut stack = [0u32; MAX_STACK_DEPTH];
     let mut top: usize = 0;
     stack[top] = 0;
@@ -58,13 +61,12 @@ pub(super) fn visit<'brand, A: TokenAccess<'brand>, S>(
             continue;
         }
 
-        // `Copy` clone is a 12-byte register copy; the arena borrow ends
-        // before we access `indices` or `prim_aabbs` below.
-        let kind = *access.get(node_kinds, node_idx);
+        // `Copy` clone is a 12-byte register copy from the hoisted slice.
+        let kind = node_kinds[node_idx];
 
         match kind {
             BvhNodeKind::Leaf { start, end } => {
-                for &prim_idx in indices.iter().take(end as usize).skip(start as usize) {
+                for &prim_idx in &indices[start as usize..end as usize] {
                     // Exact per-primitive check; eliminates false positives
                     // from the conservative union AABB of the leaf node.
                     if keep(state, &prim_aabbs[prim_idx]) {
