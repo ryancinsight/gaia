@@ -65,7 +65,7 @@ pub fn triangle_cross<T: Scalar>(
 ) -> Option<(Vector3<T>, T)> {
     let (ab, ac) = (b - a, c - a);
     let cross = ab.cross(ac);
-    let len = cross.norm();
+    let len = length(cross);
     let (first, second) = (ab.norm_squared(), ac.norm_squared());
     // `L² ≤ 2 (|ab|² + |ac|²)` spares most triangles the third edge.
     if len <= T::from_int(8) * T::EPSILON * (first + second) {
@@ -75,6 +75,35 @@ pub fn triangle_cross<T: Scalar>(
         }
     }
     Some((cross, len))
+}
+
+/// Length of a vector, by the plain root of its square wherever that neither
+/// overflows nor loses a component to underflow. `Vector3::norm` scales by the
+/// largest component first, which takes three divisions.
+#[inline]
+fn length<T: Scalar>(vector: Vector3<T>) -> T {
+    plain_length(vector).unwrap_or_else(|| scaled_length(vector))
+}
+
+#[inline]
+fn plain_length<T: Scalar>(vector: Vector3<T>) -> Option<T> {
+    let square = vector.norm_squared();
+    // What underflows is less than the least normal value, and that is below
+    // `EPSILON^5` in both precisions.
+    let least = T::EPSILON * T::EPSILON * T::EPSILON * T::EPSILON;
+    (square > least && <T as eunomia::NumericElement>::is_finite(square)).then(|| square.sqrt())
+}
+
+/// The same root after an exact scaling by a power of two, so that the bits of
+/// the result do not depend on the unit of length either, and `Vector3::norm`
+/// for what is left.
+#[cold]
+fn scaled_length<T: Scalar>(vector: Vector3<T>) -> T {
+    let down = T::EPSILON * T::EPSILON;
+    [T::from_int(1) / down, down]
+        .into_iter()
+        .find_map(|scale| plain_length(vector * scale).map(|length| length / scale))
+        .unwrap_or_else(|| vector.norm())
 }
 
 /// Area-weighted normal of a triangle (magnitude = 2 × area).
