@@ -15,28 +15,34 @@
 //! 1. **Within a shell**, neighbours are compared across their shared edge:
 //!    they agree when they run along it in opposite directions. This fixes
 //!    every face relative to the first one and needs no coordinates, so a face
-//!    of no area takes part like any other.
+//!    of no area takes part like any other. Shells with a boundary that close
+//!    each other at edges of more than two faces are made one; see [`sheets`].
 //! 2. **Which of the two sides is out** follows from the volume of that shell
 //!    alone. By the divergence theorem `6V = Σ (a − r)·((b − a) × (c − a))` is
 //!    positive exactly if the faces of a closed embedded shell point out of the
 //!    region it bounds. No property of a single face can replace this: a face
 //!    at the vertex of greatest `x` may point to `−x` and still be outward.
 //! 3. **Nesting** decides where the material is. A shell inside an odd number
-//!    of others is the wall of a cavity, and its outward direction is
-//!    into the cavity; at even depth it is a body again. The volumes then add
-//!    up to that of the solid. See [`enclosure`].
+//!    of others is the wall of a cavity, and its outward direction is into the
+//!    cavity; at even depth it is a body again. The volumes then add up to that
+//!    of the solid. Solids that merely touch are told from nested ones by the
+//!    points of a shell that are clear of the other; see [`enclosure`].
 //!
 //! The sum in step 2 is taken in `f64` about the mean corner of the shell, with
-//! a bound on its error. The bound also covers the rounding of the stored
-//! coordinates. A shell within it, such as a flat sheet, has no inside at this
-//! precision, and keeps the winding of the majority of its faces. A shell with
-//! a boundary has no volume; the same sum then tells whether it faces away
-//! from its mean corner, which is out for a solid with a small hole or crack.
+//! a bound on its error. A shell within it has no inside at this precision, and
+//! keeps the winding of the majority of its faces. A shell with a boundary has
+//! no volume; the same sum then tells whether it faces away from its mean
+//! corner, which is out for a solid with a small hole or crack. For these the
+//! bound also covers the rounding of the stored coordinates, so that a flat
+//! sheet keeps its winding.
 //!
-//! Everything is linear in the number of faces, except for the enclosure test,
-//! which only runs for shells whose bounding boxes are nested.
+//! Steps 1 and 2 are linear in the number of faces. Step 3 finds the pairs of
+//! shells with nested bounding boxes through a bounding volume hierarchy, and
+//! for each shell with others in its box takes a few passes over its faces.
 
 mod enclosure;
+mod rays;
+mod sheets;
 
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
@@ -67,23 +73,24 @@ pub(crate) fn face_windings<T: Scalar>(
 ) -> Vec<FaceWinding> {
     let edges = EdgeTable::build(vertices.len(), faces);
     let shells = Shells::collect(faces, &edges);
+    let shells = sheets::join(vertices, faces, &edges, shells);
     let shapes: Vec<Shape> = shells
         .faces
         .iter()
-        .map(|shell| Shape::measure(vertices, faces, shell, &shells.agrees))
+        .zip(&shells.closed)
+        .map(|(shell, &closed)| Shape::measure(vertices, faces, shell, &shells.agrees, closed))
         .collect();
-    let cavities = if shapes.len() > 1 {
-        let closed = shells.closed(&edges);
-        enclosure::odd_depth(vertices, faces, &shells, &closed, &shapes)
+    let walls = if shapes.len() > 1 {
+        enclosure::cavity_walls(vertices, faces, &shells, &shapes)
     } else {
         vec![false; shapes.len()]
     };
 
     let mut windings = vec![FaceWinding::Collapsed; faces.len()];
-    for ((shell, shape), cavity) in shells.faces.iter().zip(&shapes).zip(cavities) {
+    for ((shell, shape), wall) in shells.faces.iter().zip(&shapes).zip(walls) {
         for &face in shell {
-            let points_out_of_shell = shells.agrees[face as usize] == shape.seed_points_out;
-            windings[face as usize] = if points_out_of_shell == cavity {
+            let points_out_of_shell = shells.agrees[face as usize] == shape.agreeing_point_out;
+            windings[face as usize] = if points_out_of_shell == wall {
                 FaceWinding::Inward
             } else {
                 FaceWinding::Outward
@@ -143,12 +150,14 @@ impl EdgeTable {
 
 /// Faces grouped into shells, with the windings of each shell made comparable.
 struct Shells {
-    /// Faces of each shell; the first one is its seed.
+    /// Faces of each shell.
     faces: PackedRows<u32>,
-    /// Shell of each face, or [`NONE`] for a collapsed face.
-    shell_of: Vec<u32>,
-    /// Whether the winding of a face agrees with that of its seed.
+    /// Whether a face has one of the two consistent windings of its shell, the
+    /// same one for all its faces.
     agrees: Vec<bool>,
+    /// Whether each shell is closed: every edge carries an even number of its
+    /// faces, which is what makes crossing its surface a change of side.
+    closed: Vec<bool>,
 }
 
 impl Shells {
@@ -194,37 +203,33 @@ impl Shells {
             }
             offsets.push(members.len());
         }
-        Self {
-            faces: PackedRows::from_parts(offsets, members),
-            shell_of,
-            agrees,
-        }
-    }
-
-    /// Whether each shell is closed: every edge carries an even number of its
-    /// faces, which is what makes crossing its surface a change of side.
-    fn closed(&self, edges: &EdgeTable) -> Vec<bool> {
-        let mut closed = vec![true; self.faces.len()];
+        let mut closed = vec![true; offsets.len() - 1];
         let mut around: Vec<u32> = Vec::new();
         for (_, fan) in edges.fans().filter(|(_, fan)| fan.len() != 2) {
             around.clear();
-            around.extend(fan.iter().map(|&(_, face)| self.shell_of[face as usize]));
+            around.extend(fan.iter().map(|&(_, face)| shell_of[face as usize]));
             around.sort_unstable();
             for same in around.chunk_by(|first, second| first == second) {
-                if same.len() % 2 == 1 {
-                    closed[same[0] as usize] = false;
-                }
+                closed[same[0] as usize] &= same.len().is_multiple_of(2);
             }
         }
-        closed
+        Self {
+            faces: PackedRows::from_parts(offsets, members),
+            agrees,
+            closed,
+        }
     }
 }
 
 /// Position and orientation of one shell.
 struct Shape {
     bounds: Aabb<f64>,
-    /// Whether the seed face points out of the region the shell bounds.
-    seed_points_out: bool,
+    /// Diagonal of the box.
+    size: f64,
+    /// Whether the agreeing faces point out of the region the shell bounds.
+    agreeing_point_out: bool,
+    /// Whether most of its faces do.
+    points_out: bool,
 }
 
 impl Shape {
@@ -233,6 +238,7 @@ impl Shape {
         faces: &[FaceData],
         shell: &[u32],
         agrees: &[bool],
+        closed: bool,
     ) -> Self {
         let corners = |face: u32| {
             faces[face as usize]
@@ -250,13 +256,20 @@ impl Shape {
             offset += (a - anchor) + (b - anchor) + (c - anchor);
         }
         let mean = anchor + offset / f64::from_count(3 * shell.len());
+        let size = (bounds.max - bounds.min).norm();
+        // In units of the size, so that no product leaves the range of `f64`.
+        let unit = if size > 0.0 && size.recip().is_finite() {
+            size.recip()
+        } else {
+            1.0
+        };
 
         let mut six_volume = 0.0_f64;
         let mut magnitude = 0.0_f64;
         let mut agreeing = 0_usize;
         for &face in shell {
             let [a, b, c] = corners(face);
-            let (arm, first, second) = (a - mean, b - a, c - a);
+            let (arm, first, second) = ((a - mean) * unit, (b - a) * unit, (c - a) * unit);
             let mut term = 0.0;
             for axis in 0..3 {
                 let (next, last) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -274,27 +287,42 @@ impl Shape {
 
         // Error of the sum. In units of `magnitude`, a term takes 8 roundings
         // of `EPSILON / 2` times an arm, no longer than the box, and summing
-        // `n` terms adds `n` of them. For a flat shell the same bound holds for
-        // the distance of the mean from its plane. Rounding the stored
-        // coordinates moves both ends of an arm by up to `EPSILON / 2` times
-        // the largest coordinate per axis, together `sqrt(3) < 2` times that.
-        let extent = (bounds.max - bounds.min).norm();
-        let farthest = [bounds.min, bounds.max]
-            .iter()
-            .flat_map(|corner| [corner.x.abs(), corner.y.abs(), corner.z.abs()])
-            .fold(0.0, f64::max);
-        let stored = <T as NumericElement>::to_f64(T::EPSILON);
-        let steps = f64::from_count(shell.len() + 8);
-        let error = magnitude * (steps * f64::EPSILON * extent + 2.0 * stored * farthest);
-        let seed_points_out = if six_volume.abs() > error {
+        // `n` terms adds `n` of them.
+        let shape = Self {
+            bounds,
+            size,
+            agreeing_point_out: true,
+            points_out: true,
+        };
+        let mut error = f64::from_count(shell.len() + 8) * f64::EPSILON;
+        if !closed {
+            // The same bound holds for the distance of the mean from the plane
+            // of a flat sheet. Rounding the stored coordinates moves both ends
+            // of an arm by up to `EPSILON / 2` times the largest coordinate per
+            // axis, together `sqrt(3) < 2` times that. A closed shell is taken
+            // as it is stored.
+            let stored = <T as NumericElement>::to_f64(T::EPSILON);
+            error += 2.0 * stored * shape.farthest() * unit;
+        }
+        let mostly_agreeing = 2 * agreeing >= shell.len();
+        let agreeing_point_out = if six_volume.abs() > magnitude * error {
             six_volume > 0.0
         } else {
-            2 * agreeing >= shell.len()
+            mostly_agreeing
         };
         Self {
-            bounds,
-            seed_points_out,
+            agreeing_point_out,
+            points_out: agreeing_point_out == mostly_agreeing,
+            ..shape
         }
+    }
+
+    /// The largest coordinate, which bounds the rounding of all of them.
+    fn farthest(&self) -> f64 {
+        [self.bounds.min, self.bounds.max]
+            .iter()
+            .flat_map(|corner| [corner.x.abs(), corner.y.abs(), corner.z.abs()])
+            .fold(0.0, f64::max)
     }
 }
 

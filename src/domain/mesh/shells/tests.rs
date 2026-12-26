@@ -24,7 +24,7 @@ fn an_edge_of_four_faces_joins_no_shells() {
     let shells = Shells::collect(&faces, &edges);
     let sizes: Vec<usize> = shells.faces.iter().map(<[u32]>::len).collect();
     assert_eq!(sizes, [4, 3]);
-    assert_eq!(shells.closed(&edges), [true, false]);
+    assert_eq!(shells.closed, [true, false]);
     assert!(shells.agrees.iter().all(|&agrees| agrees));
 
     faces[2].flip();

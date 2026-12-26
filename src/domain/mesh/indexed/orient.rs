@@ -12,7 +12,8 @@ impl<T: Scalar> IndexedMesh<T> {
     ///
     /// - A closed shell gets the winding that gives it positive volume, so its
     ///   normals point away from the region it bounds. Separate bodies do not
-    ///   influence each other, nor do bodies that touch along an edge.
+    ///   influence each other, nor do bodies that touch. Where a solid touches
+    ///   itself along edges, the sheets between them are taken together.
     /// - A shell inside an odd number of others is the wall of a cavity.
     ///   Its normals point *into* the cavity, which is out of the solid. A
     ///   shell at even depth, such as a body inside a cavity, is oriented like
@@ -25,7 +26,12 @@ impl<T: Scalar> IndexedMesh<T> {
     /// - A shell that has no inside at the precision of its coordinates, such
     ///   as a flat sheet, is made consistent with the majority of its faces.
     ///
-    /// Shells that cross each other bound no solid. They are oriented each on
+    /// Bodies that rest on each other cross by the rounding of their
+    /// coordinates. That does not make one a cavity in the other: the parts of
+    /// a shell that are clear of the other decide, up to crossings of a few
+    /// hundredths of its size. Shells that lie on each other everywhere, such as
+    /// a cavity and a plug that fills it, stay as they are if they face opposite
+    /// ways. Deeper crossings bound no solid; the shells are oriented each on
     /// its own, but whether one counts as nested in the other is unspecified.
     /// Faces that name a vertex twice are left as they are.
     ///
@@ -34,9 +40,10 @@ impl<T: Scalar> IndexedMesh<T> {
     /// are preserved. Vertex normals are recomputed to match, as by
     /// [`recompute_normals`](Self::recompute_normals).
     ///
-    /// Takes time and memory linear in the number of faces, plus, for shells
-    /// within the bounding box of another, one pass over the faces of the
-    /// latter, or one per enclosed shell if it has a boundary.
+    /// Takes time and memory linear in the number of faces, plus
+    /// `O(n log n)` for `n` shells and, for each shell with others within its
+    /// bounding box, a few passes over its faces. A shell with a boundary takes
+    /// a few passes for each shell that it may enclose.
     ///
     /// # Example
     ///

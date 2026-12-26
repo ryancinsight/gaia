@@ -96,6 +96,12 @@ fn next_random(state: &mut u64) -> u64 {
     *state
 }
 
+/// A number in `low..high` with two decimals.
+fn random_decimal(state: &mut u64, low: f64, high: f64) -> f64 {
+    let share = f64::from(u32::try_from(next_random(state) >> 32).expect("32 bits"));
+    ((low + (high - low) * share / 2.0_f64.powi(32)) * 100.0).round() / 100.0
+}
+
 /// `mesh` holds the right windings. They must be kept, reported as outward,
 /// and restored from any flips of single faces.
 fn assert_oriented(mesh: &IndexedMesh<f64>) {
@@ -208,11 +214,232 @@ fn overlapping_bodies_do_not_count_as_nested() {
     assert_oriented(&mesh);
 }
 
-/// The surface of a union of unit cells, wound outward.
-///
-/// `None` if two cells touch along an edge only. Four faces meet there, and
-/// the surface falls into sheets that do not all close on their own.
-fn polycube(cells: &[[i32; 3]]) -> Option<IndexedMesh<f64>> {
+/// Two tetrahedra, the small one outside on the slanted face of the large one.
+/// The centre of the face in contact is `(4/3, 2, 20/3)`, which rounds to the
+/// inner side of that plane. Volumes 1000/6 and 5/6.
+#[test]
+fn a_body_resting_on_another_is_not_a_cavity() {
+    let large = [
+        [0.0, 0.0, 0.0],
+        [10.0, 0.0, 0.0],
+        [0.0, 10.0, 0.0],
+        [0.0, 0.0, 10.0],
+    ];
+    let small = [
+        [1.0, 2.0, 7.0],
+        [2.0, 1.0, 7.0],
+        [1.0, 3.0, 6.0],
+        [5.0, 5.0, 5.0],
+    ];
+    let mut mesh = IndexedMesh::<f64>::new();
+    add_shell(&mut mesh, &large, &TETRAHEDRON);
+    add_shell(&mut mesh, &small, &TETRAHEDRON);
+    assert_eq!(mesh.signed_volume(), 167.5);
+    assert_oriented(&mesh);
+    mesh.orient_outward();
+    assert_eq!(mesh.signed_volume(), 167.5);
+}
+
+/// Outward faces of a bar of cross-section 10 × 10 with a groove along it: the
+/// corners run around the section and then around it at the other end.
+const GROOVED: [[usize; 3]; 28] = [
+    [0, 1, 4],
+    [0, 4, 5],
+    [1, 2, 3],
+    [1, 3, 4],
+    [0, 5, 6],
+    [0, 6, 7],
+    [8, 12, 9],
+    [8, 13, 12],
+    [9, 11, 10],
+    [9, 12, 11],
+    [8, 14, 13],
+    [8, 15, 14],
+    [0, 8, 9],
+    [0, 9, 1],
+    [1, 9, 10],
+    [1, 10, 2],
+    [2, 10, 11],
+    [2, 11, 3],
+    [3, 11, 12],
+    [3, 12, 4],
+    [4, 12, 13],
+    [4, 13, 5],
+    [5, 13, 14],
+    [5, 14, 6],
+    [6, 14, 15],
+    [6, 15, 7],
+    [7, 15, 8],
+    [7, 8, 0],
+];
+
+/// Corners and faces.
+type Shell = (Vec<[f64; 3]>, Vec<[usize; 3]>);
+
+/// Solids that touch, as shells in the right winding.
+#[derive(Clone, Copy, Debug)]
+enum Contact {
+    /// A block on the floor of a groove, within the box of the grooved bar.
+    InGroove,
+    /// The same, as wide as the groove.
+    BetweenWalls,
+    /// A body on the floor of a cavity.
+    InCavity,
+    /// The same, against five of its six walls.
+    InCavityCorner,
+    /// Two copies of a body.
+    Twice,
+}
+
+fn contact_scene(contact: Contact, state: &mut u64) -> Vec<Shell> {
+    let block = |low: [f64; 3], size: [f64; 3]| {
+        let corners = (0..8)
+            .map(|corner| [0, 1, 2].map(|a| low[a] + size[a] * f64::from((corner >> a) & 1)))
+            .collect::<Vec<[f64; 3]>>();
+        (corners, BOX.to_vec())
+    };
+    let inverted = |(corners, faces): Shell| {
+        let faces = faces.into_iter().map(|[a, b, c]| [a, c, b]).collect();
+        (corners, faces)
+    };
+    let floor = random_decimal(state, 1.0, 5.0);
+    let (x, y) = (
+        random_decimal(state, 2.5, 4.0),
+        random_decimal(state, 1.0, 3.0),
+    );
+    let grooved = || {
+        let section = [
+            [0.0, 0.0],
+            [10.0, 0.0],
+            [10.0, 10.0],
+            [8.0, 10.0],
+            [8.0, floor],
+            [2.0, floor],
+            [2.0, 10.0],
+            [0.0, 10.0],
+        ];
+        let corners = [0.0, 10.0]
+            .into_iter()
+            .flat_map(|y| section.map(|[x, z]| [x, y, z]))
+            .collect();
+        (corners, GROOVED.to_vec())
+    };
+    let hollow = || {
+        [
+            block([0.0; 3], [10.0; 3]),
+            inverted(block([1.0, 1.0, floor], [8.0, 8.0, 4.0])),
+        ]
+    };
+    match contact {
+        Contact::InGroove => vec![grooved(), block([x, y, floor], [2.03, 3.01, 2.07])],
+        Contact::BetweenWalls => vec![grooved(), block([2.0, y, floor], [6.0, 3.0, 2.0])],
+        Contact::InCavity => [&hollow()[..], &[block([x, y, floor], [2.0, 3.0, 2.0])]].concat(),
+        Contact::InCavityCorner => {
+            [&hollow()[..], &[block([1.0, 1.0, floor], [2.0, 8.0, 4.0])]].concat()
+        }
+        Contact::Twice => vec![block([x, y, floor], [2.0, 3.0, 2.0]); 2],
+    }
+}
+
+/// Three orthonormal axes in a random direction.
+fn random_frame(state: &mut u64) -> [Vector3<f64>; 3] {
+    loop {
+        let [first, second] = [(); 2].map(|()| {
+            let [x, y, z] = [(); 3].map(|()| random_decimal(state, -1.0, 1.0));
+            Vector3::new(x, y, z)
+        });
+        let third = first.cross(second);
+        if third.norm() > 0.1 {
+            let (first, third) = (first.normalize(), third.normalize());
+            return [first, third.cross(first), third];
+        }
+    }
+}
+
+/// Bodies in contact keep their windings, and get them back from the inverted
+/// mesh. Whether a corner or a face centre in the contact lies on one side of
+/// the other body or the other is decided by rounding: of the coordinates of
+/// the block, by a rotation, by `f32`, or by a file with four decimals.
+fn contacts_are_kept<T: Scalar>(contact: Contact, rotated: bool, decimals: Option<i32>) {
+    let mut state = 0x1357_9bdf_0246_8ace;
+    for round in 0..30 {
+        let axes = random_frame(&mut state);
+        let mut mesh = IndexedMesh::<T>::new();
+        for (corners, mut faces) in contact_scene(contact, &mut state) {
+            let corners: Vec<[f64; 3]> = corners
+                .into_iter()
+                .map(|[x, y, z]| {
+                    let point = if rotated {
+                        axes[0] * x + axes[1] * y + axes[2] * z
+                    } else {
+                        Vector3::new(x, y, z)
+                    };
+                    let point = [point.x, point.y, point.z];
+                    decimals.map_or(point, |decimals| {
+                        let unit = 10.0_f64.powi(decimals);
+                        point.map(|x| (x * unit).round() / unit)
+                    })
+                })
+                .collect();
+            for last in (1..faces.len()).rev() {
+                let other = next_random(&mut state) % (last as u64 + 1);
+                faces.swap(last, usize::try_from(other).expect("below 28"));
+            }
+            add_shell(&mut mesh, &corners, &faces);
+        }
+        let expected = windings(&mesh);
+        // Of two copies with a mixed winding, one may as well be a cavity.
+        let mixed = match contact {
+            Contact::Twice => u64::MAX,
+            _ => next_random(&mut state),
+        };
+        for mask in [0, u64::MAX, mixed] {
+            flip_by_mask(&mut mesh, mask);
+            mesh.orient_outward();
+            let context = format!("{contact:?} {rotated} {decimals:?} {round} {mask:#x}");
+            assert_windings(&mesh, &expected, &context);
+        }
+    }
+}
+
+#[test]
+fn bodies_in_contact_keep_their_winding() {
+    for contact in [
+        Contact::InGroove,
+        Contact::BetweenWalls,
+        Contact::InCavity,
+        Contact::InCavityCorner,
+        Contact::Twice,
+    ] {
+        for rotated in [false, true] {
+            contacts_are_kept::<f64>(contact, rotated, None);
+            contacts_are_kept::<f32>(contact, rotated, None);
+            contacts_are_kept::<f64>(contact, rotated, Some(4));
+        }
+    }
+}
+
+/// The wall of a cavity and the plug that fills it lie at the same place. The
+/// only sign of which is which is that they face opposite ways, so both stay.
+#[test]
+fn a_filled_cavity_stays_as_it_is() {
+    let mut mesh = IndexedMesh::<f64>::new();
+    add_box(&mut mesh, [0.0; 3], [10.0; 3]);
+    add_box(&mut mesh, [1.1, 2.3, 3.7], [4.0; 3]);
+    for face in mesh.faces.iter_mut().skip(12) {
+        face.flip();
+    }
+    add_box(&mut mesh, [1.1, 2.3, 3.7], [4.0; 3]);
+    let expected = windings(&mesh);
+    mesh.orient_outward();
+    assert_windings(&mesh, &expected, "plug");
+    assert!(analyze_normals(&mesh).all_outward());
+}
+
+/// The surface of a union of unit cells, wound outward, and whether two of them
+/// touch along an edge only. Four faces meet there, and the surface may fall
+/// into sheets that do not close on their own.
+fn polycube(cells: &[[i32; 3]]) -> (IndexedMesh<f64>, bool) {
     let solid = |cell: [i32; 3]| cells.contains(&cell);
     let mut mesh = IndexedMesh::<f64>::new();
     let mut ids: HashMap<[i32; 3], VertexId> = HashMap::new();
@@ -252,21 +479,26 @@ fn polycube(cells: &[[i32; 3]]) -> Option<IndexedMesh<f64>> {
             }
         }
     }
-    edges.values().all(|&count| count == 2).then_some(mesh)
+    (mesh, edges.values().any(|&count| count > 2))
 }
 
 /// Random solids on a grid, with cavities, handles, separate bodies, bodies
-/// within cavities, and shells that share vertices. The cells tell which side
-/// of each face is solid. All coordinates are small integers, so every probe
-/// of the enclosure test runs along faces and through edges.
+/// within cavities, and shells that share vertices or edges. The cells tell
+/// which side of each face is solid. All coordinates are small integers, so
+/// every probe of the enclosure test runs along faces and through edges.
 #[test]
 fn polycubes_are_oriented_like_their_cells() {
     const SIZE: i32 = 5;
     let mut state = 0x0123_4567_89ab_cdef;
-    let (mut solids, mut hollow) = (0, 0);
-    while solids < 200 {
-        // Removing a few cells from a block leaves cavities.
-        let removed = 2 + next_random(&mut state) % 12;
+    let (mut hollow, mut cut) = (0, 0);
+    for round in 0..300 {
+        // A block without a few cells has cavities; one with half of them has
+        // sheets that meet at edges.
+        let removed = if round % 2 == 0 {
+            2 + next_random(&mut state) % 12
+        } else {
+            50 + next_random(&mut state) % 40
+        };
         let mut cells: Vec<[i32; 3]> = (0..SIZE.pow(3))
             .map(|index| [index % SIZE, index / SIZE % SIZE, index / SIZE / SIZE])
             .collect();
@@ -274,24 +506,24 @@ fn polycubes_are_oriented_like_their_cells() {
             let index = next_random(&mut state) % cells.len() as u64;
             cells.swap_remove(usize::try_from(index).expect("below 125"));
         }
-        let Some(mesh) = polycube(&cells) else {
-            continue;
-        };
-        solids += 1;
+        let (mesh, touches_along_edges) = polycube(&cells);
+        cut += usize::from(touches_along_edges);
         let volume = f64::from(u8::try_from(cells.len()).expect("below 125"));
         assert_eq!(mesh.signed_volume(), volume);
         let expected = windings(&mesh);
-        assert!(analyze_normals(&mesh).all_outward());
+        assert!(analyze_normals(&mesh).all_outward(), "{cells:?}");
 
-        let mut repaired = mesh.clone();
-        flip_by_mask(&mut repaired, next_random(&mut state));
-        repaired.orient_outward();
-        assert_windings(&repaired, &expected, &format!("{cells:?}"));
+        for mask in [u64::MAX, next_random(&mut state)] {
+            let mut repaired = mesh.clone();
+            flip_by_mask(&mut repaired, mask);
+            repaired.orient_outward();
+            assert_windings(&repaired, &expected, &format!("{cells:?}"));
+        }
 
         let mut alone = mesh;
         hollow += usize::from(alone.retain_largest_component() > 0);
     }
-    assert!(hollow > 60, "only {hollow} of {solids} had several shells");
+    assert!(hollow > 100 && cut > 200, "{hollow} {cut}");
 }
 
 /// Four faces meet at the shared edge and connect nothing.
@@ -326,6 +558,31 @@ fn assert_sheet_keeps_winding<T: Scalar>(corners: &[[f64; 3]], faces: &[[usize; 
         assert_windings(&sheet, &expected, "sheet");
         sheet.flip_faces();
     }
+}
+
+/// Two boxes with one face in common, both copies of which are kept on the same
+/// four vertices. Each copy points into the other box, and nothing tells which
+/// belongs to which, so only the volume can be checked: 1 + 1.
+#[test]
+fn boxes_glued_on_a_face_are_repaired() {
+    let mut mesh = IndexedMesh::<f64>::new();
+    let corners: Vec<[f64; 3]> = (0..12)
+        .map(|corner| [corner % 3, corner / 3 % 2, corner / 6].map(f64::from))
+        .collect();
+    let faces: Vec<[usize; 3]> = [0, 1]
+        .into_iter()
+        .flat_map(|x| {
+            BOX.map(|face| face.map(|bits| x + (bits & 1) + 3 * (bits >> 1 & 1) + 6 * (bits >> 2)))
+        })
+        .collect();
+    add_shell(&mut mesh, &corners, &faces);
+    let expected = windings(&mesh);
+    mesh.orient_outward();
+    assert_windings(&mesh, &expected, "glued");
+    assert_eq!(mesh.signed_volume(), 2.0);
+    mesh.flip_faces();
+    mesh.orient_outward();
+    assert_eq!(mesh.signed_volume(), 2.0);
 }
 
 /// A sheet in an oblique plane far from the origin. No side is out, so the
@@ -406,6 +663,30 @@ fn volume_does_not_depend_on_position() {
         assert_eq!(cube_volume::<f64>(offset), 0.125);
     }
     assert_eq!(cube_volume::<f64>(1e15), 0.125);
+}
+
+/// Three million units out the cube is four units in the last place wide, and
+/// its corners are exact. The scales are those whose cubes leave the range.
+#[test]
+fn far_and_tiny_and_huge_shells_are_repaired() {
+    fn assert_repaired<T: Scalar>(low: f64, size: f64) {
+        let mut mesh = IndexedMesh::<T>::new();
+        add_box(&mut mesh, [low; 3], [size; 3]);
+        let expected = windings(&mesh);
+        mesh.flip_faces();
+        mesh.orient_outward();
+        assert_windings(&mesh, &expected, &format!("{size} at {low}"));
+    }
+    for low in [1e6, 3e6, 8e6] {
+        assert_repaired::<f32>(low, 1.0);
+        assert_repaired::<f32>(-low, 1.0);
+    }
+    for size in [1e-160, 1e-110, 1e110, 1e160] {
+        assert_repaired::<f64>(0.0, size);
+    }
+    for size in [1e-30, 1e30] {
+        assert_repaired::<f32>(0.0, size);
+    }
 }
 
 /// The sphere of the issue, which had volume −416 at (1000, 1000, 1000).
