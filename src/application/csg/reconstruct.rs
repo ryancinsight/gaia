@@ -41,9 +41,10 @@
 use hashbrown::HashMap;
 
 use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
-use crate::infrastructure::storage::vertex_pool::VertexPool;
+use crate::infrastructure::storage::vertex_pool::{VertexPool, DEFAULT_MESH_CELL_SIZE};
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -69,10 +70,10 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
     // This merges near-duplicate seam vertices from CDT co-refinement at
     // shallow-angle junctions (typically ~0.004-0.008 apart) while keeping
     // distinct surface vertices (typically ~0.05-0.1 apart) separate.
-    // Floor at 1e-4 (the default IndexedMesh tolerance).
+    // Never above 1e-4 mm (the default IndexedMesh tolerance).
     let tol = adaptive_reconstruct_tolerance(faces, pool);
     let mut mesh = IndexedMesh::with_tolerance(tol, tol);
-    // `tol` was measured in the pool, so it is in the pool's unit as well.
+    // `tol` is in the pool's unit, as the positions are.
     mesh.declare_length_unit(pool.length_unit());
     // hashbrown::HashMap<old VertexId, new VertexId> — capacity-hinted at
     // face count * 3/2 (upper bound on unique vertices for maximally shared
@@ -128,10 +129,10 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
 /// # Algorithm
 ///
 /// Scans all face edges to find the minimum edge length `L_min`, then
-/// returns `min(1e-4, 0.01 × L_min)`.  The `1e-4` cap preserves the
-/// proven default for normal-scale geometry; the `0.01 × L_min` term
-/// tightens the tolerance proportionally for micro-scale meshes where
-/// `1e-4` would be too coarse relative to face sizes.
+/// returns `min(1e-4 mm, 0.01 × L_min)` in the unit of the pool.  The
+/// `1e-4 mm` cap preserves the proven default for normal-scale geometry; the
+/// `0.01 × L_min` term tightens the tolerance proportionally for micro-scale
+/// meshes where `1e-4 mm` would be too coarse relative to face sizes.
 ///
 /// # Theorem — Welding Safety
 ///
@@ -147,9 +148,9 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
 /// # Fallback
 ///
 /// If `faces` is empty or all edges are degenerate (length `0`), returns
-/// the default `1e-4`.
+/// the default `1e-4 mm`.
 fn adaptive_reconstruct_tolerance(faces: &[FaceData], pool: &VertexPool) -> f64 {
-    const DEFAULT_TOL: f64 = 1e-4;
+    let default_tol = LengthUnit::MILLIMETRE.convert(DEFAULT_MESH_CELL_SIZE, pool.length_unit());
 
     let mut min_sq = f64::INFINITY;
     for face in faces {
@@ -172,13 +173,13 @@ fn adaptive_reconstruct_tolerance(faces: &[FaceData], pool: &VertexPool) -> f64 
         }
     }
     if min_sq.is_infinite() || min_sq <= 0.0 {
-        return DEFAULT_TOL;
+        return default_tol;
     }
     let l_min = min_sq.sqrt();
     // 1 % of minimum edge length, capped by the proven default.
     // Only tightens tolerance for micro-scale geometry; never loosens
-    // beyond 1e-4 for normal / large-scale operands.
-    (0.01 * l_min).clamp(1e-15, DEFAULT_TOL)
+    // beyond 1e-4 mm for normal / large-scale operands.
+    (0.01 * l_min).clamp(default_tol.min(1e-15), default_tol)
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────

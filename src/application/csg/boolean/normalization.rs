@@ -6,6 +6,7 @@
 //! only the reconstructed result is mapped back.
 
 use crate::domain::core::index::VertexId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::aabb::Aabb;
 use crate::domain::mesh::IndexedMesh;
@@ -96,10 +97,16 @@ where
     }
 }
 
+/// Map a result back to the coordinates of the operands, which are in `unit`.
+///
+/// Up to here the coordinates were those of the normalized frame, which are no
+/// lengths, and so the mesh does not know its unit yet.
 pub(super) fn denormalize_result(
     mut mesh: IndexedMesh,
     transform: CoordinateTransform,
+    unit: LengthUnit,
 ) -> IndexedMesh {
+    mesh.declare_length_unit(unit);
     if transform.is_identity() {
         return mesh;
     }
