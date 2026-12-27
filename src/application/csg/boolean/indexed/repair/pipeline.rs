@@ -1,9 +1,12 @@
 //! Post-Boolean repair pipeline orchestration.
 
 use super::collapse::collapse_degenerate_faces;
+use super::debris::remove_debris;
 use super::edges::{remove_fin_faces, split_non_manifold_edges};
 use super::merge::{merge_coincident_vertices, merge_nearby_boundary_vertices_with_mult};
 use super::vertices::split_figure8_pinch_vertices;
+use crate::application::csg::boolean::BooleanOp;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::reconstruct;
 use crate::application::watertight::check::{check_watertight, WatertightReport};
 use crate::domain::core::error::{MeshError, MeshResult};
@@ -263,8 +266,8 @@ fn remove_fin_artifacts(mesh: &mut IndexedMesh) {
     }
 }
 
-fn cleanup_mesh(mesh: &mut IndexedMesh) {
-    mesh.retain_largest_component();
+fn cleanup_mesh(mesh: &mut IndexedMesh, rounding: InputRounding) {
+    remove_debris(mesh, rounding);
     merge_coincident_vertices(mesh);
     mesh.orient_outward();
 }
@@ -279,27 +282,38 @@ fn cleanup_mesh(mesh: &mut IndexedMesh) {
 ///
 /// Returns [`MeshError::NotWatertight`] when a non-coplanar result cannot be
 /// repaired into a watertight mesh.
-pub(super) fn repair_boolean_mesh(mesh: &mut IndexedMesh, is_coplanar: bool) -> MeshResult<()> {
+pub(super) fn repair_boolean_mesh(
+    mesh: &mut IndexedMesh,
+    rounding: InputRounding,
+    is_coplanar: bool,
+) -> MeshResult<()> {
     if !is_coplanar {
         repair_topology(mesh)?;
         remove_fin_artifacts(mesh);
-        cleanup_mesh(mesh);
+        cleanup_mesh(mesh, rounding);
     }
 
     // Coplanar paths also accumulate dead vertices during operand remapping.
-    cleanup_mesh(mesh);
+    cleanup_mesh(mesh, rounding);
     Ok(())
 }
 
 pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     result_faces: &[FaceData],
     combined: &VertexPool,
+    op: BooleanOp,
+    rounding: InputRounding,
     is_coplanar: bool,
 ) -> MeshResult<IndexedMesh> {
     let mut mesh = reconstruct::reconstruct_mesh(result_faces, combined);
 
     mesh.recompute_normals();
-    repair_boolean_mesh(&mut mesh, is_coplanar)?;
+    repair_boolean_mesh(&mut mesh, rounding, is_coplanar)?;
+    if mesh.faces.is_empty() {
+        return Err(MeshError::EmptyBooleanResult {
+            op: format!("{op:?}"),
+        });
+    }
 
     // Iterate collapse → split cycles until stable.  Splitting a pinch vertex
     // can produce degenerate slivers whose collapse re-pinches the mesh;

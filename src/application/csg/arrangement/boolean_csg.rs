@@ -7,7 +7,7 @@ use crate::application::csg::arrangement::multi_mesh_resolution::resolve_multi_m
 pub use crate::application::csg::arrangement::multi_mesh_resolution::BooleanFragmentRecord;
 use crate::application::csg::arrangement::propagate::propagate_seam_vertices_until_stable;
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
-use crate::application::csg::boolean::containment::{containment, Containment};
+use crate::application::csg::boolean::containment::boolean_of_separate_surfaces;
 use crate::application::csg::coplanar::{boolean_flat, detect_flat_plane};
 use crate::application::csg::corefine::build_seam_vertex_map;
 use crate::application::csg::input_rounding::InputRounding;
@@ -87,8 +87,8 @@ fn csg_boolean_with_policy(
     }
 }
 
-/// Execute the canonical arrangement pipeline after any decisive operand
-/// relationships have been resolved.
+/// Execute the canonical arrangement pipeline. Operands that all lie in one plane
+/// need the 2-D part of it only.
 fn execute_generalized_boolean(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
@@ -96,64 +96,11 @@ fn execute_generalized_boolean(
     rounding: InputRounding,
     finalize_faces: bool,
 ) -> MeshResult<Vec<FaceData>> {
-    if let Some(short_circuit) = resolve_short_circuit_boolean(op, meshes, pool, rounding) {
-        return short_circuit;
-    }
-
-    Ok(execute_arrangement_pass(
-        op,
-        meshes,
-        pool,
-        rounding,
-        finalize_faces,
-    ))
-}
-
-fn resolve_short_circuit_boolean(
-    op: BooleanOp,
-    meshes: &[Vec<FaceData>],
-    pool: &mut VertexPool,
-    rounding: InputRounding,
-) -> Option<MeshResult<Vec<FaceData>>> {
-    // ── Coplanar flat-mesh fast-path ─────────────────────────────────────────
-    // If all N operands lie in one plane, dispatch directly to the 2-D pipeline
-    // rather than full 3-D intersections.
-    let all_faces = meshes.iter().flatten();
-    if let Some(basis) = detect_flat_plane(all_faces, pool, rounding)
-        && let Some(result) = boolean_flat(op, meshes, &basis, pool)
-    {
-        return Some(non_empty_result(op, result));
-    }
-
-    if let [faces_a, faces_b] = meshes {
-        let result = match containment(faces_a, faces_b, pool, rounding) {
-            Containment::BInsideA => match op {
-                BooleanOp::Union => faces_a.clone(),
-                BooleanOp::Intersection => faces_b.clone(),
-                BooleanOp::Difference => return None,
-            },
-            Containment::AInsideB => match op {
-                BooleanOp::Union => faces_b.clone(),
-                BooleanOp::Intersection => faces_a.clone(),
-                BooleanOp::Difference => Vec::new(),
-            },
-            Containment::Disjoint => match op {
-                BooleanOp::Union => {
-                    let mut result = Vec::with_capacity(faces_a.len() + faces_b.len());
-                    result.extend_from_slice(faces_a);
-                    result.extend_from_slice(faces_b);
-                    result
-                }
-                BooleanOp::Intersection => Vec::new(),
-                BooleanOp::Difference => faces_a.clone(),
-            },
-            Containment::Intersecting => return None,
-        };
-
-        return Some(non_empty_result(op, result));
-    }
-
-    None
+    let flat = detect_flat_plane(meshes.iter().flatten(), pool, rounding)
+        .and_then(|basis| boolean_flat(op, meshes, &basis, pool));
+    let result = flat
+        .unwrap_or_else(|| execute_arrangement_pass(op, meshes, pool, rounding, finalize_faces));
+    non_empty_result(op, result)
 }
 
 #[inline]
@@ -331,6 +278,9 @@ fn execute_arrangement_pass(
         &mut segs,
         &mut coplanar_pairs,
     );
+    if coplanar_pairs.is_empty() && segs.iter().flatten().all(Vec::is_empty) {
+        return boolean_of_separate_surfaces(op, meshes, &mesh_aabbs, &pairs, pool);
+    }
 
     // ── Phase 2b.5: Propagate seam vertices
     for i in 0..n_meshes {

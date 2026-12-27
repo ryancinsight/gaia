@@ -88,10 +88,30 @@
   took the exact sign of a rounding error for a gap or a crossing. Whether two faces
   lie in one plane is now decided there, once, and for all later stages: they do if
   moving the corners by 64 units of rounding of the largest coordinate, 14 fm at
-  1 m, can make it so. The decision is the same in every unit of length. Bounding
-  boxes, operands within operands and flat operands follow the same bound. Corners
-  closer than the weld distance are still welded.
+  1 m, can make it so. The decision is the same in every unit of length, and flat
+  operands follow the same bound. Corners closer than the weld distance are still
+  welded.
   See [#425](https://github.com/ryancinsight/gaia/issues/425).
+- An operand counts as lying inside another only if no two of their faces cut or
+  overlap, and one point on each of its shells then decides. That was decided before
+  the faces were compared, by the bounding boxes and the centre of the inner one: the
+  intersection of a sphere with a cube whose corners stick out of it was the whole
+  cube, and the difference an error.
+  See [#292](https://github.com/ryancinsight/gaia/issues/292) and
+  [#405](https://github.com/ryancinsight/gaia/issues/405).
+- A Boolean keeps every piece of its result. Pieces with fewer than 4 faces, or a
+  twentieth of those of the largest, were dropped without a word, so a cube next to a
+  sphere of 960 faces disappeared, a sphere cut out of a cube gave the sphere, and a
+  plate without its middle lost its ends. Only a piece that moving its boundary by the
+  rounding of the operands can make empty is removed now, with a warning. Faceted
+  solids can leave real slivers, so some results have more shells than before.
+  `retain_largest_component` still goes by the number of faces, and its documentation
+  says so. See [#296](https://github.com/ryancinsight/gaia/issues/296) and
+  [#404](https://github.com/ryancinsight/gaia/issues/404).
+- A Boolean of solids without any volume in it is an `EmptyBooleanResult`, also where
+  the operands have faces in common. It was `NotWatertight` with a count of 0, or a
+  mesh without faces for flat operands.
+  See [#408](https://github.com/ryancinsight/gaia/issues/408).
 - The faces that operands have in one plane are resolved by one triangulation of
   their outlines, and a piece belongs to the result if the Boolean fills one side of
   it and not the other. Pieces of a shared plane inside a third operand are gone:

@@ -70,7 +70,7 @@ pub fn csg_boolean(
         &mut combined,
         rounding,
     )?;
-    postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
+    postprocess_boolean_mesh(&result_faces, &combined, op, rounding, is_coplanar)
         .map(|mesh| denormalize_result(mesh, transform, unit))
 }
 
@@ -130,7 +130,7 @@ pub fn csg_boolean(
 /// - Orientation repair (BFS + `orient_outward`).
 /// - Boundary sealing, sliver gap closure, and non-manifold edge
 ///   resolution through an escalating repair cascade.
-/// - Fin artifact removal and largest-component retention.
+/// - Fin artifact removal, and removal of pieces within the rounding of the operands.
 ///
 /// # Correctness Properties
 ///
@@ -201,7 +201,7 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         &mut combined,
         rounding,
     )?;
-    postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
+    postprocess_boolean_mesh(&result_faces, &combined, op, rounding, is_coplanar)
         .map(|mesh| denormalize_result(mesh, transform, unit))
 }
 

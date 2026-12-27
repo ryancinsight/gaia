@@ -7,7 +7,7 @@
 //! scale or motion that rounds the corners.
 
 use gaia::application::csg::{csg_boolean, csg_boolean_nary, BooleanOp};
-use gaia::domain::geometry::primitives::{Cube, PrimitiveMesh};
+use gaia::domain::geometry::primitives::{Cube, Cylinder, PrimitiveMesh};
 use gaia::domain::mesh::MeshBuilder;
 use gaia::IndexedMesh;
 use leto::geometry::Point3;
@@ -223,21 +223,8 @@ fn boxes_have_closed_form_volumes_away_from_the_origin() {
 #[test]
 fn boxes_have_closed_form_volumes_after_any_rotation() {
     let mut random = Random(42500);
-    let mut checked = 0;
-    while checked < 24 {
+    for _ in 0..48 {
         let [a, b] = random.pair();
-        // One box inside the bounds of the other is taken for being inside it,
-        // which is wrong for some rotated boxes (#292).
-        let centred = |a: Block, b: Block| {
-            [0, 1, 2].iter().all(|&k| {
-                let centre = 2 * a.0[k] + a.1[k];
-                (2 * b.0[k]..=2 * (b.0[k] + b.1[k])).contains(&centre)
-            })
-        };
-        if centred(a, b) || centred(b, a) {
-            continue;
-        }
-        checked += 1;
         let (matrix, scale) = (random.rotation(), 0.05 + 3.0 * random.unit());
         let shift = [0; 3].map(|_| 10.0 * random.unit());
         let motion = |p: [f64; 3]| {
@@ -253,6 +240,155 @@ fn boxes_have_closed_form_volumes_after_any_rotation() {
             scale.powi(3),
             &format!("turned by {matrix:?}"),
         );
+    }
+}
+
+/// A cylinder about a vertical axis, and its base.
+#[derive(Clone, Copy, Debug)]
+struct Column {
+    centre: [f64; 2],
+    radius: f64,
+    segments: u32,
+}
+
+impl Column {
+    fn mesh(self, bottom: f64, height: f64) -> IndexedMesh {
+        Cylinder {
+            base_center: Point3::new(self.centre[0], bottom, self.centre[1]),
+            radius: self.radius,
+            height,
+            segments: usize::try_from(self.segments).expect("few segments"),
+        }
+        .build()
+        .expect("a cylinder")
+    }
+
+    fn base(self) -> Vec<[f64; 2]> {
+        (0..self.segments)
+            .map(|index| {
+                let turn = f64::from(index) / f64::from(self.segments);
+                let (sin, cos) = (std::f64::consts::TAU * turn).sin_cos();
+                [
+                    self.centre[0] + self.radius * cos,
+                    self.centre[1] + self.radius * sin,
+                ]
+            })
+            .collect()
+    }
+}
+
+fn area(polygon: &[[f64; 2]]) -> f64 {
+    let next = polygon.iter().cycle().skip(1);
+    let doubled: f64 = polygon
+        .iter()
+        .zip(next)
+        .map(|(p, q)| p[0] * q[1] - p[1] * q[0])
+        .sum();
+    0.5 * doubled
+}
+
+/// What a polygon has in common with a convex one, both counterclockwise, by clipping
+/// at each side (Sutherland and Hodgman 1974).
+fn clipped(mut polygon: Vec<[f64; 2]>, by: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    for (from, to) in by.iter().zip(by.iter().cycle().skip(1)) {
+        let depth = |p: [f64; 2]| {
+            (to[0] - from[0]) * (p[1] - from[1]) - (to[1] - from[1]) * (p[0] - from[0])
+        };
+        let mut inside = Vec::new();
+        for (&p, &q) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+            let (at_p, at_q) = (depth(p), depth(q));
+            if at_p >= 0.0 {
+                inside.push(p);
+            }
+            if (at_p > 0.0 && at_q < 0.0) || (at_p < 0.0 && at_q > 0.0) {
+                let part = at_p / (at_p - at_q);
+                inside.push([p[0] + part * (q[0] - p[0]), p[1] + part * (q[1] - p[1])]);
+            }
+        }
+        polygon = inside;
+    }
+    polygon
+}
+
+/// Check the Booleans of two upright prisms of one height, given their bases.
+///
+/// Where the outlines cross within `1e-4` of a corner, the crossing is welded to the
+/// corner (#407), which moves less than `1e-6` of the area. Outside of that the areas
+/// are right up to rounding.
+fn check_prisms(meshes: &[IndexedMesh; 2], bases: [Vec<[f64; 2]>; 2], height: f64, context: &str) {
+    let areas = bases.each_ref().map(|base| area(base));
+    let [base, by] = bases;
+    let common = area(&clipped(base, &by));
+    let expected = [areas[0] + areas[1] - common, common, areas[0] - common];
+    for (op, expected) in OPS.into_iter().zip(expected) {
+        let mut mesh = csg_boolean(op, &meshes[0], &meshes[1])
+            .unwrap_or_else(|error| panic!("{op:?} of {context}: {error}"));
+        let got = mesh.signed_volume() / height;
+        assert!(
+            (got - expected).abs() < 1e-6,
+            "{op:?} of {context}: {got}, not {expected}"
+        );
+        assert!(mesh.is_watertight(), "{op:?} of {context}");
+    }
+}
+
+/// The caps of a cylinder and the faces of a box are in the same two planes, and the
+/// upper one of the box is off by one unit in the last place. The centre of the box is
+/// in the cylinder, one of its corners is not.
+#[test]
+fn a_box_may_stick_out_of_a_cylinder_of_its_height() {
+    let column = Column {
+        centre: [0.0; 2],
+        radius: 1.0,
+        segments: 64,
+    };
+    let square = vec![[-0.1, -0.1], [0.9, -0.1], [0.9, 0.9], [-0.1, 0.9]];
+    for height in [0.3, 0.1 + 0.2] {
+        let block = Cube {
+            origin: Point3::new(-0.1, 0.0, -0.1),
+            width: 1.0,
+            height,
+            depth: 1.0,
+        }
+        .build()
+        .expect("a box");
+        let round = column.mesh(0.0, 0.3);
+        let context = format!("a cylinder and a box of height {height}");
+        let bases = [column.base(), square.clone()];
+        check_prisms(&[round.clone(), block.clone()], bases, 0.3, &context);
+        let bases = [square.clone(), column.base()];
+        check_prisms(&[block, round], bases, 0.3, &context);
+    }
+}
+
+/// Both caps are lower or higher by a few units in the last place of the largest
+/// coordinate, up to the bound that is taken for rounding.
+#[test]
+fn cylinders_with_flush_caps_may_be_displaced_by_rounding() {
+    let column = |centre, radius| Column {
+        centre,
+        radius,
+        segments: 32,
+    };
+    let round = column([0.0; 2], 1.0);
+    for column in [
+        column([0.45, -0.3], 0.5),
+        column([0.7, 0.55], 1.0),
+        column([1.4, 0.3], 2.0),
+    ] {
+        let largest =
+            1.0_f64.max(column.centre[0].abs().max(column.centre[1].abs()) + column.radius);
+        for roundings in [0.0, 1.0, 2.0, 8.0, 64.0] {
+            for side in [-1.0, 1.0] {
+                let shift = side * roundings * f64::EPSILON * largest;
+                check_prisms(
+                    &[round.mesh(0.0, 1.0), column.mesh(shift, 1.0)],
+                    [round.base(), column.base()],
+                    1.0,
+                    &format!("a cylinder and {column:?} displaced by {roundings} of {side}"),
+                );
+            }
+        }
     }
 }
 

@@ -1,22 +1,20 @@
-//! Connected-component pruning: keep the largest shell, drop phantom islands.
+//! Connected-component pruning by number of faces.
 
 use super::IndexedMesh;
 use crate::domain::core::index::{FaceId, RegionId, VertexId};
 use crate::domain::core::scalar::Scalar;
 
 impl<T: Scalar> IndexedMesh<T> {
-    /// Remove all connected face components except the largest one.
-    ///
-    /// After a CSG Difference operation, phantom closed "islands" — small groups
-    /// of faces that are locally manifold but disconnected from the main body —
-    /// can appear at the seam boundary.  Each island passes `is_watertight = true`
-    /// individually but inflates the Euler characteristic (χ = 4 instead of 2),
-    /// corrupts the signed volume, and produces floating geometry in STL output.
+    /// Remove the connected components with few faces next to the largest one.
     ///
     /// **Threshold:** a component is discarded when its face count is less than
-    /// `max(4, largest_component_size × 5%)`.  The 5 % relative threshold with
-    /// a 4-face absolute minimum reliably suppresses seam artefacts while
-    /// preserving large intentional secondary bodies.
+    /// `max(4, largest_component_size × 5%)`.
+    ///
+    /// The number of faces says how finely a component was meshed, not how large
+    /// it is: a cube of twelve faces goes if the largest component is a sphere of
+    /// 960, whatever their sizes. Use this for a mesh of one body with small
+    /// scraps next to it. Booleans do not use it; they remove what is empty up to
+    /// the rounding of their operands.
     ///
     /// **Field handling after reconstruction:**
     ///
