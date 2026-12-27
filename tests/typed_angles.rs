@@ -9,18 +9,22 @@
 )]
 #![expect(clippy::float_cmp, reason = "bit equality is the property under test")]
 
-use std::f64::consts::TAU;
+use std::f64::consts::{FRAC_PI_2, TAU};
 
 use aequitas::systems::si::{
     quantities::Angle,
     units::{Degree, Radian},
 };
-use gaia::application::delaunay::MetricTensor;
+use gaia::application::delaunay::dim2::pslg::vertex::PslgVertex;
+use gaia::application::delaunay::{MetricTensor, TriangleQuality};
+use gaia::application::quality::triangle;
 use gaia::application::quality::validation::QualityThresholds;
-use gaia::application::render::transform::perspective_projection;
-use gaia::application::render::LookAtCamera;
+use gaia::application::render::transform::{self, perspective_projection};
+use gaia::application::render::{self, LookAtCamera};
+use gaia::domain::core::constants;
 use gaia::domain::core::index::VertexId;
 use gaia::domain::core::scalar::{Point3r, Vector3r};
+use gaia::domain::geometry::normal;
 use gaia::domain::geometry::primitives::{Elbow, PrimitiveMesh, RevolutionSweep};
 use gaia::IndexedMesh;
 
@@ -126,4 +130,48 @@ fn metrics_thresholds_and_projections_are_the_same_in_degrees_and_radians() {
         assert_eq!(radians, Some(projection));
     }
     assert_eq!(QualityThresholds::default().min_angle(), deg(15.0));
+}
+
+/// The deprecated functions and constants against closed forms. The angles of a
+/// 3-4-5 triangle are `atan(3/4)`, `atan(4/3)` and a right one.
+#[test]
+#[expect(deprecated, reason = "the subject of the test")]
+fn the_deprecated_numbers_keep_their_unit() {
+    let close = |found: f64, expected: f64| {
+        assert!(
+            (found - expected).abs() < 1e-14 * expected,
+            "{found} {expected}"
+        );
+    };
+    let least = 0.75_f64.atan();
+
+    let [a, b, c] = [[0.0, 0.0], [4.0, 0.0], [0.0, 3.0]].map(|[x, y]| Point3r::new(x, y, 0.0));
+    close(triangle::min_angle(&a, &b, &c), least);
+    close(triangle::max_angle(&a, &b, &c), FRAC_PI_2);
+    close(triangle::min_interior_angle(&a, &b, &c).into_base(), least);
+    close(
+        triangle::max_interior_angle(&a, &b, &c).into_base(),
+        FRAC_PI_2,
+    );
+
+    let [a, b, c] = [[0.0, 0.0], [4.0, 0.0], [0.0, 3.0]].map(|[x, y]| PslgVertex::new(x, y));
+    let quality = TriangleQuality::compute(&a, &b, &c);
+    close(quality.min_angle().into_base(), least);
+    close(quality.min_angle_rad, least);
+    close(quality.min_angle_deg(), 36.869_897_645_844_02);
+
+    // The weights of two normals at a right angle are the legs of 3-4-5 again.
+    let (across, up) = (Vector3r::new(1.0, 0.0, 0.0), Vector3r::new(0.0, 1.0, 0.0));
+    let raw = normal::angle_weighted_normal([(across, 0.3), (up, 0.4)].into_iter()).unwrap();
+    let typed = normal::normal_weighted_by_angle([(across, rad(0.3)), (up, rad(0.4))].into_iter());
+    assert_eq!(typed, Some(raw));
+    close(raw.x, 0.6);
+    close(raw.y, 0.8);
+
+    // The cotangent of half a right angle is 1.
+    let projection = transform::perspective(FRAC_PI_2, 1.0, 0.1, 10.0).unwrap();
+    close(projection.iter().copied().nth(5).unwrap(), 1.0);
+
+    close(constants::DEFAULT_MIN_ANGLE, TAU / 24.0);
+    close(render::DEFAULT_FOV_Y, TAU / 8.0);
 }
