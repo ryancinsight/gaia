@@ -20,3 +20,4 @@
 | [0009](0009-full-exponent-predicate-signs.md) | Preserve finite predicate signs across the binary64 exponent range | Accepted |
 | [0010](0010-release-scope-1-0.md) | Gaia release scope for 1.0 | Accepted |
 | [0011](0011-published-provider-boundary.md) | Version the Leto 0.51 geometry boundary | Accepted |
+| [0012](0012-mesh-coordinates-with-a-dimension.md) | Give mesh coordinates a dimension and keep the mesh's unit | Accepted |
