@@ -204,9 +204,9 @@ pub fn append_colored_mesh_vertices(
 
     for face in faces {
         let [ia, ib, ic] = face.vertices;
-        let pa = *mesh.vertices.position(ia);
-        let pb = *mesh.vertices.position(ib);
-        let pc = *mesh.vertices.position(ic);
+        let pa = mesh.vertices.position(ia);
+        let pb = mesh.vertices.position(ib);
+        let pc = mesh.vertices.position(ic);
 
         let raw_normal = (pb - pa).cross(pc - pa);
         let normal_len = raw_normal.norm();

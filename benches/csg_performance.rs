@@ -76,7 +76,7 @@ fn build_sphere_faces(stacks: usize, segments: usize) -> (VertexPool, Vec<FaceDa
     for (old, _) in mesh.vertices.iter() {
         id_map.insert(
             old,
-            pool.insert_or_weld(*mesh.vertices.position(old), *mesh.vertices.normal(old)),
+            pool.insert_or_weld(mesh.vertices.position(old), *mesh.vertices.normal(old)),
         );
     }
     let faces = mesh
