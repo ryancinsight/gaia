@@ -77,6 +77,9 @@
   `with_branching_angle` and `with_min_angle` set them from an `Angle`, and methods
   with the names of the fields return one.
   See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- The error for a mesh with inward faces states its signed volume in mm³, not as
+  a bare number, and the watertightness manifest of the book lists all volumes in
+  mm³.
 - Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
 - `CellQualityReport` has a new field, `folded_face_count`, and is
   `#[non_exhaustive]`: code outside the crate can no longer build one or match it
@@ -331,6 +334,20 @@
 
 ### Added
 
+- `IndexedMesh::area` and `IndexedMesh::volume` return an aequitas `Area` and
+  `Volume`, the same in whichever unit the mesh is. The sum over the faces is
+  taken in `f64`, converted with one multiplication and rounded to the scalar of
+  the mesh once. The volume has the sign of `signed_volume`. `surface_area` and
+  `signed_volume` still return numbers in the square and the cube of the unit of
+  the mesh, and the same ones. `LengthUnit::area` states a number of squares.
+  [ADR 0012](docs/adr/0012-mesh-coordinates-with-a-dimension.md) says what follows.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- `VertexPool`, `IndexedMesh` and `MeshBuilder` have `welding_within(unit,
+  distance)`, which takes the weld distance as a `Length`. The number that
+  `with_tolerance` takes is another distance in each unit: `1e-4` is 100 nm in
+  millimetres and 0.1 mm in metres. `DEFAULT_WELD_DISTANCE` is the 100 nm of a
+  new mesh. A distance that is not finite and positive panics.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
 - An `IndexedMesh` carries the unit of its coordinates. `length_unit` tells it,
   `declare_length_unit` states it and changes no number, and
   `convert_to_length_unit` scales coordinates and weld tolerance and keeps the

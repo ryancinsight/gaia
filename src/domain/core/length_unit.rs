@@ -9,7 +9,7 @@
 
 use aequitas::systems::si::{
     dimensions,
-    quantities::{Length, Volume},
+    quantities::{Area, Length, Volume},
     units::{Meter, Millimeter},
 };
 use aequitas::unit::{LinearUnit, Product, Unit, UnitDimension};
@@ -36,6 +36,14 @@ use super::scalar::Scalar;
 #[derive(Clone, Copy, Debug)]
 pub struct LengthUnit {
     metres: f64,
+    /// Behind a reference, so that a pool carries two words for its unit.
+    detail: &'static Detail,
+}
+
+/// What converting a coordinate does not need.
+#[derive(Debug)]
+struct Detail {
+    square_metres: f64,
     /// The scale of the cube of the unit, as aequitas rounds it. `metres` cubed
     /// is one step above `1e-6` for the centimetre.
     cubic_metres: f64,
@@ -57,15 +65,20 @@ impl LengthUnit {
     {
         Self {
             metres: <U as LinearUnit<dimensions::Length>>::SCALE,
-            cubic_metres: <Product<U, Product<U, U>> as Unit<dimensions::Volume>>::SCALE,
-            symbol: U::SYMBOL,
+            detail: const {
+                &Detail {
+                    square_metres: <Product<U, U> as Unit<dimensions::Area>>::SCALE,
+                    cubic_metres: <Product<U, Product<U, U>> as Unit<dimensions::Volume>>::SCALE,
+                    symbol: U::SYMBOL,
+                }
+            },
         }
     }
 
     /// The abbreviation aequitas gives the unit, such as `mm`.
     #[must_use]
     pub const fn symbol(self) -> &'static str {
-        self.symbol
+        self.detail.symbol
     }
 
     /// The length that `value` states in this unit.
@@ -75,11 +88,18 @@ impl LengthUnit {
         Length::from_base(value.scale_by_factor(self.metres))
     }
 
+    /// The area that `value` states in squares of this unit.
+    #[inline]
+    #[must_use]
+    pub fn area<T: UnitScalar>(self, value: T) -> Area<T> {
+        Area::from_base(value.scale_by_factor(self.detail.square_metres))
+    }
+
     /// The volume that `value` states in cubes of this unit.
     #[inline]
     #[must_use]
     pub fn volume<T: UnitScalar>(self, value: T) -> Volume<T> {
-        Volume::from_base(value.scale_by_factor(self.cubic_metres))
+        Volume::from_base(value.scale_by_factor(self.detail.cubic_metres))
     }
 
     /// The number that states `length` in this unit.
@@ -126,7 +146,7 @@ impl Default for LengthUnit {
 
 impl std::fmt::Display for LengthUnit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.pad(self.symbol)
+        f.pad(self.symbol())
     }
 }
 
@@ -134,9 +154,13 @@ impl std::fmt::Display for LengthUnit {
 mod tests {
     use super::*;
     use aequitas::systems::si::units::{
-        Centimeter, CubicCentimeter, CubicMeter, CubicMillimeter, Foot, Inch,
+        Centimeter, CubicCentimeter, CubicMeter, CubicMillimeter, Foot, Inch, SquareCentimeter,
+        SquareMeter, SquareMillimeter,
     };
-    use aequitas::unit::{prefixes::Milli, Prefixed};
+    use aequitas::unit::{
+        prefixes::{Micro, Milli},
+        Prefixed,
+    };
 
     /// The aequitas quantity is the reference: a consumer that converts with
     /// `Length` and gaia converting a mesh have to agree to the last bit, or
@@ -176,6 +200,55 @@ mod tests {
         // One cubic inch is 16.387064 cm³ exactly.
         let inch = LengthUnit::of::<Inch>().volume(1.0_f64).into_base();
         assert!((inch - 16.387_064e-6).abs() <= 2.0 * f64::EPSILON * inch);
+    }
+
+    #[test]
+    fn an_area_is_the_one_aequitas_states() {
+        for value in [1.0, 0.5, 0.1, 127.76, 1e-9] {
+            assert_eq!(
+                LengthUnit::MILLIMETRE.area(value),
+                Area::from_unit::<SquareMillimeter>(value)
+            );
+            assert_eq!(
+                LengthUnit::of::<Centimeter>().area(value),
+                Area::from_unit::<SquareCentimeter>(value)
+            );
+            assert_eq!(
+                LengthUnit::METRE.area(value),
+                Area::from_unit::<SquareMeter>(value)
+            );
+        }
+    }
+
+    /// Squares and cubes of the exact definitions, 1 in = 25.4 mm and
+    /// 1 ft = 0.3048 m, worked out by hand. A literal is the nearest `f64` to its
+    /// decimal. The products `0.01 * 0.01 * 0.01` and `1e-6 * 1e-6 * 1e-6` are
+    /// each one step away from it.
+    #[test]
+    fn squares_and_cubes_are_rounded_once() {
+        let nearest = [
+            (LengthUnit::METRE, 1.0, 1.0),
+            (LengthUnit::of::<Centimeter>(), 1e-4, 1e-6),
+            (LengthUnit::MILLIMETRE, 1e-6, 1e-9),
+            (LengthUnit::of::<Prefixed<Micro, Meter>>(), 1e-12, 1e-18),
+            (LengthUnit::of::<Inch>(), 6.4516e-4, 1.638_706_4e-5),
+        ];
+        for (unit, square, cube) in nearest {
+            assert_eq!(unit.area(1.0_f64).into_base(), square, "{unit}²");
+            assert_eq!(unit.volume(1.0_f64).into_base(), cube, "{unit}³");
+        }
+
+        let foot = LengthUnit::of::<Foot>();
+        assert_eq!(foot.area(1.0_f64).into_base(), 0.092_903_04);
+        // aequitas 0.14.1 multiplies the scale of the foot, and its cube comes
+        // out as the next number above. An aequitas that rounds it once passes.
+        let cube = foot.volume(1.0_f64).into_base();
+        assert!(cube.to_bits().abs_diff(0.028_316_846_592_f64.to_bits()) <= 1);
+    }
+
+    #[test]
+    fn a_unit_is_two_words() {
+        assert_eq!(size_of::<LengthUnit>(), 2 * size_of::<f64>());
     }
 
     #[test]

@@ -18,6 +18,7 @@ use crate::infrastructure::storage::edge_store::EdgeStore;
 use crate::infrastructure::storage::face_store::FaceStore;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use crate::infrastructure::storage::vertex_pool::DEFAULT_MESH_CELL_SIZE;
+use aequitas::systems::si::quantities::Length;
 use hashbrown::HashMap;
 use std::borrow::Cow;
 
@@ -109,6 +110,32 @@ impl<T: Scalar> IndexedMesh<T> {
         let mut mesh = Self::new();
         mesh.convert_to_length_unit(unit);
         mesh
+    }
+
+    /// Create an empty mesh in `unit` that welds vertices within `distance` of
+    /// each other.
+    ///
+    /// The distance is a length, so it is the same in every unit:
+    ///
+    /// ```
+    /// use aequitas::systems::si::{quantities::Length, units::{Inch, Nanometer}};
+    /// use gaia::{IndexedMesh, LengthUnit};
+    ///
+    /// let distance = Length::from_unit::<Nanometer>(508.0);
+    /// let mesh = IndexedMesh::welding_within(LengthUnit::of::<Inch>(), distance);
+    /// assert_eq!(mesh.length_unit().symbol(), "in");
+    /// assert_eq!(format!("{:.3e}", mesh.vertices.tolerance().unwrap()), "2.000e-5");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `distance`, stated in `unit`, is not finite and positive.
+    #[must_use]
+    pub fn welding_within(unit: LengthUnit, distance: Length<T>) -> Self {
+        Self {
+            vertices: VertexPool::welding_within(unit, distance),
+            ..Self::new()
+        }
     }
 
     /// Create with explicit exact grid cell size.

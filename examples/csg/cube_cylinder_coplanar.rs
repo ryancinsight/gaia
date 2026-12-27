@@ -44,6 +44,7 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::core::scalar::Point3r;
@@ -166,7 +167,7 @@ fn report(
     ms: u128,
     expected_chi: i64,
 ) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let err = (vol - expected).abs() / expected.abs().max(1e-12);
     let vol_status = if err <= tol { "PASS" } else { "FAIL" };

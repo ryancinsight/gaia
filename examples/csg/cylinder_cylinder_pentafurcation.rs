@@ -30,7 +30,10 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
-use aequitas::systems::si::{quantities::Angle, units::Radian};
+use aequitas::systems::si::{
+    quantities::Angle,
+    units::{CubicMillimeter, Radian},
+};
 
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
@@ -177,7 +180,7 @@ fn make_branch_planar(angle_from_x: f64) -> Result<IndexedMesh, Box<dyn std::err
 // ── Report helpers ─────────────────────────────────────────────────────────────
 
 fn report(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128, expected_chi: i64) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let positive = vol > 0.0;
     let below_naive = vol < v_naive;

@@ -22,15 +22,11 @@
 //! cargo run -p gaia --example primitives_disk
 //! ```
 
-#![expect(
-    clippy::many_single_char_names,
-    reason = "standard radius/segment shorthand in a primitive example"
-)]
-
 use std::f64::consts::PI;
 use std::fs;
 use std::io::BufWriter;
 
+use aequitas::systems::si::units::{CubicMillimeter, SquareMillimeter};
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
@@ -62,19 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a_expected = PI * r * r;
     let a_err = (a_theoretical - a_expected).abs() / a_expected * 100.0;
 
-    // Compute actual mesh area from face cross products.
-    let a_mesh: f64 = mesh
-        .faces
-        .iter()
-        .map(|f| {
-            let a = mesh.vertices.position(f.vertices[0]);
-            let b = mesh.vertices.position(f.vertices[1]);
-            let c = mesh.vertices.position(f.vertices[2]);
-            let ab = b - a;
-            let ac = c - a;
-            ab.cross(ac).norm() * 0.5
-        })
-        .sum();
+    let a_mesh = mesh.area().in_unit::<SquareMillimeter>();
     let a_mesh_err = (a_mesh - a_expected).abs() / a_expected * 100.0;
 
     println!("  Vertices           : {}", mesh.vertices.len());
@@ -85,9 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!();
     println!("  Area (theoretical) : {a_theoretical:.6} mm²  (N-gon formula, err {a_err:.4}%)");
-    println!(
-        "  Area (mesh)        : {a_mesh:.6} mm²  (from face cross products, err {a_mesh_err:.4}%)"
-    );
+    println!("  Area (mesh)        : {a_mesh:.6} mm²  (from the faces, err {a_mesh_err:.4}%)");
     println!("  Expected π·r²      : {a_expected:.6} mm²");
     println!();
     println!("  Open-surface properties:");
@@ -100,8 +82,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         report.boundary_edge_count, n
     );
     println!(
-        "  Signed volume      : {:.6} mm³  (expected 0 — flat surface)",
-        report.signed_volume
+        "  Signed volume      : {:.6}  (expected 0 — flat surface)",
+        mesh.volume().display(CubicMillimeter)
     );
     println!(
         "  Euler χ            : {:?}  (expected 1 for disk — open manifold)",

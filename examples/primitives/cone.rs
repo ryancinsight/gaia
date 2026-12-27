@@ -12,6 +12,7 @@ use std::f64::consts::PI;
 use std::fs;
 use std::io::BufWriter;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
@@ -39,8 +40,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  Faces     : {}", mesh.faces.len());
     println!("  Watertight: {}", report.is_watertight);
     println!(
-        "  Volume    : {:.6} mm³  (expected {:.6})",
-        report.signed_volume, expected_vol
+        "  Volume    : {:.6}  (expected {:.6})",
+        mesh.volume().display(CubicMillimeter),
+        expected_vol
     );
     println!(
         "  Euler χ   : {:?}  (expected 2)",
