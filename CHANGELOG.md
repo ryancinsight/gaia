@@ -91,10 +91,16 @@
   took the exact sign of a rounding error for a gap or a crossing. Whether two faces
   lie in one plane is now decided there, once, and for all later stages: they do if
   moving the corners by 64 units of rounding of the largest coordinate, 14 fm at
-  1 m, can make it so. The decision is the same in every unit of length, and flat
-  operands follow the same bound. Corners closer than the weld distance are still
-  welded.
+  1 m, can make it so. Where that holds for some faces of two planes and not for
+  others, all of them get one answer, and a chain of such planes is one plane. The
+  decision is the same in every unit of length, and flat operands follow the same
+  bound. Corners closer than the weld distance are still welded.
   See [#425](https://github.com/ryancinsight/gaia/issues/425).
+- Two planes further apart than that, but closer than the weld distance, no longer
+  lose or double the piece between them: 1% of the Booleans of boxes with a gap of
+  1e-13 to 1e-8 of their size were wrong. A piece is inside or outside by a point of
+  the face it was cut from, and not by its welded corners, which may lie on the other
+  plane. A face and its reverse cancel.
 - An operand counts as lying inside another only if no two of their faces cut or
   overlap, and one point on each of its shells then decides. That was decided before
   the faces were compared, by the bounding boxes and the centre of the inner one: the

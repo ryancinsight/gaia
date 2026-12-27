@@ -301,7 +301,6 @@ pub(super) fn repair_boolean_mesh(
             return Ok(());
         }
         remove_fin_artifacts(mesh);
-        cleanup_mesh(mesh, rounding);
     }
 
     // Coplanar paths also accumulate dead vertices during operand remapping.
