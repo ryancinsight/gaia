@@ -7,16 +7,38 @@ use hashbrown::HashMap;
 use std::fmt::Write as _;
 use std::io::{Seek, Write};
 
+use aequitas::systems::si::units::{Centimeter, Foot, Inch, Meter, Millimeter};
+use aequitas::unit::{prefixes::Micro, Prefixed};
 use consus_zip::{Method, ZipWriter};
 
 use crate::domain::core::error::{MeshError, MeshResult};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::mesh::IndexedMesh;
+
+use super::unit_code::unit_code;
+
+/// The values 3MF core defines for the `unit` attribute of `model`, its default
+/// first.
+const MODEL_UNITS: [(LengthUnit, &str); 6] = [
+    (LengthUnit::of::<Millimeter>(), "millimeter"),
+    (LengthUnit::of::<Prefixed<Micro, Meter>>(), "micron"),
+    (LengthUnit::of::<Centimeter>(), "centimeter"),
+    (LengthUnit::of::<Inch>(), "inch"),
+    (LengthUnit::of::<Foot>(), "foot"),
+    (LengthUnit::of::<Meter>(), "meter"),
+];
 
 /// Write an [`IndexedMesh`] as a 3MF archive.
 ///
 /// The output is a ZIP archive containing the required content types and
 /// relationships files, plus the `3D/3dmodel.model` XML payload, each as a
 /// DEFLATE member.
+///
+/// # Units
+///
+/// The model states the [`length_unit`](IndexedMesh::length_unit) of the mesh, and
+/// coordinates are written as stored. 3MF knows micron, millimeter, centimeter,
+/// inch, foot and meter; a mesh in any other unit is written in millimeters.
 ///
 /// # Errors
 ///
@@ -48,7 +70,12 @@ fn build_model_xml(mesh: &IndexedMesh) -> String {
     let vertex_count = mesh.vertex_count();
     let face_count = mesh.face_count();
     let mut xml = String::with_capacity(estimate_model_xml_capacity(vertex_count, face_count));
-    xml.push_str(MODEL_HEADER);
+    let unit = mesh.length_unit();
+    let (model_unit, unit_name) = unit_code(&MODEL_UNITS, unit);
+    let [before_unit, after_unit] = MODEL_HEADER;
+    for part in [before_unit, unit_name, after_unit] {
+        xml.push_str(part);
+    }
 
     // Vertices
     xml.push_str("      <vertices>\n");
@@ -57,7 +84,7 @@ fn build_model_xml(mesh: &IndexedMesh) -> String {
         HashMap::with_capacity(vertex_count);
     for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
         id_to_idx.insert(vid, idx);
-        let p = &vdata.position;
+        let p = unit.convert_point(&vdata.position, model_unit);
         writeln!(
             xml,
             "        <vertex x=\"{}\" y=\"{}\" z=\"{}\" />",
@@ -89,7 +116,10 @@ const ESTIMATED_VERTEX_XML_BYTES: usize = 80;
 const ESTIMATED_TRIANGLE_XML_BYTES: usize = 64;
 
 fn estimate_model_xml_capacity(vertex_count: usize, face_count: usize) -> usize {
-    MODEL_HEADER.len()
+    let [before_unit, after_unit] = MODEL_HEADER;
+    before_unit.len()
+        + "millimeter".len()
+        + after_unit.len()
         + MODEL_FOOTER.len()
         + "      <vertices>\n".len()
         + "      </vertices>\n".len()
@@ -112,13 +142,17 @@ const RELS_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </Relationships>
 "#;
 
-const MODEL_HEADER: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xml:lang="en-US"
+/// The document up to the value of the `unit` attribute, and from there on.
+const MODEL_HEADER: [&str; 2] = [
+    r#"<?xml version="1.0" encoding="UTF-8"?>
+<model unit=""#,
+    r#"" xml:lang="en-US"
        xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
   <resources>
     <object id="1" type="model">
       <mesh>
-"#;
+"#,
+];
 
 const MODEL_FOOTER: &str = r#"      </mesh>
     </object>
@@ -137,7 +171,10 @@ mod tests {
     #[test]
     fn model_xml_capacity_covers_static_and_per_element_payloads() {
         let empty_capacity = estimate_model_xml_capacity(0, 0);
-        assert!(empty_capacity >= MODEL_HEADER.len() + MODEL_FOOTER.len());
+        assert!(empty_capacity >= MODEL_HEADER.concat().len() + MODEL_FOOTER.len());
+        for (_, name) in MODEL_UNITS {
+            assert!(name.len() <= "millimeter".len());
+        }
         assert_eq!(
             estimate_model_xml_capacity(3, 1) - empty_capacity,
             3 * ESTIMATED_VERTEX_XML_BYTES + ESTIMATED_TRIANGLE_XML_BYTES

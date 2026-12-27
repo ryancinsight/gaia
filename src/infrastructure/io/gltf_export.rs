@@ -9,10 +9,11 @@ use std::io::Write;
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::VertexId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Vector3r;
 use crate::domain::mesh::IndexedMesh;
 
-/// Vertex attributes as glTF stores them.
+/// Vertex attributes as glTF stores them, positions in metres.
 struct VertexBuffers {
     positions: Vec<[f32; 3]>,
     /// Unit normals, or `None` when some vertex has no direction to store.
@@ -54,7 +55,10 @@ fn encode_vertex_buffers(mesh: &IndexedMesh) -> MeshResult<VertexBuffers> {
 
     for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
         id_to_idx.insert(vid, u32::try_from(idx).expect("vertex index fits in u32"));
-        let position = gltf_vec3(vdata.position.x, vdata.position.y, vdata.position.z);
+        let metres = mesh
+            .length_unit()
+            .convert_point(&vdata.position, LengthUnit::METRE);
+        let position = gltf_vec3(metres.x, metres.y, metres.z);
         if !position.iter().all(|component| component.is_finite()) {
             return Err(MeshError::InvalidCoordinate {
                 vertex: vid,
@@ -107,14 +111,15 @@ fn encode_index_buffer(mesh: &IndexedMesh, id_to_idx: &HashMap<VertexId, u32>) -
 ///
 /// # Units
 ///
-/// Coordinates are written as they are stored. glTF defines them as metres, so
-/// a mesh built in millimetres opens 1000 times too large unless it is scaled
-/// first.
+/// glTF 2.0 defines every linear distance as metres (section 3.4) and has no
+/// field to state another unit, so positions are converted from the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh: 10 mm is 0.01 in the
+/// file. The product is taken in `f64` before it is narrowed to `f32`.
 ///
 /// # Errors
 ///
-/// Returns [`MeshError::InvalidCoordinate`] if a vertex position is not finite
-/// as an `f32`, which neither glTF nor its JSON can represent. Nothing has been
+/// Returns [`MeshError::InvalidCoordinate`] if a vertex position in metres is not
+/// finite as an `f32`, which neither glTF nor its JSON can represent. Nothing has been
 /// written in that case.
 ///
 /// Returns [`MeshError::Io`] if writing the GLB header, JSON chunk, or binary

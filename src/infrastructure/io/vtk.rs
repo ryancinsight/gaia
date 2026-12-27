@@ -72,6 +72,11 @@ pub fn write_vtk<W: Write>(
 
 /// Write an [`IndexedMesh`] as a VTK legacy ASCII unstructured grid (convenience).
 ///
+/// # Units
+///
+/// VTK does not state a unit. Coordinates are written as stored, in the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::Io`] if emitting the indexed VTK stream fails.

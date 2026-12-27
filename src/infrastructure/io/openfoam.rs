@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! <dir>/
-//!   points      — vertex coordinates  (vectorField)
+//!   points      — vertex coordinates in metres (vectorField)
 //!   faces       — per-face vertex lists (faceList)
 //!   owner       — owning-cell index per face (labelList)
 //!   neighbour   — internal-face neighbour cells (empty for a surface mesh)
@@ -59,6 +59,7 @@ use std::path::Path;
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::RegionId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::halfedge::PatchType;
 use hashbrown::HashMap;
@@ -147,6 +148,12 @@ pub struct PatchSpec {
 /// Faces are re-sorted so that all faces belonging to the same patch are
 /// contiguous in the output `faces` / `owner` lists; this is required by
 /// the `OpenFOAM` format specification.
+///
+/// # Units
+///
+/// `OpenFOAM` works in SI units and reads `points` as metres. Coordinates are
+/// converted from the [`length_unit`](IndexedMesh::length_unit) of the mesh, so
+/// the case needs no `transformPoints` after it.
 ///
 /// # Arguments
 ///
@@ -251,7 +258,12 @@ pub fn write_openfoam_polymesh(
     }
 
     // ── Write all five polyMesh files ─────────────────────────────────────
-    write_points_file(dir, mesh.vertices.positions().copied(), mesh.vertex_count())?;
+    let unit = mesh.length_unit();
+    let points = mesh
+        .vertices
+        .positions()
+        .map(|point| unit.convert_point(point, LengthUnit::METRE));
+    write_points_file(dir, points, mesh.vertex_count())?;
     write_faces_file(dir, &faces_by_patch, mesh.face_count())?;
     write_owner_file(dir, mesh.face_count())?;
     write_neighbour_file(dir)?;
