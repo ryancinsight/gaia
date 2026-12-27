@@ -1,9 +1,12 @@
 //! Deferred spatial hashing welds exactly like eager hashing.
 
+use aequitas::systems::si::units::Inch;
+use leto::geometry::metric::PointMetric;
 use leto::geometry::{Point3, Vector3};
 
 use super::VertexPool;
 use crate::domain::core::index::VertexId;
+use crate::domain::core::length_unit::{LengthUnit, MeshLength};
 
 fn p(x: f64, y: f64, z: f64) -> Point3<f64> {
     Point3::new(x, y, z)
@@ -71,4 +74,47 @@ fn a_deferred_vertex_is_hashed_where_it_is_when_the_weld_comes() {
     pool.invalidate_spatial_hash();
     assert_eq!(pool.insert_or_weld(p(7.0, 0.0, 0.0), Vector3::zeros()), id);
     assert_eq!(pool.len(), 1);
+}
+
+/// The dimension is a type and nothing else: whichever way a position is read, it
+/// has the bits that were put in, and a pool in another unit has other numbers for
+/// the same length. 3-4-5 and the inch of 25.4 mm are exact.
+#[test]
+fn a_position_with_a_dimension_has_the_stored_bits() {
+    let mut pool = VertexPool::default_millifluidic();
+    let stored = [
+        p(-0.0, 0.1, 1e-300),
+        p(3.0 * 25.4, 0.0, 0.0),
+        p(0.0, 4.0 * 25.4, 0.0),
+    ];
+    let ids = stored.map(|point| pool.insert_unique(point, Vector3::zeros()));
+    let bits = |coordinates: &[f64; 3]| coordinates.map(f64::to_bits);
+    for (((id, point), typed), raw) in ids
+        .into_iter()
+        .zip(stored)
+        .zip(pool.mesh_positions())
+        .zip(pool.positions())
+    {
+        assert_eq!(
+            bits(pool.mesh_position(id).as_array()),
+            bits(point.as_array())
+        );
+        assert_eq!(bits(typed.as_array()), bits(point.as_array()));
+        assert_eq!(bits(raw.as_array()), bits(point.as_array()));
+        assert_eq!(bits(pool.position(id).as_array()), bits(point.as_array()));
+    }
+
+    let edge = |pool: &VertexPool| {
+        let edge: MeshLength = pool
+            .mesh_position(ids[1])
+            .distance(pool.mesh_position(ids[2]));
+        edge
+    };
+    let millimetres = edge(&pool);
+    pool.convert_to_length_unit(LengthUnit::of::<Inch>());
+    let inches = edge(&pool);
+    assert!((millimetres.into_base() - 127.0).abs() < 1e-12);
+    assert!((inches.into_base() - 5.0).abs() < 1e-14);
+    let metres = pool.length_unit().to_si(inches).into_base();
+    assert!((metres - 0.127).abs() < 1e-15);
 }

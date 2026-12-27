@@ -33,11 +33,10 @@ and Booleans depend on coordinates that agree to the bit.
   metres on entry.
 - `LengthUnit` is the only conversion between a number of the mesh and an SI
   quantity. It holds the scales of a length, an area and a volume as Aequitas
-  rounds them, so a measurement is converted in one multiplication. When Aequitas
-  has `LocalUnit<Length>`, the same thing for any dimension, `LengthUnit` is made
-  of it and adds only the default of a millimetre.
-- Leto returns quantities from `norm`, `dot`, `cross` and `distance` of a local
-  vector. The same methods on a vector with an ordinary dimension are unchanged.
+  rounds them, so a measurement is converted in one multiplication. It is
+  Aequitas' `LocalUnit<Length>` with the default of a millimetre.
+- Leto returns quantities from `norm`, `dot`, `cross` and `distance` of every
+  vector with a dimension, local ones included. Untyped vectors are unchanged.
 - `IndexedMesh::area` returns `Area<T>` and `IndexedMesh::volume` returns
   `Volume<T>`. Both are added and converted in `f64` and rounded to `T` once.
 - A tolerance is one of three things: a bare number that is relative by
@@ -58,19 +57,22 @@ of behaviour, such as the repair of #283, is a pull request of its own.
 | --- | --- | --- |
 | 1 | `area`, `volume`, `LengthUnit::area`, and `welding_within` for meshes, pools and builders | Done with this ADR |
 | 2 | Public angles as `Angle` | Done by #434 |
-| 3 | Aequitas: `Local<D>` and `LocalUnit` | Merged in aequitas#308, not released yet |
-| 4 | Leto: metric operations of local vectors | Planned |
-| 5 | Vertex pool, measurement, normals and writers with local coordinates | Planned |
+| 3 | Aequitas: `Local<D>` and `LocalUnit` | Released in aequitas 0.14.2 |
+| 4 | Leto: metric operations of vectors with a dimension | leto 0.57.0 |
+| 5 | Vertex pool, measurement, normals and writers with local coordinates | Done |
 | 6 | Quality, watertightness and hierarchy | Planned |
 | 7 | Booleans, in three parts | Planned |
 | 8 | Repair of #283 | Planned |
 | 9 | SDF mesher, NURBS, welding and camera distances | Planned |
 | 10 | Breaking release without the raw accessors | Planned |
 
-Three things of stage 1 are not final:
+Stage 5 stores local coordinates. `VertexPool::position` and `positions`, the raw
+accessors that stay until stage 10, return the untyped point by value: a borrowed
+one cannot be made from a typed position without `unsafe`. `mesh_position` and
+`mesh_positions` return the stored type. Insertion still takes an untyped point.
 
-- Aequitas 0.14.1 multiplies the scale of the foot, so the cube of the foot is
-  one binary64 step above `0.028316846592`. aequitas#308 rounds it once.
+Two things of stage 1 are not final:
+
 - `DEFAULT_MESH_CELL_SIZE` is a number of millimetres and is not deprecated yet,
   because the reconstruction of Boolean results reads it. Stage 7 moves that to
   `DEFAULT_WELD_DISTANCE`.
@@ -107,7 +109,7 @@ Three things of stage 1 are not final:
 - In a prototype of local coordinates in the pool, measurement, normals and
   Boolean clipping, results were bit-identical and the kernels took between 2.6%
   fewer and 0.004% more instructions.
-- Aequitas and Leto each need an additive minor release before stage 5.
+- Stage 5 needs aequitas 0.14.2 and leto 0.57.0.
 - The breaking release changes `VertexPool::position`, the dimensions of
   primitives and the channel builders for consumers. `Aabb`, `Ray` and
   `Polyline` take a dimension parameter that defaults to dimensionless.

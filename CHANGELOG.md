@@ -2,7 +2,39 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- The positions of a `VertexPool` are lengths in the unit of the pool, by type:
+  `MeshPoint3<T>`, which is `Point3<T, Local<Length>>`. An area compared with a length,
+  or a coordinate taken for metres, does not compile. All stored numbers are the same.
+  See [ADR 0012](docs/adr/0012-mesh-coordinates-with-a-dimension.md).
+  - `VertexPool::position` returns `Point3<T>`, and `positions` an iterator of them,
+    not references. `*pool.position(id)` becomes `pool.position(id)`, a function that
+    takes a reference gets `&pool.position(id)`, and `.positions().copied()` becomes
+    `.positions()`. `let p = pool.position(id);` followed by `p.x` stays.
+  - `VertexData::position`, `new` and `from_position` have a `MeshPoint3<T>`. Copying a
+    vertex, `mesh.add_vertex(data.position, data.normal)`, becomes
+    `mesh.add_vertex(pool.position(id), data.normal)`.
+  - `measure::triangle_area`, `signed_triangle_volume` and `normal::triangle_cross` take
+    `&MeshPoint3<T>`, from `mesh_position`, and return `MeshArea<T>`, `MeshVolume<T>`
+    and `(MeshAreaVector3<T>, MeshArea<T>)`. `into_base()` is the number from before.
+  - `measure::total_surface_area` and `total_signed_volume` take an iterator of
+    `[MeshPoint3<T>; 3]` instead of tuples of references, and return a `MeshArea<T>`
+    and a `MeshVolume<T>`.
+  - aequitas 0.14.2 and leto 0.57.0 are required.
+
+### Added
+
+- `VertexPool::mesh_position` and `mesh_positions`, the types `MeshLength`, `MeshArea`,
+  `MeshVolume`, `MeshPoint3`, `MeshVector3` and `MeshAreaVector3` in
+  `domain::core::length_unit`, and `LengthUnit::to_si` and `count`, which convert a
+  length, an area or a volume between the unit of a mesh and SI.
+
 ### Changed
+
+- `LengthUnit` is made of `aequitas::unit::LocalUnit`. The cubic foot is
+  `0.028316846592` m³ to the last bit and was one step above it, so volumes of a mesh in
+  feet can change in the last digit.
 
 - The faces of a Boolean in a plane that operands share are new triangles between
   the outlines. Corners inside a flat part, such as the centre of a cap, are gone,

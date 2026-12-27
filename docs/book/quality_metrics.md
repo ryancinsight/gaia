@@ -23,10 +23,10 @@ let a = mesh.vertices.position(face.vertices[0]);
 let b = mesh.vertices.position(face.vertices[1]);
 let c = mesh.vertices.position(face.vertices[2]);
 
-let ar   = aspect_ratio(a, b, c);   // longest edge / shortest altitude, 1.155 = equilateral
-let var  = verdict_aspect_ratio(a, b, c); // Verdict's definition, 1.0 = equilateral
-let ma   = min_interior_angle(a, b, c); // an aequitas Angle
-let elr  = edge_length_ratio(a, b, c); // shortest/longest ∈ (0,1]
+let ar   = aspect_ratio(&a, &b, &c);   // longest edge / shortest altitude, 1.155 = equilateral
+let var  = verdict_aspect_ratio(&a, &b, &c); // Verdict's definition, 1.0 = equilateral
+let ma   = min_interior_angle(&a, &b, &c); // an aequitas Angle
+let elr  = edge_length_ratio(&a, &b, &c); // shortest/longest ∈ (0,1]
 ```
 
 ### Full Quality Report
