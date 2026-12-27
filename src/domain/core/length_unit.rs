@@ -37,7 +37,7 @@ use super::scalar::Scalar;
 pub struct LengthUnit {
     metres: f64,
     /// The scale of the cube of the unit, as aequitas rounds it. `metres` cubed
-    /// is one step above `1e-9` for the millimetre.
+    /// is one step above `1e-6` for the centimetre.
     cubic_metres: f64,
     symbol: &'static str,
 }
