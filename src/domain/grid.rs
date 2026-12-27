@@ -7,6 +7,7 @@
 //! hexahedral cell topology and is exempt from the surface-mesh deprecation.
 
 use crate::domain::core::index::{FaceId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::mesh::{IndexedMesh, TetrahedralMeshBuilder};
 use crate::domain::topology::{Cell, ElementType};
 use eunomia::FloatElement;
@@ -48,6 +49,9 @@ pub enum TetDecomposition {
 /// five-tet split — the historical behavior. [`Self::with_origin`],
 /// [`Self::with_spacing`], and [`Self::with_decomposition`] parameterize the
 /// placement and the per-cell split without changing the default output.
+///
+/// Origin and spacing are in millimetres unless [`Self::with_length_unit`] says
+/// otherwise.
 pub struct StructuredGridBuilder {
     nx: usize,
     ny: usize,
@@ -55,6 +59,7 @@ pub struct StructuredGridBuilder {
     origin: [f64; 3],
     spacing: Option<[f64; 3]>,
     decomposition: TetDecomposition,
+    length_unit: LengthUnit,
 }
 
 impl StructuredGridBuilder {
@@ -68,6 +73,7 @@ impl StructuredGridBuilder {
             origin: [0.0; 3],
             spacing: None,
             decomposition: TetDecomposition::default(),
+            length_unit: LengthUnit::default(),
         }
     }
 
@@ -92,6 +98,14 @@ impl StructuredGridBuilder {
     #[must_use]
     pub fn with_decomposition(mut self, decomposition: TetDecomposition) -> Self {
         self.decomposition = decomposition;
+        self
+    }
+
+    /// Take origin and spacing, and make the mesh, in `unit` (default:
+    /// millimetre). The weld distance of 1e-4 mm is converted to it.
+    #[must_use]
+    pub fn with_length_unit(mut self, unit: LengthUnit) -> Self {
+        self.length_unit = unit;
         self
     }
 
@@ -126,6 +140,7 @@ impl StructuredGridBuilder {
             self.origin,
             self.spacing,
             self.decomposition,
+            self.length_unit,
         )
     }
 }
@@ -230,6 +245,7 @@ fn build_structured_grid(
     origin: [f64; 3],
     spacing: Option<[f64; 3]>,
     decomposition: TetDecomposition,
+    length_unit: LengthUnit,
 ) -> Result<IndexedMesh<f64>, GridError> {
     let nx = nx.max(1);
     let ny = ny.max(1);
@@ -244,7 +260,8 @@ fn build_structured_grid(
         TetDecomposition::SixTetBodyDiagonal => 6,
     };
     let mut builder =
-        TetrahedralMeshBuilder::<f64>::with_capacity(vnx * vny * vnz, nx * ny * nz * tets_per_cell);
+        TetrahedralMeshBuilder::<f64>::with_capacity(vnx * vny * vnz, nx * ny * nz * tets_per_cell)
+            .with_length_unit(length_unit);
     let mut v_ids = Vec::with_capacity(vnx * vny * vnz);
 
     // Axis coordinate: historical division path when spacing is defaulted so

@@ -2,6 +2,7 @@
 
 use super::IndexedMesh;
 use crate::domain::core::index::{FaceId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::Point3;
 
@@ -24,6 +25,16 @@ impl<T: Scalar> MeshBuilder<T> {
         Self {
             mesh: IndexedMesh::with_cell_size(cell_size),
         }
+    }
+
+    /// Build in `unit` instead of millimetres.
+    ///
+    /// The weld distance stays the length it was. So does what has been added
+    /// before; coordinates added from here on are in `unit`.
+    #[must_use]
+    pub fn with_length_unit(mut self, unit: LengthUnit) -> Self {
+        self.mesh.convert_to_length_unit(unit);
+        self
     }
 
     /// Add a vertex by position; returns its [`VertexId`].

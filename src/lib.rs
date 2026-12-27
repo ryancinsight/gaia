@@ -127,6 +127,9 @@ pub mod test_support;
 /// Unified error type for all gaia operations.
 pub use domain::core::error::{Error, ErrorContext, NurbsKind, Result};
 
+/// Unit of length that the coordinates of a mesh are stored in.
+pub use domain::core::LengthUnit;
+
 /// Canonical watertight-first indexed surface mesh.
 pub use domain::mesh::IndexedMesh;
 
