@@ -204,7 +204,7 @@ mod tests {
     #[test]
     fn a_corner_off_a_plane_by_a_rounding_is_on_it() {
         // 0.4 + 0.3 is one unit in the last place above 0.7.
-        let (stored, meant) = (0.4 + 0.3, 0.7);
+        let (stored, meant) = (0.4 + 0.30000000000000004, 0.7);
         assert_ne!(stored, meant);
         let (a, b, c) = (p(meant, 0.5, 0.4), p(meant, 0.9, 0.4), p(meant, 0.9, 0.9));
         let (q, above, below) = (
