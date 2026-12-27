@@ -29,8 +29,9 @@ impl<T: Scalar> IndexedMesh<T> {
 
     /// Surface area of all triangles, the same in whichever unit the mesh is.
     ///
-    /// The triangles are measured in the unit of the mesh and added in `f64`.
-    /// The sum is converted with one multiplication and rounded to `T` once.
+    /// Each triangle is measured in `T`, in the unit of the mesh, and they are
+    /// added in `f64`. The sum is converted with one multiplication and rounded to
+    /// `T` once.
     ///
     /// ```
     /// use aequitas::systems::si::units::{CubicMillimeter, Inch, Meter, SquareMillimeter};

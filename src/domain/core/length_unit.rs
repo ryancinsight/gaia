@@ -222,8 +222,8 @@ mod tests {
 
     /// Squares and cubes of the exact definitions, 1 in = 25.4 mm and
     /// 1 ft = 0.3048 m, worked out by hand. A literal is the nearest `f64` to its
-    /// decimal, so this is one rounding, and a product of rounded scales is more:
-    /// `0.01 * 0.01 * 0.01` and `1e-6 * 1e-6 * 1e-6` are not among these.
+    /// decimal. The products `0.01 * 0.01 * 0.01` and `1e-6 * 1e-6 * 1e-6` are
+    /// each one step away from it.
     #[test]
     fn squares_and_cubes_are_rounded_once() {
         let nearest = [
