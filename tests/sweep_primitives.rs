@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
+use aequitas::systems::si::quantities::Angle;
 use gaia::domain::core::index::VertexId;
 use gaia::domain::geometry::primitives::{
     Elbow, HelixSweep, LinearSweep, PrimitiveError, PrimitiveMesh, RevolutionSweep, RoundedCube,
@@ -370,8 +371,9 @@ fn check_turn(
     let sweep = RevolutionSweep {
         profile,
         segments,
-        angle,
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(angle));
     let solid = audit(&sweep.build().unwrap(), &what);
     let is_full = TAU - angle < 1e-6;
     assert_eq!(solid.euler, if is_full { full } else { 2 }, "{what}");
@@ -447,8 +449,9 @@ fn a_revolved_half_disc_converges_to_a_sphere() {
         let sweep = RevolutionSweep {
             profile,
             segments: 2 * usize::try_from(n).unwrap(),
-            angle: TAU,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(TAU));
         let solid = audit(&sweep.build().unwrap(), &format!("sphere of {n}"));
         assert_eq!(solid.euler, 2);
         1.0 - solid.volume / (4.0 * PI / 3.0)
@@ -467,8 +470,9 @@ fn a_revolution_sweep_closes_a_straight_wall_through_the_axis() {
         let sweep = RevolutionSweep {
             profile,
             segments: 32,
-            angle,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(angle));
         let solid = audit(&sweep.build().unwrap(), "wall");
         assert_eq!(solid.euler, 2);
         solid.volume / inscribed(angle, 32)
@@ -523,8 +527,9 @@ fn a_revolution_sweep_takes_a_closing_point_that_is_off_by_rounding() {
             let sweep = RevolutionSweep {
                 profile: profile.clone(),
                 segments: 24,
-                angle,
-            };
+                ..RevolutionSweep::default()
+            }
+            .with_angle(Angle::from_base(angle));
             let mesh = sweep.build().unwrap();
             let solid = audit(&mesh, "torus");
             assert_eq!(solid.euler, euler);
@@ -545,8 +550,9 @@ fn a_revolution_sweep_does_not_depend_on_scale_or_place() {
                 let sweep = RevolutionSweep {
                     profile: profile.clone(),
                     segments: 12,
-                    angle,
-                };
+                    ..RevolutionSweep::default()
+                }
+                .with_angle(Angle::from_base(angle));
                 let what = format!("scale {scale} at {by:?}, angle {angle}");
                 let solid = audit(&sweep.build().unwrap(), &what);
                 let is_full = angle.to_bits() == TAU.to_bits();
@@ -564,8 +570,9 @@ fn a_revolution_sweep_refuses_what_encloses_no_volume() {
         RevolutionSweep {
             profile: profile.to_vec(),
             segments: 8,
-            angle,
+            ..RevolutionSweep::default()
         }
+        .with_angle(Angle::from_base(angle))
         .build()
     };
     let eight = [(2.0, 1.5), (4.0, 0.0), (4.0, 3.0), (1.0, 0.0)];
@@ -628,10 +635,11 @@ fn an_elbow_is_a_torus_near_a_full_turn_and_a_capped_bend_below() {
             let elbow = Elbow {
                 tube_radius: tube,
                 bend_radius: bend,
-                bend_angle: angle,
                 tube_segments: 16,
                 arc_segments: 24,
-            };
+                ..Elbow::default()
+            }
+            .with_bend_angle(Angle::from_base(angle));
             let solid = audit(&elbow.build().unwrap(), &what);
             // The outermost points come back to within 1e-4, and to within
             // 1e-4 of their distance from the axis.
@@ -666,8 +674,9 @@ fn a_revolution_sweep_is_a_ring_near_a_full_turn_and_a_wedge_below() {
         let sweep = RevolutionSweep {
             profile: ring.to_vec(),
             segments: 16,
-            angle: TAU - short,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(TAU - short));
         let solid = audit(&sweep.build().unwrap(), &format!("{short} short of a turn"));
         assert_eq!(solid.euler, euler, "{short} short of a turn");
         let exact = 1.5 * (TAU - short) * inscribed(TAU - short, 16);
@@ -679,10 +688,10 @@ fn a_revolution_sweep_is_a_ring_near_a_full_turn_and_a_wedge_below() {
 fn an_elbow_refuses_steps_of_half_a_turn_and_angles_that_are_no_number() {
     let elbow = |bend_angle: f64, arc_segments: usize| {
         Elbow {
-            bend_angle,
             arc_segments,
             ..Elbow::default()
         }
+        .with_bend_angle(Angle::from_base(bend_angle))
         .build()
     };
     for (angle, segments) in [(TAU, 1), (TAU, 2), (TAU - 1e-6, 2), (PI, 1), (4.0, 1)] {
@@ -994,7 +1003,7 @@ proptest! {
         }
         .build();
         let turn = |angle: f64| {
-            RevolutionSweep { profile: profile.clone(), segments: 5, angle }.build()
+            RevolutionSweep { profile: profile.clone(), segments: 5, ..RevolutionSweep::default() }.with_angle(Angle::from_base(angle)).build()
         };
         if !is_simple(&points) {
             assert_invalid(&prism, "profile must be a simple polygon");

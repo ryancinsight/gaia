@@ -148,11 +148,12 @@ struct Worklist {
 /// # Example — Anisotropic (10:1 elongation along x)
 ///
 /// ```rust,no_run
+/// use aequitas::systems::si::quantities::Angle;
 /// use gaia::application::delaunay::{Pslg, Cdt, RuppertRefiner, MetricTensor};
 ///
 /// let pslg = Pslg::new();
 /// let cdt = Cdt::try_from_pslg(&pslg).unwrap();
-/// let metric = MetricTensor::anisotropic(0.0, 10.0);
+/// let metric = MetricTensor::anisotropic_along(Angle::from_base(0.0), 10.0);
 /// let mut refiner = RuppertRefiner::new(cdt).with_metric(metric);
 /// refiner.set_max_ratio(1.414);
 /// refiner.refine();
@@ -573,6 +574,7 @@ mod tests {
     use crate::application::delaunay::dim2::constraint::enforce::Cdt;
     use crate::application::delaunay::dim2::pslg::graph::Pslg;
     use crate::application::delaunay::dim2::refinement::metric::MetricTensor;
+    use aequitas::systems::si::quantities::Angle;
 
     /// Build a square PSLG (0,0)-(1,0)-(1,1)-(0,1) with constrained boundary.
     fn square_cdt() -> Cdt {
@@ -637,7 +639,7 @@ mod tests {
     fn anisotropic_refiner_terminates() {
         let cdt = square_cdt();
         // 2:1 anisotropy along x: triangles may be 2× longer in x than in y.
-        let metric = MetricTensor::anisotropic(0.0, 2.0);
+        let metric = MetricTensor::anisotropic_along(Angle::from_base(0.0), 2.0);
         let mut refiner = RuppertRefiner::new(cdt).with_metric(metric);
         refiner.set_max_ratio(1.5);
         refiner.set_max_steiner(2_000); // explicit safety cap for test
@@ -661,7 +663,7 @@ mod tests {
         p.add_segment(a, b);
         p.add_segment(b, c);
         p.add_segment(c, a);
-        let metric = MetricTensor::anisotropic(3.0_f64.atan2(4.0), 4.0);
+        let metric = MetricTensor::anisotropic_along(Angle::from_base(3.0_f64.atan2(4.0)), 4.0);
         let refiner = RuppertRefiner::new(Cdt::from_pslg(&p)).with_metric(metric);
         let (_, triangle) = refiner
             .cdt()
@@ -683,7 +685,7 @@ mod tests {
     fn set_and_clear_metric() {
         let mut refiner = RuppertRefiner::new(square_cdt());
         assert!(refiner.metric.is_none());
-        let metric = MetricTensor::anisotropic(0.5, 5.0);
+        let metric = MetricTensor::anisotropic_along(Angle::from_base(0.5), 5.0);
         refiner.set_metric(metric);
         assert_eq!(refiner.metric, Some(metric));
         refiner.clear_metric();
@@ -696,7 +698,8 @@ mod tests {
     #[test]
     fn with_metric_builder_produces_valid_cdt() {
         let cdt = square_cdt();
-        let mut refiner = RuppertRefiner::new(cdt).with_metric(MetricTensor::anisotropic(0.0, 3.0));
+        let mut refiner = RuppertRefiner::new(cdt)
+            .with_metric(MetricTensor::anisotropic_along(Angle::from_base(0.0), 3.0));
         refiner.set_max_steiner(2_000);
         refiner.refine();
         let tri_count = refiner.cdt().triangulation().interior_triangles().count();

@@ -33,6 +33,7 @@
 //! | $0.58$ | 59.3° (near equilateral) |
 
 use crate::application::delaunay::dim2::pslg::vertex::PslgVertex;
+use aequitas::systems::si::quantities::Angle;
 
 /// Law-of-sines denominator in the circumradius formula `R = abc / (4A)`.
 const CIRCUMRADIUS_AREA_FACTOR: f64 = 4.0;
@@ -53,6 +54,7 @@ pub struct TriangleQuality {
     /// The radius-edge ratio $R / l_{\min}$.
     pub radius_edge_ratio: f64,
     /// The minimum interior angle in radians.
+    #[deprecated(since = "0.14.0", note = "use min_angle(), which returns an Angle")]
     pub min_angle_rad: f64,
     /// The area.
     pub area: f64,
@@ -71,6 +73,7 @@ impl TriangleQuality {
     /// where $\ell_{\max}$ is the longest edge length.  The threshold has no
     /// absolute part, so scaling a triangle scales its lengths and leaves its
     /// ratio and angles as they are.
+    #[expect(deprecated, reason = "the raw field stays filled until it is removed")]
     #[inline]
     #[must_use]
     pub fn compute(a: &PslgVertex, b: &PslgVertex, c: &PslgVertex) -> Self {
@@ -129,11 +132,23 @@ impl TriangleQuality {
         self.radius_edge_ratio <= max_ratio
     }
 
+    /// The minimum interior angle.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[inline]
+    #[must_use]
+    pub fn min_angle(&self) -> Angle<f64> {
+        Angle::from_base(self.min_angle_rad)
+    }
+
     /// Minimum angle in degrees.
+    #[deprecated(since = "0.14.0", note = "use min_angle(), which returns an Angle")]
     #[inline]
     #[must_use]
     pub fn min_angle_deg(&self) -> f64 {
-        self.min_angle_rad.to_degrees()
+        self.min_angle().into_base().to_degrees()
     }
 
     #[inline]

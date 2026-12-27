@@ -302,10 +302,11 @@ fn run_rounded() -> Result<(), Box<dyn std::error::Error>> {
         let raw = Elbow {
             tube_radius: R,
             bend_radius: R_BEND,
-            bend_angle: std::f64::consts::FRAC_PI_2,
             tube_segments: 64,
             arc_segments: 32,
+            ..Elbow::default()
         }
+        .with_bend_angle(Angle::from_base(std::f64::consts::FRAC_PI_2))
         .build()?;
         let rot = UnitQuaternion::<f64>::from_axis_angle(
             Vector3::<f64>::x_axis(),

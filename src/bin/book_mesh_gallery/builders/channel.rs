@@ -1,4 +1,7 @@
-use aequitas::systems::si::{quantities::Length, units::Meter};
+use aequitas::systems::si::{
+    quantities::{Angle, Length},
+    units::Meter,
+};
 
 use gaia::application::channel::{
     BranchingMeshBuilder, ChannelPath, ChannelProfile, SerpentineMeshBuilder, SubstrateBuilder,
@@ -34,7 +37,13 @@ fn face_soup_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
 pub(crate) fn cases() -> GalleryResult<(Vec<MeshCase>, Vec<BuildBlocker>)> {
     let mut cases = Vec::with_capacity(6);
     let mut blockers = Vec::new();
-    match BranchingMeshBuilder::bifurcation(0.004, 0.02, 0.002, 0.015, 0.5, 4).build_surface() {
+    let [d_parent, l_parent, d_daughter, l_daughter] =
+        [0.004, 0.02, 0.002, 0.015].map(Length::from_unit::<Meter>);
+    let angle = Angle::from_base(0.5);
+    let bifurcation = BranchingMeshBuilder::bifurcation_typed(
+        d_parent, l_parent, d_daughter, l_daughter, angle, 4,
+    );
+    match bifurcation.build_surface() {
         Ok(mesh) => cases.push(MeshCase {
             slug: "branching-bifurcation",
             title: "Branching bifurcation",
@@ -49,7 +58,10 @@ pub(crate) fn cases() -> GalleryResult<(Vec<MeshCase>, Vec<BuildBlocker>)> {
             error: error.to_string(),
         }),
     }
-    match BranchingMeshBuilder::trifurcation(0.004, 0.02, 0.002, 0.015, 0.5, 6).build_surface() {
+    let trifurcation = BranchingMeshBuilder::trifurcation_typed(
+        d_parent, l_parent, d_daughter, l_daughter, angle, 6,
+    );
+    match trifurcation.build_surface() {
         Ok(mesh) => cases.push(MeshCase {
             slug: "branching-trifurcation",
             title: "Branching trifurcation",

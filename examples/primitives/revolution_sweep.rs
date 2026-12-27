@@ -22,6 +22,7 @@ use std::f64::consts::{PI, TAU};
 use std::fs;
 use std::io::BufWriter;
 
+use aequitas::systems::si::quantities::Angle;
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
@@ -51,8 +52,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sweep = RevolutionSweep {
             profile,
             segments: 48,
-            angle: TAU,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(TAU));
         let mesh = sweep.build()?;
 
         let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -110,8 +112,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sweep = RevolutionSweep {
             profile,
             segments: 32,
-            angle,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(angle));
         let mesh = sweep.build()?;
 
         let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -167,8 +170,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let sweep = RevolutionSweep {
             profile,
             segments: 32,
-            angle,
-        };
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(angle));
         let mesh = sweep.build()?;
 
         let edges = EdgeStore::from_face_store(&mesh.faces);
