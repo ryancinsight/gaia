@@ -11,13 +11,14 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 
 ```toml
 [dependencies]
-gaia = { package = "gaia-mesh", version = "0.12.0" }
+gaia = { package = "gaia-mesh", version = "0.13.0" }
 ```
 
-Gaia 0.12 exposes geometry types from Leto 0.55 and its render colour from
-Iris 0.2 (`render::Rgba8` is `iris::color::Rgba8`), and requires
-Aequitas 0.12 and Eunomia 0.13.6. Applications that pass points or vectors
-into Gaia need the same Leto version. Gaia 0.12 uses Moirai 0.12.1 for
+Gaia 0.13 exposes geometry types from Leto 0.56 and its render colour from
+Iris 0.4 (`render::Rgba8` is `iris::color::Rgba8`), and requires
+Aequitas 0.14.1 and Eunomia 0.13.6. Applications that pass points or vectors
+into Gaia need the same Leto version, and those that pass lengths or other
+quantities the same Aequitas version. Gaia 0.13 uses Moirai 0.12.1 for
 scheduling and Consus 0.5 to write 3MF archives. Every provider resolves
 from crates.io.
 
@@ -125,7 +126,7 @@ src/
   FEM consumers such as Kwavers.
 - **Tetrahedral acceptance**: `TetrahedralQualityCriteria<T>` requires
   consumer-supplied radius-edge, dihedral-angle, normalized-volume, and
-  optional maximum-volume bounds. It classifies measured cells as accepted,
+  optional maximum-volume bounds, the last as an Aequitas `Volume`. It classifies measured cells as accepted,
   sliver, poor-shape, oversized, or invalid without imposing hidden defaults.
 - **Boundary acceptance**: `BoundaryFacetQualityCriteria<T>` supplies explicit
   Aequitas-typed angle, dimensionless edge-ratio, and optional SI-length

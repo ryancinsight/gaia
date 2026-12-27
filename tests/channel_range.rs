@@ -24,10 +24,13 @@ fn serpentine([diameter, amplitude, wavelength]: [f64; 3]) -> Result<IndexedMesh
         .build_surface()
 }
 
-fn venturi([a, b, c, d, e, f, g]: [f64; 7]) -> Result<IndexedMesh, BuildError> {
-    VenturiMeshBuilder::new(a, b, c, d, e, f, g)
-        .with_resolution(24, 2)
-        .build_surface()
+fn venturi(parameters: [f64; 7]) -> Result<IndexedMesh, BuildError> {
+    let [d_inlet, d_throat, inlet, convergent, throat, divergent, outlet] = parameters;
+    VenturiMeshBuilder::new(
+        d_inlet, d_throat, inlet, convergent, throat, divergent, outlet,
+    )
+    .with_resolution(24, 2)
+    .build_surface()
 }
 
 fn assert_finite(mesh: &IndexedMesh, what: &dyn std::fmt::Debug) {
@@ -156,12 +159,11 @@ fn a_venturi_of_any_parameters_is_finite_or_an_error() {
         for ratio in [1.0, 0.5, 1e-150] {
             for long in EXTREMES {
                 for short in EXTREMES.into_iter().chain([0.0]) {
-                    for lengths in [
-                        [short, long, short, long, short],
-                        [long, short, long, short, long],
+                    let throat = inlet * ratio;
+                    for parameters in [
+                        [inlet, throat, short, long, short, long, short],
+                        [inlet, throat, long, short, long, short, long],
                     ] {
-                        let [a, b, c, d, e] = lengths;
-                        let parameters = [inlet, inlet * ratio, a, b, c, d, e];
                         if let Ok(mesh) = venturi(parameters) {
                             assert_finite(&mesh, &parameters);
                         }

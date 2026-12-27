@@ -22,6 +22,23 @@
   its inlet, no periods, or more vertices than a mesh can index. They used to
   panic or return a mesh, with NaN vertices in some cases.
   See [#316](https://github.com/ryancinsight/gaia/issues/316).
+- [major] `read_obj` and `read_ply` give the mesh the vertices of the file, in
+  its order. They merged those within 1e-4 of the unit of the file, whichever it
+  was: a channel of 0.1 mm written in metres came back with 24 of its 770
+  vertices, and solids that touch in a point became one in any unit. `read_obj`
+  also keeps vertices that no face names. A file that repeats a vertex for every
+  face, or along creases, used to come back joined and is now read as faces that
+  share no edges; `reconstruct_mesh(mesh.faces.as_slice(), &mesh.vertices)` joins
+  them. An indexed file takes about half the time to read.
+  See [#427](https://github.com/ryancinsight/gaia/issues/427).
+- [major] `boundary_facet_quality` and `tetrahedron_quality` take the
+  `LengthUnit` of their points, which is `mesh.length_unit()` for those of a mesh.
+  `TetrahedralQualityCriteria` takes and returns `max_volume` as an aequitas
+  `Volume`, and so are `TetrahedronQuality::volume` and the values of
+  `TetrahedralQualityReport::volume`. These were bare numbers in the cubed unit of
+  the mesh: write `Volume::from_unit::<CubicMillimeter>(v)` for a limit `v` on
+  a mesh in millimetres.
+  See [#428](https://github.com/ryancinsight/gaia/issues/428).
 
 ### Changed
 
@@ -61,6 +78,22 @@
 
 ### Fixed
 
+- `TetrahedralQualityCriteria::assess_boundary` measures the edges of facets in
+  the unit of the mesh. It took all coordinates for metres, so with a limit of
+  2 mm it rejected every facet of a cube of 1 mm in millimetres and none of the
+  same cube in metres.
+  See [#428](https://github.com/ryancinsight/gaia/issues/428).
+- The serpentine, Venturi and branching builders return a mesh with finite
+  vertices or a `BuildError` for any parameters. The first two gave infinite and
+  NaN vertices where a product of lengths left the range of `f64`; such channels
+  are now built as long as the result can be represented, and others are the same
+  to the bit. The branching builder panicked for a resolution beyond memory, and
+  could for tubes above about 1e154 m or below 1e-154 m. All three check the faces
+  against the `u32` index of a mesh, and not only the vertices.
+  See [#426](https://github.com/ryancinsight/gaia/issues/426).
+- The Venturi example states its lengths in millimetres. It passed them to a
+  builder that takes metres, so its mesh was a tube of 7 m.
+  See [#429](https://github.com/ryancinsight/gaia/issues/429).
 - `write_3mf` states the unit of the mesh in the `unit` attribute instead of
   `millimeter` for all. A channel of 1 mm, which is built in metres, came out as
   1 µm.
@@ -274,6 +307,13 @@
   without a copy if they are in it already.
   See [#281](https://github.com/ryancinsight/gaia/issues/281) and
   [#316](https://github.com/ryancinsight/gaia/issues/316).
+- `read_obj_in` and `read_ply_in` take the unit of the file. The mesh is in it and
+  welds what is added later within 1e-4 mm, where declaring the unit after reading
+  leaves 1e-4 of that unit.
+  See [#427](https://github.com/ryancinsight/gaia/issues/427).
+- `LengthUnit::volume` states a number of cubes of the unit as an aequitas
+  `Volume`, and `QualityMetric<Q>` holds quantities as well as numbers, which stay
+  its default.
 - `write_dxf` states the unit of the mesh in the header variable `$INSUNITS`.
 - `ChannelProfile::generate_points_in` gives the points of a profile in any unit.
 - `gaia_cartesian::AffineGridFrame` places a lattice with any invertible

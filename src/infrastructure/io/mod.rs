@@ -17,10 +17,14 @@
 //!
 //! For the last row the unit has to be agreed on outside the file: call
 //! [`convert_to_length_unit`](crate::IndexedMesh::convert_to_length_unit) before
-//! writing if the reader expects another one. Readers make a mesh in
-//! millimetres; call
-//! [`declare_length_unit`](crate::IndexedMesh::declare_length_unit) if the file
-//! was in another unit.
+//! writing if the reader expects another one.
+//!
+//! Readers take a file to be in millimetres. For one in another unit there are
+//! [`read_obj_in`](obj::read_obj_in) and [`read_ply_in`](ply::read_ply_in), and
+//! [`read_binary_stl`](stl::read_binary_stl) and
+//! [`read_ascii_stl`](stl::read_ascii_stl) with a pool in that unit. Declaring it
+//! afterwards is too late for STL, whose vertices are welded within 1e-4 mm as
+//! they are read, and leaves a weld distance of 1e-4 of the new unit on the mesh.
 
 /// Field-level primitives shared by the ASCII importers.
 ///

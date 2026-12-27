@@ -5,6 +5,7 @@ mod tests {
     use crate::application::quality::tetrahedron::{tetrahedron_quality, TetrahedronQuality};
     use crate::domain::core::length_unit::LengthUnit;
     use crate::domain::core::scalar::Scalar;
+    use aequitas::systems::si::quantities::Volume;
     use leto::geometry::Point3;
 
     // Coordinates below are metres, so that volumes are in the base unit.
@@ -70,7 +71,7 @@ mod tests {
             tetrahedron_quality(translated_and_scaled, METRE).expect("transformed cell is valid");
 
         let [volume, expected] =
-            [transformed.volume, baseline.volume * 343.0].map(|volume| volume.into_base());
+            [transformed.volume, baseline.volume * 343.0].map(Volume::into_base);
         assert!((volume - expected).abs() < 1e-12);
         assert!((transformed.radius_edge_ratio - baseline.radius_edge_ratio).abs() < 1e-12);
         assert!((transformed.min_dihedral_angle - baseline.min_dihedral_angle).abs() < 1e-12);

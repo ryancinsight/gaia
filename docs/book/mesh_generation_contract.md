@@ -23,8 +23,9 @@ mesh kernel; the public API migration is recorded in
 `docs/migration/channel-path-validation.md`.
 
 Branching builders reject non-finite or non-positive dimensions, angles outside
-`(0, π/2)`, unsupported daughter counts, undersized resolutions, and capacity
-overflow before constructing tube meshes. Tube construction reserves its
+`(0, π/2)`, unsupported daughter counts, undersized resolutions, tubes with more
+vertices or faces than a mesh can index, and lengths whose squares `f64` cannot
+hold before constructing tube meshes. Tube construction reserves its
 topology-derived storage and retains only the first and previous axial rings;
 this bounds temporary ring-index storage by angular resolution rather than
 axial resolution without changing the emitted faces.
@@ -56,7 +57,7 @@ non-orthogonality and skewness, and tetrahedral reports expose native
 volume, radius-edge ratio, minimum dihedral angle, and normalized volume.
 Invalid tetrahedral cells are counted rather than assigned default metric
 values. `TetrahedralQualityCriteria<T>` adds an explicit acceptance boundary:
-callers provide the shape bounds and may provide a maximum cell volume. The
+callers provide the shape bounds and may provide a maximum cell `Volume`. The
 validated policy classifies cells as accepted, sliver candidates, poor-shape,
 oversized, or invalid. There is no default because mesh quality and sizing
 are consumer policy. `BoundaryFacetQualityCriteria<T>` separately validates
@@ -70,7 +71,8 @@ not implied by these acceptance measurements and remain separate capabilities.
 
 The typed boundary constructor accepts canonical SI values or Aequitas linear
 unit conversions. For example, `Length::from_unit::<Millimeter>(0.5)` is
-stored as metres before the native-precision acceptance kernel runs. The
+stored as metres before the native-precision acceptance kernel runs, and the
+edges are converted from the unit of the mesh for the comparison. The
 quantity markers are zero-sized, so the dimensional check has no runtime
 representation or dynamic-dispatch cost.
 

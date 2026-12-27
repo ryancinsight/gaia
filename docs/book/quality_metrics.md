@@ -103,9 +103,11 @@ if let Some(hist) = HistogramT::compute(&curvatures_f32, 15) {
 use gaia::application::quality::{
     tetrahedron_quality, TetrahedronQuality,
 };
+use aequitas::systems::si::units::CubicMillimeter;
 
-if let Some(q) = tetrahedron_quality(cell_points) {
-    println!("Volume:            {:.6}", q.volume);
+// The points are bare numbers, so say which unit they are in.
+if let Some(q) = tetrahedron_quality(cell_points, mesh.length_unit()) {
+    println!("Volume:            {:.6} mm³", q.volume.in_unit::<CubicMillimeter>());
     println!("Radius-edge ratio: {:.4}", q.radius_edge_ratio);
     println!("Min dihedral:      {:.1}°", q.min_dihedral_angle.to_degrees());
     println!("Normalized volume: {:.4}", q.normalized_volume);
@@ -115,19 +117,21 @@ if let Some(q) = tetrahedron_quality(cell_points) {
 ### Typed Acceptance Criteria (Aequitas)
 
 The `TetrahedralQualityCriteria` constructors accept `aequitas` dimensioned
-quantities to prevent unit confusion:
+quantities to prevent unit confusion. The largest volume of a cell is a `Volume`
+and means the same for a mesh in any unit:
 
 ```rust,ignore
 use gaia::application::quality::{
     TetrahedralQualityCriteria, TetrahedralQualityAcceptance,
 };
-use aequitas::systems::si::quantities::{Angle, Dimensionless};
+use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
+use aequitas::systems::si::units::CubicMillimeter;
 
 let criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),     // max radius-edge ratio (dimensionless)
     Angle::from_base(0.35),            // min dihedral angle (radians ≈ 20°)
     Dimensionless::from_base(0.25),    // min normalized volume (dimensionless)
-    None,
+    Some(Volume::from_unit::<CubicMillimeter>(0.01)), // max volume, or None
 )
 .expect("criteria within domain");
 
@@ -149,10 +153,15 @@ if let Some(acceptance) = criteria.assess(&volume_mesh) {
 
 ```rust,ignore
 use gaia::application::quality::tetrahedral_quality_report;
+use aequitas::systems::si::{quantities::Volume, units::CubicMillimeter};
 
 if let Some(report) = tetrahedral_quality_report(&mesh) {
+    if let Some(volume) = &report.volume {
+        let mm3 = |volume: Volume<f64>| volume.in_unit::<CubicMillimeter>();
+        println!("Volume (mm³)   : min={:.4}  mean={:.4}  max={:.4}",
+                 mm3(volume.min), mm3(volume.mean), mm3(volume.max));
+    }
     for (name, metric) in [
-        ("Volume",       &report.volume),
         ("Radius-edge",  &report.radius_edge_ratio),
         ("Dihedral (°)", &report.min_dihedral_angle),
         ("Norm. volume", &report.normalized_volume),
@@ -172,13 +181,16 @@ if let Some(report) = tetrahedral_quality_report(&mesh) {
 ## Boundary Facet Quality
 
 Boundary-facet criteria use aequitas `Angle`, `Dimensionless`, and `Length`
-types so callers cannot accidentally pass a skewness ratio as an angle:
+types so callers cannot accidentally pass a skewness ratio as an angle. The edges
+are measured in the unit of the mesh, so a limit of 5 mm is one for a mesh in
+millimetres as well as for one in metres:
 
 ```rust,ignore
 use gaia::application::quality::{
     BoundaryFacetQualityCriteria, TetrahedralQualityCriteria,
 };
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Length};
+use aequitas::systems::si::units::Millimeter;
 
 let cell_criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),
@@ -190,7 +202,7 @@ let cell_criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
 let facet_criteria = BoundaryFacetQualityCriteria::<f64>::try_new(
     Angle::from_base(0.5),            // min interior angle (≈ 28.6°)
     Dimensionless::from_base(0.4),    // min edge-length ratio
-    Some(Length::from_base(5e-3)),    // max edge length (5 mm)
+    Some(Length::from_unit::<Millimeter>(5.0)), // max edge length
 ).expect("facet criteria valid");
 
 if let Some(acceptance) = cell_criteria.assess_boundary(&mesh, &facet_criteria) {
