@@ -344,6 +344,62 @@ mod tests {
         );
     }
 
+    /// Issue #316: all of these made a mesh, some with NaN vertices.
+    #[test]
+    fn invalid_venturi_parameters_are_rejected() {
+        let valid = [0.010, 0.004, 0.020, 0.040, 0.010, 0.060, 0.020];
+        let build = |[d_in, d_th, l_in, l_conv, l_th, l_div, l_out]: [f64; 7]| {
+            VenturiMeshBuilder::new(d_in, d_th, l_in, l_conv, l_th, l_div, l_out).build_surface()
+        };
+        let with = |index: usize, value: f64| {
+            let mut parameters = valid;
+            parameters[index] = value;
+            build(parameters)
+        };
+        let cases = [
+            (
+                with(0, 0.0),
+                "venturi parameter d_inlet must be finite and > 0, got 0",
+            ),
+            (
+                with(1, -0.004),
+                "venturi parameter d_throat must be finite and > 0, got -0.004",
+            ),
+            (
+                with(1, 0.011),
+                "venturi parameter d_throat must not exceed d_inlet, got 0.011 and 0.01",
+            ),
+            (
+                with(4, -0.010),
+                "venturi parameter l_throat must be finite and >= 0, got -0.01",
+            ),
+            (
+                with(6, f64::INFINITY),
+                "venturi parameter l_outlet must be finite and >= 0, got inf",
+            ),
+            (
+                build([0.010, 0.004, 0.0, 0.0, 0.0, 0.0, 0.0]),
+                "venturi parameter length must be finite and > 0, got 0",
+            ),
+            (
+                VenturiMeshBuilder::new(0.010, 0.004, 0.020, 0.040, 0.010, 0.060, 0.020)
+                    .with_resolution(usize::MAX, 4)
+                    .build_surface(),
+                "venturi resolution overflows the vertex indices",
+            ),
+        ];
+        for (result, expected) in cases {
+            assert_eq!(result.map(|_| ()).unwrap_err().0, expected);
+        }
+
+        // A straight pipe, and a throat without a length of its own.
+        for mesh in [with(1, 0.010), with(4, 0.0)] {
+            let mut mesh = mesh.unwrap();
+            assert!(mesh.is_watertight());
+            assert!(mesh.signed_volume() > 0.0);
+        }
+    }
+
     #[test]
     fn venturi_produces_non_empty_mesh() {
         let mesh = VenturiMeshBuilder::new(0.010, 0.004, 0.020, 0.040, 0.010, 0.060, 0.020)

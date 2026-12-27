@@ -264,6 +264,61 @@ mod tests {
         );
     }
 
+    /// Issue #316: no periods panicked, a wavelength of zero made NaN vertices,
+    /// and the other cases made a mesh.
+    #[test]
+    fn invalid_serpentine_parameters_are_rejected() {
+        let valid = SerpentineMeshBuilder::new(0.002, 0.005, 0.020);
+        let new = SerpentineMeshBuilder::new;
+        let cases = [
+            (
+                new(0.0, 0.005, 0.020),
+                "serpentine parameter diameter must be finite and > 0, got 0",
+            ),
+            (
+                new(-0.002, 0.005, 0.020),
+                "serpentine parameter diameter must be finite and > 0, got -0.002",
+            ),
+            (
+                new(0.002, 0.005, 0.0),
+                "serpentine parameter wavelength must be finite and > 0, got 0",
+            ),
+            (
+                new(0.002, f64::NAN, 0.020),
+                "serpentine parameter amplitude must be finite and >= 0, got NaN",
+            ),
+            (
+                new(0.002, -0.005, 0.020),
+                "serpentine parameter amplitude must be finite and >= 0, got -0.005",
+            ),
+            (
+                new(0.002, 0.005, 1e308),
+                "serpentine parameter length must be finite and > 0, got inf",
+            ),
+            (
+                valid.clone().with_periods(0),
+                "serpentine needs at least one period",
+            ),
+            (
+                valid.clone().with_periods(usize::MAX),
+                "serpentine resolution overflows the vertex indices",
+            ),
+            (
+                valid.clone().with_resolution(32, usize::MAX),
+                "serpentine resolution overflows the vertex indices",
+            ),
+            (
+                valid.with_resolution(1 << 20, 1 << 10),
+                "serpentine resolution overflows the vertex indices",
+            ),
+        ];
+        for (builder, expected) in cases {
+            assert_eq!(builder.build_surface().map(|_| ()).unwrap_err().0, expected);
+        }
+        let straight = new(0.002, 0.0, 0.020).build_surface().unwrap();
+        assert!(straight.vertices.positions().all(|p| p.y.abs() <= 0.001));
+    }
+
     #[test]
     fn serpentine_produces_non_empty_mesh() {
         let mesh = SerpentineMeshBuilder::new(0.002, 0.005, 0.020)
