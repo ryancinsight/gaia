@@ -246,18 +246,22 @@ fn check(a: &Polygon, b: &Polygon, scale: f64) {
     }
 }
 
+fn assert_near(area: f64, expected: f64) {
+    assert!((area - expected).abs() < 1e-12, "{area}, not {expected}");
+}
+
 /// The reference itself, on areas that can be read off.
 #[test]
 fn trapezoids_add_up_to_known_areas() {
     let square = Polygon::rectangle([0, 0], [2, 2]);
     // |x - 2| + |y - 2| <= 2: a quarter of it is half of the square.
     let diamond = Polygon::star([2, 2], vec![[4, 2], [2, 4], [0, 2], [2, 0]]);
-    assert_eq!(diamond.area(), 8.0);
-    assert_eq!(square.area_in_common(&diamond), 2.0);
-    assert_eq!(diamond.area_in_common(&square), 2.0);
-    assert_eq!(diamond.area_in_common(&diamond), 8.0);
+    assert_near(diamond.area(), 8.0);
+    assert_near(square.area_in_common(&diamond), 2.0);
+    assert_near(diamond.area_in_common(&square), 2.0);
+    assert_near(diamond.area_in_common(&diamond), 8.0);
     let apart = Polygon::rectangle([5, 0], [6, 2]);
-    assert_eq!(diamond.area_in_common(&apart), 0.0);
+    assert_near(diamond.area_in_common(&apart), 0.0);
 }
 
 /// An L without a strip across both of its arms is three pieces, of area 1, 0.4 and 1,
@@ -270,7 +274,7 @@ fn a_strip_cuts_an_l_shape_in_pieces() {
         .extend([[[0, 10], [10, 10], [10, 20]], [[0, 10], [10, 20], [0, 20]]]);
     l_shape.corners = vec![[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]];
     let strip = Polygon::rectangle([-10, 5], [30, 8]);
-    assert_eq!(l_shape.area_in_common(&strip), 60.0);
+    assert_near(l_shape.area_in_common(&strip), 60.0);
     for scale in [1.0, 0.1] {
         check(&l_shape, &strip, scale);
     }
@@ -287,7 +291,7 @@ fn a_plate_without_its_middle_is_two_squares() {
     check(&squares[0], &squares[1], 1.0);
     let meshes = squares.map(|square| square.mesh(1.0));
     let union = csg_boolean_nary(BooleanOp::Union, &meshes).expect("three squares");
-    assert_eq!(union.surface_area(), 3.0);
+    assert_near(union.surface_area(), 3.0);
 }
 
 #[test]

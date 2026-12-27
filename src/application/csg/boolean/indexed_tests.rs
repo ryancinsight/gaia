@@ -588,7 +588,7 @@ fn cylinder_difference_normals_check() {
                             .get(face)
                             .vertices
                             .map(|vertex| result.vertices.position(vertex).coords());
-                        a.dot(b.cross(c))
+                        a.dot(b.cross(*c))
                     })
                     .sum();
                 six_fold / 6.0

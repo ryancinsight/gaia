@@ -67,7 +67,7 @@ pub(super) fn remove_debris(mesh: &mut IndexedMesh, rounding: InputRounding) -> 
     for edge in edges.iter().filter(|edge| edge.is_boundary()) {
         let (from, to) = edge.vertices;
         let length = (mesh.vertices.position(to) - mesh.vertices.position(from)).norm();
-        for face in edge.faces.iter() {
+        for face in &edge.faces {
             pieces[piece_of[face.as_usize()]].rim += length;
         }
     }
