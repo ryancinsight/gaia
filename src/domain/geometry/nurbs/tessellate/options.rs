@@ -1,14 +1,36 @@
 use crate::domain::core::scalar::Scalar;
+use aequitas::systems::si::{quantities::Angle, units::Degree};
 
 // TessellationOptions
 // ---------------------------------------------------------------------------
 
 /// Options controlling curvature-adaptive tessellation.
+///
+/// # Example
+///
+/// ```
+/// use aequitas::systems::si::{quantities::Angle, units::Degree};
+/// use gaia::domain::geometry::nurbs::TessellationOptions;
+///
+/// let options = TessellationOptions::<f64>::new()
+///     .with_angular_tolerance(Angle::from_unit::<Degree>(2.0))
+///     .with_min_segments(8);
+/// assert_eq!(options.angular_tolerance, Angle::from_base(2.0_f64.to_radians()));
+/// ```
+///
+/// A bare number does not say whether it counts degrees or radians, and does not
+/// compile:
+///
+/// ```compile_fail,E0308
+/// use gaia::domain::geometry::nurbs::TessellationOptions;
+///
+/// let options = TessellationOptions::<f64>::new().with_angular_tolerance(2.0);
+/// ```
 #[derive(Clone, Debug)]
 pub struct TessellationOptions<T = f64> {
-    /// Maximum angle (degrees) between adjacent surface/curve normals
-    /// before a cell or segment is subdivided. Default: 5.0.
-    pub max_angle_deg: T,
+    /// Largest angle between adjacent surface normals or curve tangents that
+    /// does not subdivide a cell or segment. Default: 5°.
+    pub angular_tolerance: Angle<T>,
     /// Minimum number of segments per parametric direction (>= 1).
     /// The tessellation always produces at least this many divisions
     /// even on flat faces. Default: 4.
@@ -20,7 +42,7 @@ pub struct TessellationOptions<T = f64> {
 impl<T: Scalar> Default for TessellationOptions<T> {
     fn default() -> Self {
         Self {
-            max_angle_deg: T::from_int(5),
+            angular_tolerance: Angle::from_unit::<Degree>(T::from_int(5)),
             min_segments: 4,
             max_depth: 6,
         }
@@ -34,11 +56,22 @@ impl<T: Scalar> TessellationOptions<T> {
         Self::default()
     }
 
-    /// Set the maximum deviation angle in degrees (builder pattern).
+    /// Set the largest angle between adjacent normals or tangents (builder
+    /// pattern).
     #[must_use]
-    pub fn with_max_angle(mut self, deg: T) -> Self {
-        self.max_angle_deg = deg;
+    pub fn with_angular_tolerance(mut self, angular_tolerance: Angle<T>) -> Self {
+        self.angular_tolerance = angular_tolerance;
         self
+    }
+
+    /// [`with_angular_tolerance`](Self::with_angular_tolerance) in degrees.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_angular_tolerance, which takes an Angle"
+    )]
+    #[must_use]
+    pub fn with_max_angle(self, deg: T) -> Self {
+        self.with_angular_tolerance(Angle::from_unit::<Degree>(deg))
     }
 
     /// Set the minimum number of parameter segments (builder pattern).
