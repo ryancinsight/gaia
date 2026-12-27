@@ -59,6 +59,11 @@ impl Cube {
             depth: s,
         }
     }
+
+    /// Build into the empty `mesh`, with the dimensions in its length unit.
+    pub(crate) fn build_into(&self, mesh: IndexedMesh) -> Result<IndexedMesh, PrimitiveError> {
+        build(self, mesh)
+    }
 }
 
 impl Default for Cube {
@@ -69,11 +74,11 @@ impl Default for Cube {
 
 impl PrimitiveMesh for Cube {
     fn build(&self) -> Result<IndexedMesh, PrimitiveError> {
-        build(self)
+        build(self, IndexedMesh::new())
     }
 }
 
-fn build(cube: &Cube) -> Result<IndexedMesh, PrimitiveError> {
+fn build(cube: &Cube, mut mesh: IndexedMesh) -> Result<IndexedMesh, PrimitiveError> {
     let width = cube.width;
     let height = cube.height;
     let depth = cube.depth;
@@ -84,7 +89,6 @@ fn build(cube: &Cube) -> Result<IndexedMesh, PrimitiveError> {
     }
 
     let region = RegionId::new(1);
-    let mut mesh = IndexedMesh::new();
 
     let origin_x = cube.origin.x;
     let origin_y = cube.origin.y;

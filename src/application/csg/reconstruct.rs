@@ -59,7 +59,7 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 ///
 /// # Returns
 ///
-/// A freshly-built, deduplicated `IndexedMesh`.
+/// A freshly-built, deduplicated `IndexedMesh` in the length unit of `pool`.
 ///
 /// # Panics
 ///
@@ -72,6 +72,8 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
     // Floor at 1e-4 (the default IndexedMesh tolerance).
     let tol = adaptive_reconstruct_tolerance(faces, pool);
     let mut mesh = IndexedMesh::with_tolerance(tol, tol);
+    // `tol` was measured in the pool, so it is in the pool's unit as well.
+    mesh.declare_length_unit(pool.length_unit());
     // hashbrown::HashMap<old VertexId, new VertexId> — capacity-hinted at
     // face count * 3/2 (upper bound on unique vertices for maximally shared
     // topology).  O(face_count) allocation rather than O(pool_len).

@@ -6,12 +6,12 @@
 //! and topology contract from becoming a hidden branch in the indexed API.
 
 use crate::domain::geometry::aabb::Aabb;
-use crate::domain::geometry::primitives::{Cube, PrimitiveMesh};
+use crate::domain::geometry::primitives::Cube;
 use crate::domain::mesh::IndexedMesh;
 use eunomia::FloatElement;
 
 /// Reconstruct the exact union when both inputs combine into one rectangular
-/// prism.
+/// prism. Both must be in the same unit, which is also that of the union.
 pub(super) fn rectangular_prism_union(
     mesh_a: &IndexedMesh,
     mesh_b: &IndexedMesh,
@@ -56,7 +56,7 @@ pub(super) fn rectangular_prism_union(
         height: extent.y,
         depth: extent.z,
     }
-    .build()
+    .build_into(IndexedMesh::with_length_unit(mesh_a.length_unit()))
     .expect("invariant: a validated rectangular-prism union has positive finite extents");
     for face in result.faces.iter_mut() {
         face.region = region;
