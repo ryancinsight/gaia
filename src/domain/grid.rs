@@ -415,9 +415,10 @@ mod tests {
     use super::*;
     use aequitas::systems::si::units::CubicMillimeter;
 
-    /// Cell-sum volume in mm³, the cube of a grid's default unit: `signed_volume()` sums boundary faces, which is not
-    /// the volume of a tetrahedral partition — sum the canonical per-cell
-    /// measurements instead (all cells must measure finite and positive).
+    /// Cell-sum volume in mm³, the cube of a grid's default unit.
+    /// `signed_volume()` sums boundary faces, which is not the volume of a
+    /// tetrahedral partition — sum the canonical per-cell measurements instead
+    /// (all cells must measure finite and positive).
     fn total_cell_volume(mesh: &IndexedMesh<f64>) -> f64 {
         use crate::application::quality::tetrahedron::cell_tetrahedron_quality;
         let mut total = 0.0;
