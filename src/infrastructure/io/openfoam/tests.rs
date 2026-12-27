@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
 use crate::domain::mesh::MeshBuilder;
 use crate::test_support::assert_rejects;
@@ -182,4 +183,31 @@ fn empty_mesh_returns_error() {
     let dir = std::env::temp_dir().join("gaia_of_test_empty");
     let result = write_openfoam_polymesh(&mesh, &dir, &[]);
     assert_rejects(&result, "cannot write empty mesh to OpenFOAM format");
+}
+
+/// `OpenFOAM` reads `points` in metres. A mesh in metres is written to the bit.
+#[test]
+fn points_are_written_in_metres() {
+    fn points(mesh: &IndexedMesh) -> Vec<f64> {
+        let dir = std::env::temp_dir().join("gaia_of_test_metres");
+        write_openfoam_polymesh(mesh, &dir, &[]).unwrap();
+        let content = std::fs::read_to_string(dir.join("points")).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        content
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix('(')?.strip_suffix(')'))
+            .flat_map(str::split_whitespace)
+            .map(|number| number.parse().unwrap())
+            .collect()
+    }
+
+    let mut mesh = tet_mesh();
+    mesh.vertices
+        .set_position(VertexId::new(1), Point3r::new(2.5, 0.0, 0.0));
+    let millimetres = points(&mesh);
+    assert_eq!(millimetres.len(), 12);
+    assert_eq!(millimetres[3..6], [0.0025, 0.0, 0.0]);
+
+    mesh.declare_length_unit(LengthUnit::METRE);
+    assert_eq!(points(&mesh)[3..6], [2.5, 0.0, 0.0]);
 }

@@ -1,13 +1,13 @@
 //! Closed-tube construction for branching channel operands.
 //!
-//! This leaf owns the ring frame, cap regions, and snap-cell policy shared by
-//! the parent and daughter tube operands. The branching module owns only the
+//! This leaf owns the ring frame and cap regions shared by the parent and
+//! daughter tube operands. The branching module owns only the
 //! topology and Boolean composition of those operands.
 
 use crate::domain::core::index::RegionId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
-use crate::infrastructure::storage::vertex_pool::DEFAULT_MESH_CELL_SIZE;
 use eunomia::FloatElement;
 
 pub(super) const ANGULAR_SEGMENTS: usize = 32;
@@ -31,6 +31,8 @@ fn add_tube_wall_band(
 }
 
 /// Build one closed, region-labelled tube operand for a branch composition.
+///
+/// Lengths are in metres, and so is the mesh.
 #[expect(
     clippy::too_many_arguments,
     reason = "tube geometry requires origin, direction, radius, step count, and allocation hints — no natural grouping without obscuring the geometric meaning"
@@ -45,18 +47,10 @@ pub(super) fn build_closed_tube(
     vertex_capacity: usize,
     face_capacity: usize,
 ) -> IndexedMesh {
-    // Keep the default snap cell for ordinary channels. When a
-    // circumferential edge is smaller than that cell, shrink only this
-    // operand's cell so adjacent ring vertices remain distinct.
-    let angular_edge =
-        2.0 * radius * (std::f64::consts::PI / f64::from_count(ANGULAR_SEGMENTS)).sin();
-    let cell_size = if angular_edge < DEFAULT_MESH_CELL_SIZE {
-        angular_edge * 0.25
-    } else {
-        DEFAULT_MESH_CELL_SIZE
-    };
-    let mut mesh =
-        IndexedMesh::with_capacity_and_cell_size(vertex_capacity, face_capacity, 0, cell_size);
+    // Every vertex below is its own, so none is welded: tubes of any size keep
+    // their rings.
+    let mut mesh = IndexedMesh::with_capacity(vertex_capacity, face_capacity, 0);
+    mesh.convert_to_length_unit(LengthUnit::METRE);
     let (ox, oy, oz) = origin;
     let (dx, dy, dz) = dir;
     let len = (dx * dx + dy * dy + dz * dz).sqrt();
@@ -99,7 +93,7 @@ pub(super) fn build_closed_tube(
             let normal_x = cos_t * ex + sin_t * fx;
             let normal_y = cos_t * ey + sin_t * fy;
             let normal_z = cos_t * ez + sin_t * fz;
-            let vid = mesh.add_vertex(
+            let vid = mesh.add_vertex_unique_deferred(
                 Point3r::new(
                     cx + radius * normal_x,
                     cy + radius * normal_y,
@@ -118,7 +112,8 @@ pub(super) fn build_closed_tube(
     }
 
     // Inlet cap (starts at t=0, normal = -dir).
-    let inlet_center = mesh.add_vertex(Point3r::new(ox, oy, oz), Vector3r::new(-udx, -udy, -udz));
+    let inlet_center =
+        mesh.add_vertex_unique_deferred(Point3r::new(ox, oy, oz), Vector3r::new(-udx, -udy, -udz));
     let inlet_region = RegionId::from_usize(1);
     for ia in 0..ANGULAR_SEGMENTS {
         let ia1 = (ia + 1) % ANGULAR_SEGMENTS;
@@ -130,7 +125,7 @@ pub(super) fn build_closed_tube(
     }
 
     // Outlet cap (ends at t=1, normal = dir).
-    let outlet_center = mesh.add_vertex(
+    let outlet_center = mesh.add_vertex_unique_deferred(
         Point3r::new(ox + dx, oy + dy, oz + dz),
         Vector3r::new(udx, udy, udz),
     );

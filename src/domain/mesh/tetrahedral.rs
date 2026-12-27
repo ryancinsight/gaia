@@ -11,6 +11,7 @@ use leto::geometry::Point3;
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{FaceId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::predicates::{orient_3d_pts, Orientation};
 use crate::domain::mesh::IndexedMesh;
@@ -149,6 +150,16 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
             ),
             face_registry: FaceRegistry::with_capacity(cell_capacity),
         }
+    }
+
+    /// Build in `unit` instead of millimetres.
+    ///
+    /// The weld distance stays the length it was. So does what has been added
+    /// before; coordinates added from here on are in `unit`.
+    #[must_use]
+    pub fn with_length_unit(mut self, unit: LengthUnit) -> Self {
+        self.mesh.convert_to_length_unit(unit);
+        self
     }
 
     /// Add a vertex by position and return its welded identifier.

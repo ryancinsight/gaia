@@ -10,6 +10,7 @@ use crate::domain::core::index::VertexId;
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
+use std::borrow::Cow;
 
 /// High-level binary boolean operation on two [`IndexedMesh`] objects.
 ///
@@ -32,6 +33,11 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 /// For three or more operands, prefer [`csg_boolean_nary`] to avoid error
 /// accumulation from repeated binary operations.
 ///
+/// # Units
+///
+/// The result is in the length unit of `mesh_a`. If `mesh_b` is in another one, a
+/// converted copy of it is used; operands in the same unit are not copied.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::EmptyBooleanResult`] if no surface survives the
@@ -42,6 +48,8 @@ pub fn csg_boolean(
     mesh_a: &IndexedMesh,
     mesh_b: &IndexedMesh,
 ) -> MeshResult<IndexedMesh> {
+    let unit = mesh_a.length_unit();
+    let mesh_b = &*mesh_b.in_length_unit(unit);
     if op == BooleanOp::Union
         && let Some(union) =
             super::super::rectangular_prism::rectangular_prism_union(mesh_a, mesh_b)
@@ -62,7 +70,7 @@ pub fn csg_boolean(
         &mut combined,
     )?;
     postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
-        .map(|mesh| denormalize_result(mesh, transform))
+        .map(|mesh| denormalize_result(mesh, transform, unit))
 }
 
 /// Compute an indexed Boolean across an arbitrary number of meshes using the
@@ -152,6 +160,11 @@ pub fn csg_boolean(
 /// * `meshes` — The operand meshes. For [`BooleanOp::Difference`], the first
 ///   mesh is the minuend and all subsequent meshes are subtrahends.
 ///
+/// # Units
+///
+/// The result is in the length unit of the first mesh. Meshes in another one are
+/// used as converted copies; those in the same unit are not copied.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::EmptyBooleanResult`] if `meshes` is empty, or
@@ -167,7 +180,12 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         return Ok(meshes[0].clone());
     }
 
-    let transform = normalization_transform(meshes.iter());
+    let unit = meshes[0].length_unit();
+    let meshes: Vec<Cow<'_, IndexedMesh>> = meshes
+        .iter()
+        .map(|mesh| mesh.in_length_unit(unit))
+        .collect();
+    let transform = normalization_transform(meshes.iter().map(|mesh| &**mesh));
     let mut combined = VertexPool::for_csg_with_scale(1.0);
     let face_soups: Vec<Vec<FaceData>> = meshes
         .iter()
@@ -182,7 +200,7 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         &mut combined,
     )?;
     postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
-        .map(|mesh| denormalize_result(mesh, transform))
+        .map(|mesh| denormalize_result(mesh, transform, unit))
 }
 
 /// Weld one operand's vertices into the shared Boolean pool, in the

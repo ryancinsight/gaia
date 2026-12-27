@@ -38,6 +38,13 @@
 //! default) and `VertexPool<f32>` (GPU staging) compile to zero-overhead
 //! monomorphised code.
 //!
+//! ## Unit of length
+//!
+//! Positions, the cell size and the weld tolerance are lengths in one unit,
+//! [`VertexPool::length_unit`]. The pool holds everything a mesh states in that
+//! unit, so the pool is what carries it: a copy, an empty clone or a pool moved
+//! into another mesh takes its unit along.
+//!
 //! ## Exactness Mandate
 //!
 //! **Snap-rounding mode** uses pure integer grid-cell comparison — no
@@ -48,11 +55,12 @@
 //! proximity).  This gives reproducible, order-independent results.
 
 use crate::domain::core::index::VertexId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use hashbrown::HashMap;
 use leto::geometry::{Point3, Vector3};
 
-/// Default snap-rounding cell for millifluidic surface meshes.
+/// Default snap-rounding cell for millifluidic surface meshes, in millimetres.
 pub const DEFAULT_MESH_CELL_SIZE: f64 = 1.0e-4;
 
 // ── VertexData<T> ────────────────────────────────────────────────────────────
@@ -240,10 +248,15 @@ pub struct VertexPool<T: Scalar = f64> {
     /// When `Some(tol_sq)`, `insert_or_weld` performs a distance check in the
     /// 27-neighbour cell neighbourhood instead of a single-cell hash lookup.
     tolerance_sq: Option<T>,
+    /// The unit of the positions, the cell size and the tolerance.
+    length_unit: LengthUnit,
 }
 
 impl<T: Scalar> VertexPool<T> {
     /// Create a new vertex pool in pure snap-rounding mode.
+    ///
+    /// A new pool is in millimetres, whichever constructor makes it. See
+    /// [`Self::declare_length_unit`] and [`Self::convert_to_length_unit`].
     pub fn new(cell_size: T) -> Self {
         Self {
             vertices: Vec::new(),
@@ -251,12 +264,13 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: None,
+            length_unit: LengthUnit::MILLIMETRE,
         }
     }
 
     /// Create a new vertex pool in tolerance-based welding mode.
     ///
-    /// Points within `tolerance` mm of an existing vertex are welded to it.
+    /// Points within `tolerance` of an existing vertex are welded to it.
     /// Internally uses a spatial hash grid with `cell_size = tolerance` and
     /// checks all 27 neighbouring cells for a distance match.
     pub fn with_tolerance(cell_size: T, tolerance: T) -> Self {
@@ -266,6 +280,7 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: Some(tolerance * tolerance),
+            length_unit: LengthUnit::MILLIMETRE,
         }
     }
 
@@ -277,6 +292,7 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: None,
+            length_unit: LengthUnit::MILLIMETRE,
         }
     }
 
@@ -288,6 +304,7 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
             tolerance_sq: Some(tolerance * tolerance),
+            length_unit: LengthUnit::MILLIMETRE,
         }
     }
 
@@ -349,9 +366,9 @@ impl<T: Scalar> VertexPool<T> {
         Self::with_tolerance(tol, tol)
     }
 
-    /// Create an empty clone with the exact same `cell_size` and `tolerance_sq`
-    /// settings as this pool. Useful for reconstructing a mesh without regressing
-    /// to default scalar tolerances.
+    /// Create an empty clone with the exact same `cell_size`, `tolerance_sq` and
+    /// length unit as this pool. Useful for reconstructing a mesh without
+    /// regressing to default scalar tolerances.
     #[must_use]
     pub fn empty_clone(&self) -> Self {
         Self {
@@ -360,11 +377,12 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: self.inv_cell_size,
             tolerance_sq: self.tolerance_sq,
+            length_unit: self.length_unit,
         }
     }
 
-    /// Create an empty clone with the exact same `cell_size` and `tolerance_sq`
-    /// settings, reserving capacity in both vertices and spatial hash.
+    /// Create an empty clone with the exact same `cell_size`, `tolerance_sq` and
+    /// length unit, reserving capacity in both vertices and spatial hash.
     #[must_use]
     pub fn empty_clone_with_capacity(&self, capacity: usize) -> Self {
         Self {
@@ -373,7 +391,43 @@ impl<T: Scalar> VertexPool<T> {
             hashed: 0,
             inv_cell_size: self.inv_cell_size,
             tolerance_sq: self.tolerance_sq,
+            length_unit: self.length_unit,
         }
+    }
+
+    /// The unit of the positions, the cell size and the weld tolerance.
+    #[must_use]
+    #[inline]
+    pub fn length_unit(&self) -> LengthUnit {
+        self.length_unit
+    }
+
+    /// State the unit the numbers in this pool are in. **No number changes**, so
+    /// the geometry takes another size.
+    ///
+    /// For numbers that were in `unit` all along, such as the vertices of a file
+    /// that does not say. The cell size and the tolerance are among them: the
+    /// default of `1e-4` is 100 nm in millimetres and 0.1 mm in metres. To
+    /// start a pool in another unit with the same weld distance, call
+    /// [`Self::convert_to_length_unit`] on the empty pool.
+    pub fn declare_length_unit(&mut self, unit: LengthUnit) {
+        self.length_unit = unit;
+    }
+
+    /// State the same geometry in `unit`. **The numbers change**: positions, the
+    /// cell size and the tolerance, and nothing else, for nothing else in the
+    /// pool is a length.
+    ///
+    /// Does nothing if the pool is in `unit` already.
+    pub fn convert_to_length_unit(&mut self, unit: LengthUnit) {
+        let current = std::mem::replace(&mut self.length_unit, unit);
+        if current == unit {
+            return;
+        }
+        for vertex in &mut self.vertices {
+            vertex.position = current.convert_point(&vertex.position, unit);
+        }
+        self.rescale_spatial_hash(<T as Scalar>::from_f64(current.convert(1.0, unit)));
     }
 
     /// Number of unique vertices.

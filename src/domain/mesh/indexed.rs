@@ -10,6 +10,7 @@ use leto::geometry::{Point3, Vector3};
 // =========================================================================
 
 use crate::domain::core::index::{FaceId, RegionId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::topology::Cell;
 use crate::infrastructure::storage::attribute::AttributeStore;
@@ -18,6 +19,7 @@ use crate::infrastructure::storage::face_store::FaceStore;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use crate::infrastructure::storage::vertex_pool::DEFAULT_MESH_CELL_SIZE;
 use hashbrown::HashMap;
+use std::borrow::Cow;
 
 /// A deduplicated, indexed triangle surface mesh — generic over scalar `T`.
 ///
@@ -36,6 +38,34 @@ use hashbrown::HashMap;
 /// - `FaceStore` — indexed triangles with region tags
 /// - `EdgeStore` — persistent adjacency (rebuilt on demand)
 /// - `AttributeStore` — named per-face scalar channels
+///
+/// # Unit of length
+///
+/// [`Self::length_unit`] says what the coordinates count. A new mesh is in
+/// millimetres, as the primitives are; the channel builders make metres. Writers
+/// use it to give a file its real size, and Booleans to bring operands together.
+///
+/// | To | Call | Coordinates | Geometry |
+/// |----|------|-------------|----------|
+/// | say what the numbers are | [`Self::declare_length_unit`] | stay | takes another size |
+/// | state it in another unit | [`Self::convert_to_length_unit`] | change | stays |
+///
+/// ```
+/// use aequitas::systems::si::units::{Meter, Millimeter};
+/// use gaia::domain::geometry::primitives::{Cube, PrimitiveMesh};
+/// use gaia::LengthUnit;
+///
+/// let mut mesh = Cube::centred(10.0).build().unwrap();
+/// assert_eq!(mesh.length_unit(), LengthUnit::of::<Millimeter>());
+///
+/// // The same cube of 10 mm, now 0.01 m.
+/// mesh.convert_to_length_unit(LengthUnit::of::<Meter>());
+/// assert_eq!(mesh.bounding_box().max.x, 0.005);
+///
+/// // Another cube, of 0.01 mm.
+/// mesh.declare_length_unit(LengthUnit::of::<Millimeter>());
+/// assert_eq!(mesh.bounding_box().max.x, 0.005);
+/// ```
 #[derive(Clone)]
 pub struct IndexedMesh<T: Scalar = f64> {
     /// Deduplicated vertex positions and normals.
@@ -53,7 +83,7 @@ pub struct IndexedMesh<T: Scalar = f64> {
 }
 
 impl<T: Scalar> IndexedMesh<T> {
-    /// Create an empty mesh with default millifluidic tolerances.
+    /// Create an empty mesh in millimetres with default millifluidic tolerances.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -67,6 +97,18 @@ impl<T: Scalar> IndexedMesh<T> {
             cells: Vec::new(),
             boundary_labels: HashMap::new(),
         }
+    }
+
+    /// Create an empty mesh in `unit` with default millifluidic tolerances.
+    ///
+    /// Its weld tolerance is the 1e-4 mm of [`Self::new`], stated in `unit`. A
+    /// mesh that is declared to be in metres after [`Self::new`] would weld all
+    /// that is within 0.1 mm.
+    #[must_use]
+    pub fn with_length_unit(unit: LengthUnit) -> Self {
+        let mut mesh = Self::new();
+        mesh.convert_to_length_unit(unit);
+        mesh
     }
 
     /// Create with explicit exact grid cell size.
@@ -159,8 +201,8 @@ impl<T: Scalar> IndexedMesh<T> {
     }
 
     /// Create an empty clone of this mesh that preserves exactly the same
-    /// `VertexPool` scalar tolerances (`inv_cell_size` and `tolerance_sq`),
-    /// but drops all vertices, faces, and attributes.
+    /// `VertexPool` scalar tolerances (`inv_cell_size` and `tolerance_sq`) and
+    /// length unit, but drops all vertices, faces, and attributes.
     #[must_use]
     pub fn empty_clone(&self) -> Self {
         Self {
@@ -185,6 +227,46 @@ impl<T: Scalar> IndexedMesh<T> {
             cells: Vec::new(),
             boundary_labels: HashMap::with_capacity(face_capacity),
         }
+    }
+
+    // ── Unit of length ────────────────────────────────────────────────────
+
+    /// The unit of the coordinates, the weld cell and the weld tolerance.
+    #[must_use]
+    #[inline]
+    pub fn length_unit(&self) -> LengthUnit {
+        self.vertices.length_unit()
+    }
+
+    /// State the unit the coordinates are in. **No number changes**, so the
+    /// geometry takes another size.
+    ///
+    /// For coordinates that were in `unit` all along, such as those read from
+    /// an STL file, which does not say. The weld tolerance is one of the
+    /// numbers; start from [`Self::with_length_unit`] to build a mesh in `unit`.
+    pub fn declare_length_unit(&mut self, unit: LengthUnit) {
+        self.vertices.declare_length_unit(unit);
+    }
+
+    /// State the same geometry in `unit`. **The numbers change**: coordinates,
+    /// weld cell and weld tolerance.
+    ///
+    /// Attributes are left alone, for the mesh does not know what they measure.
+    /// Does nothing if the mesh is in `unit` already.
+    pub fn convert_to_length_unit(&mut self, unit: LengthUnit) {
+        self.vertices.convert_to_length_unit(unit);
+    }
+
+    /// This mesh stated in `unit`: itself, or a converted copy if it is in
+    /// another one.
+    #[must_use]
+    pub fn in_length_unit(&self, unit: LengthUnit) -> Cow<'_, Self> {
+        if self.length_unit() == unit {
+            return Cow::Borrowed(self);
+        }
+        let mut mesh = self.clone();
+        mesh.convert_to_length_unit(unit);
+        Cow::Owned(mesh)
     }
 
     // ── Vertex operations ─────────────────────────────────────────────────
@@ -333,9 +415,12 @@ impl<T: Scalar> IndexedMesh<T> {
     /// This removes all interior volumetric cells and perfectly isolates the structural hull.
     /// Returns an independent, unlinked mesh containing only the outer topologically closed shell,
     /// suitable for outward normal alignment (`orient_outward`) and `.stl` visualization export.
+    ///
+    /// It has the unit and the weld tolerance of this mesh. Its vertices are
+    /// this mesh's own, none welded to another.
     #[must_use = "returns a detached boundary-only mesh"]
     pub fn extract_boundary_mesh(&self) -> Self {
-        let mut b_mesh = Self::new();
+        let mut b_mesh = self.empty_clone();
         let b_faces = self.boundary_faces();
         let mut old_to_new_vid = vec![None; self.vertices.len()];
 
@@ -348,7 +433,10 @@ impl<T: Scalar> IndexedMesh<T> {
                 *new_vid = if let Some(new_vid) = old_to_new_vid[old_idx] {
                     new_vid
                 } else {
-                    let inserted_vid = b_mesh.add_vertex_pos(*self.vertices.position(old_vid));
+                    let inserted_vid = b_mesh.add_vertex_unique_deferred(
+                        *self.vertices.position(old_vid),
+                        Vector3::zeros(),
+                    );
                     old_to_new_vid[old_idx] = Some(inserted_vid);
                     inserted_vid
                 };

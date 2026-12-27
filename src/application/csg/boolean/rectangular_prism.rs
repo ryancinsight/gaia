@@ -6,12 +6,12 @@
 //! and topology contract from becoming a hidden branch in the indexed API.
 
 use crate::domain::geometry::aabb::Aabb;
-use crate::domain::geometry::primitives::{Cube, PrimitiveMesh};
+use crate::domain::geometry::primitives::Cube;
 use crate::domain::mesh::IndexedMesh;
 use eunomia::FloatElement;
 
 /// Reconstruct the exact union when both inputs combine into one rectangular
-/// prism.
+/// prism. Both must be in the same unit, which is also that of the union.
 pub(super) fn rectangular_prism_union(
     mesh_a: &IndexedMesh,
     mesh_b: &IndexedMesh,
@@ -44,8 +44,7 @@ pub(super) fn rectangular_prism_union(
     };
     let overlap_volume = bounding_box_volume(&overlap).max(0.0);
     let set_volume = bounding_box_volume(&bb_a) + bounding_box_volume(&bb_b) - overlap_volume;
-    let volume_tolerance = 64.0 * f64::EPSILON * union_volume.max(set_volume).max(1.0);
-    if (union_volume - set_volume).abs() > volume_tolerance {
+    if (union_volume - set_volume).abs() > volume_rounding(&union) {
         return None;
     }
 
@@ -56,7 +55,7 @@ pub(super) fn rectangular_prism_union(
         height: extent.y,
         depth: extent.z,
     }
-    .build()
+    .build_into(IndexedMesh::with_length_unit(mesh_a.length_unit()))
     .expect("invariant: a validated rectangular-prism union has positive finite extents");
     for face in result.faces.iter_mut() {
         face.region = region;
@@ -117,9 +116,24 @@ fn is_rectangular_prism(mesh: &IndexedMesh, bounds: &Aabb) -> bool {
         volume + a.dot(b.cross(c)) / 6.0
     });
     let expected_volume = bounding_box_volume(bounds);
-    let volume_tolerance =
-        64.0 * f64::from_count(mesh.faces.len()) * f64::EPSILON * expected_volume.max(1.0);
+    let volume_tolerance = f64::from_count(mesh.faces.len()) * volume_rounding(bounds);
     (signed_volume.abs() - expected_volume).abs() <= volume_tolerance
+}
+
+/// What rounded coordinates can do to a volume measured within `bounds`.
+///
+/// Each coordinate is off by at most half an ulp of the largest one, which moves
+/// a side of the box by that much and its volume by that times the area of the
+/// side. Being a volume itself, the bound does not depend on the unit of length:
+/// an absolute one took two cubes of 10 µm, apart, for one box in metres.
+fn volume_rounding(bounds: &Aabb) -> f64 {
+    let extent = bounds.max - bounds.min;
+    let largest = [bounds.min, bounds.max]
+        .into_iter()
+        .flat_map(|corner| [corner.x, corner.y, corner.z])
+        .fold(0.0_f64, |largest, coordinate| largest.max(coordinate.abs()));
+    let sides = extent.x * extent.y + extent.y * extent.z + extent.z * extent.x;
+    64.0 * f64::EPSILON * largest * sides
 }
 
 fn bounding_box_volume(bounds: &Aabb) -> f64 {

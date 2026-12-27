@@ -25,6 +25,11 @@ use super::parse;
 /// Emits `v` (position), `vn` (normal), and `f` (face) records.
 /// OBJ uses 1-based indexing.
 ///
+/// # Units
+///
+/// OBJ does not state a unit. Coordinates are written as stored, in the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::Io`] if writing any OBJ record to `writer` fails.
@@ -75,6 +80,9 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// polygon exactly, convex or not, and are wound the same way. A polygon that
 /// crosses itself has no such covering; the triangles then keep its outline and
 /// its vector area. The cost is `O(n log n)` in the size of the face either way.
+///
+/// The mesh is in millimetres. If the file was in another unit, say so with
+/// [`declare_length_unit`](IndexedMesh::declare_length_unit).
 ///
 /// # Strictness
 ///

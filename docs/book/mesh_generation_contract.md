@@ -89,8 +89,8 @@ numerical predicates, then mapped back afterward. Operands inside that band
 retain their original coordinates and are borrowed rather than cloned, so
 exact decimal coplanarity in common axis-aligned solids is preserved without
 an extra operand allocation. Only the out-of-band path owns transformed
-operand storage. Tube walls use outward winding, and small circumferential
-edges select a smaller local snap cell so they cannot weld together. The
+operand storage. Tube walls use outward winding, and no vertex of a ring is
+welded to another, however small the tube. The
 resulting bifurcation and trifurcation meshes are watertight and retain every
 daughter outlet region.
 

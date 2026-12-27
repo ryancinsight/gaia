@@ -2,8 +2,30 @@
 
 ## [Unreleased]
 
+### Breaking
+
+- [major] A GLB file of a mesh in millimetres is 1000 times smaller. glTF defines
+  every distance as metres, and `write_glb` now converts to them from the unit
+  of the mesh; a cube of 10 mm used to open as one of 10 m. Remove any scale of
+  0.001 applied to these files. A mesh in metres that no gaia builder made has
+  to say so with `declare_length_unit`, or it comes out 1000 times too small.
+  See [#281](https://github.com/ryancinsight/gaia/issues/281).
+- [major] `write_openfoam_polymesh` converts `points` to metres in the same way.
+  Leave out the `transformPoints` that did it.
+- [major] `SweepMesher` puts a `ChannelProfile` into the pool in the unit of the
+  pool, millimetres by default. It used to add the profile in metres whatever
+  the path was in, so a channel of 1 mm along a path in millimetres was 1 µm
+  wide. For a path in metres, call `convert_to_length_unit` on the empty pool.
+- [major] The serpentine and Venturi builders return a `BuildError` for
+  parameters without a geometry: a diameter, wavelength or total length that is
+  not above zero, a negative amplitude or section length, a throat wider than
+  its inlet, no periods, or more vertices than a mesh can index. They used to
+  panic or return a mesh, with NaN vertices in some cases.
+  See [#316](https://github.com/ryancinsight/gaia/issues/316).
+
 ### Changed
 
+- Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
 - `CellQualityReport` has a new field, `folded_face_count`, and is
   `#[non_exhaustive]`: code outside the crate can no longer build one or match it
   without `..`, and later fields will not break it. `high_skewness_count` counts
@@ -39,6 +61,24 @@
 
 ### Fixed
 
+- `write_3mf` states the unit of the mesh in the `unit` attribute instead of
+  `millimeter` for all. A channel of 1 mm, which is built in metres, came out as
+  1 µm.
+- The serpentine and Venturi builders keep every vertex of their rings. The weld
+  distance of 1e-4 mm was applied to their coordinates in metres as 0.1 mm: at 32
+  segments a channel of 1 mm kept 16 vertices per ring and one of 0.1 mm a single
+  one, so solvers now get more vertices for channels below 1.02 mm. Tubes of the
+  branching builder between 1.02 and 1.8 mm could lose some as well. Where no
+  vertex was lost the meshes are the same to the bit, and building one takes
+  about a tenth of the time.
+  See [#316](https://github.com/ryancinsight/gaia/issues/316).
+- `extract_boundary_mesh` and `CsgNode::Transform` keep the vertices and the weld
+  tolerance of their mesh. They welded again at 1e-4, which collapsed meshes in
+  metres and those with details below that. The boundary of a mesh with 80k
+  vertices takes 2.3 ms instead of 31 ms.
+- The union of two boxes compares volumes within a bound that has the unit of a
+  volume. The bound of 1.4e-14 was a number, and in metres it took two cubes of
+  10 µm that stand apart for one box around both.
 - `IndexedMesh::orient_outward` orients each shell by its own volume. It judged
   a shell by one face, the one farthest along `x`, whose normal may point to
   `−x`, and corrected all shells together if the total volume was negative. Two
@@ -184,7 +224,7 @@
 - `write_glb` writes `NORMAL` at unit length, and leaves it out when a vertex has
   no normal. A mesh without faces is a valid asset without a mesh, and a
   position that is not finite as `f32` is an error. The Khronos validator
-  rejected the previous files. Coordinates are still written unscaled.
+  rejected the previous files.
   See [#281](https://github.com/ryancinsight/gaia/issues/281).
 - `inspect_stl` loads files through the library, so a binary STL whose header
   starts with `solid` is read as binary and the counts describe the welded mesh
@@ -223,6 +263,19 @@
 
 ### Added
 
+- An `IndexedMesh` carries the unit of its coordinates. `length_unit` tells it,
+  `declare_length_unit` states it and changes no number, and
+  `convert_to_length_unit` scales coordinates and weld tolerance and keeps the
+  shape. `LengthUnit::of::<Millimeter>()` makes an aequitas unit of length a
+  value. A mesh is in millimetres, as the primitives are, unless a channel builder
+  made it in metres or it is started with `with_length_unit`, which `MeshBuilder`,
+  `TetrahedralMeshBuilder` and `StructuredGridBuilder` have too. Meshes made from
+  a mesh keep its unit. Booleans convert their operands to the unit of the first,
+  without a copy if they are in it already.
+  See [#281](https://github.com/ryancinsight/gaia/issues/281) and
+  [#316](https://github.com/ryancinsight/gaia/issues/316).
+- `write_dxf` states the unit of the mesh in the header variable `$INSUNITS`.
+- `ChannelProfile::generate_points_in` gives the points of a profile in any unit.
 - `gaia_cartesian::AffineGridFrame` places a lattice with any invertible
   direction matrix and keeps the inverse, with typed `position_from_index`,
   `index_from_position` and `displacement_from_offset`. The orthonormal frame

@@ -46,6 +46,9 @@ pub enum CsgNode {
         right: Box<CsgNode>,
     },
     /// Apply a rigid-body transform to the sub-tree result.
+    ///
+    /// The translation is in the length unit of that result, which is the unit of
+    /// its first operand.
     Transform {
         /// Sub-tree.
         node: Box<CsgNode>,
@@ -140,9 +143,12 @@ impl CsgNode {
 }
 
 /// Apply a rigid-body `Isometry3` transform to all vertices of a mesh.
+///
+/// The result has the unit and the weld tolerance of `mesh`. A rigid motion keeps
+/// distinct vertices distinct, so none is welded.
 fn transform_mesh(mesh: &IndexedMesh, iso: &Isometry3<f64>) -> IndexedMesh {
     use crate::domain::core::index::VertexId;
-    let mut new_mesh = IndexedMesh::new();
+    let mut new_mesh = mesh.empty_clone_with_capacity(mesh.vertex_count(), mesh.face_count());
     let mut remap = vec![None; mesh.vertices.len()];
 
     for face in mesh.faces.iter() {
@@ -154,7 +160,7 @@ fn transform_mesh(mesh: &IndexedMesh, iso: &Isometry3<f64>) -> IndexedMesh {
             } else {
                 let pos = iso * *mesh.vertices.position(vid);
                 let nrm = iso.rotation * *mesh.vertices.normal(vid);
-                let id = new_mesh.add_vertex(pos, nrm);
+                let id = new_mesh.add_vertex_unique_deferred(pos, nrm);
                 remap[idx] = Some(id);
                 id
             };

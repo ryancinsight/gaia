@@ -12,6 +12,7 @@
 //! Boolean union â€” all operating natively in `f64`.  Parametrising `T` would
 //! silently zero-out geometry via `unwrap_or(0.0)` on conversion failure.
 
+use crate::application::channel::parameters::require_positive;
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
 use crate::domain::mesh::IndexedMesh;
@@ -21,7 +22,8 @@ mod tube;
 
 /// Builds a branching (bifurcation) flow passage mesh.
 ///
-/// All length/geometry parameters are in metres (`f64`).
+/// All length/geometry parameters are in metres (`f64`). The mesh is in metres and
+/// says so ([`IndexedMesh::length_unit`]).
 #[derive(Clone, Debug)]
 pub struct BranchingMeshBuilder {
     /// Parent tube diameter (m).
@@ -257,20 +259,15 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
 }
 
 fn validate_parameters(b: &BranchingMeshBuilder) -> Result<(), BuildError> {
-    let dimensions = [
-        ("d_parent", b.d_parent),
-        ("l_parent", b.l_parent),
-        ("d_daughter", b.d_daughter),
-        ("l_daughter", b.l_daughter),
-    ];
-    if let Some((name, value)) = dimensions
-        .into_iter()
-        .find(|(_, value)| !value.is_finite() || *value <= 0.0)
-    {
-        return Err(BuildError(format!(
-            "branching parameter {name} must be finite and > 0, got {value}"
-        )));
-    }
+    require_positive(
+        "branching",
+        &[
+            ("d_parent", b.d_parent),
+            ("l_parent", b.l_parent),
+            ("d_daughter", b.d_daughter),
+            ("l_daughter", b.l_daughter),
+        ],
+    )?;
     if !b.branching_angle.is_finite()
         || b.branching_angle <= 0.0
         || b.branching_angle >= std::f64::consts::FRAC_PI_2

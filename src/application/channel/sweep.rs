@@ -26,6 +26,10 @@ pub enum SweepError {
 }
 
 /// Sweep mesher: sweeps a 2D profile along a 3D path.
+///
+/// The profile is made of typed lengths and is converted to the unit of the pool
+/// ([`VertexPool::length_unit`]), millimetres unless the pool says otherwise. The
+/// path is bare numbers, which have to be in that unit.
 pub struct SweepMesher {
     /// Whether to cap the start of the sweep.
     pub cap_start: bool,
@@ -95,7 +99,7 @@ impl SweepMesher {
         vertex_pool: &mut VertexPool,
         region: RegionId,
     ) -> Vec<FaceData> {
-        let profile_pts = profile.generate_points();
+        let profile_pts = profile.generate_points_in(vertex_pool.length_unit());
         let frames = path.compute_frames();
         let n_profile = profile_pts.len();
         let n_stations = frames.len();

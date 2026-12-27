@@ -381,6 +381,10 @@ pub fn read_stl<R: Read>(mut reader: R) -> MeshResult<IndexedMesh> {
 /// The format is that of [`StlFormat::detect`], and anything that is not binary
 /// is attempted as ASCII. All faces are tagged with `RegionId(0)` (wall).
 ///
+/// The mesh is in millimetres, and so is the weld distance of 1e-4. To read a
+/// file in another unit, hand [`read_binary_stl`] or [`read_ascii_stl`] a pool
+/// that is in it (`VertexPool::convert_to_length_unit`).
+///
 /// # Errors
 ///
 /// Returns the same read or coordinate-validation errors as
@@ -400,6 +404,11 @@ pub fn read_stl_bytes(data: &[u8]) -> MeshResult<IndexedMesh> {
 ///
 /// Generic over scalar `T`; existing callers with `IndexedMesh<f64>` are unchanged.
 ///
+/// # Units
+///
+/// STL does not state a unit. Coordinates are written as stored, in the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
+///
 /// # Errors
 ///
 /// Returns [`MeshError::Io`] if emitting the ASCII STL stream fails.
@@ -414,6 +423,11 @@ pub fn write_stl_ascii<W: Write, T: Scalar>(
 /// Write an [`IndexedMesh`] as binary STL (convenience wrapper).
 ///
 /// Generic over scalar `T`; existing callers with `IndexedMesh<f64>` are unchanged.
+///
+/// # Units
+///
+/// STL does not state a unit. Coordinates are written as stored, in the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
 ///
 /// # Errors
 ///

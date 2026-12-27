@@ -941,10 +941,11 @@ fn glb_of_a_mesh_without_faces_is_a_valid_empty_asset() {
 }
 
 /// JSON has no spelling for a non-finite accessor bound, and glTF forbids
-/// non-finite accessor elements. `1e39` is finite as `f64` but not as `f32`.
+/// non-finite accessor elements. `1e42` mm are `1e39` m, which is finite as `f64`
+/// but not as `f32`.
 #[test]
 fn glb_rejects_positions_it_cannot_store() {
-    for bad in [f64::NAN, f64::INFINITY, 1e39] {
+    for bad in [f64::NAN, f64::INFINITY, 1e42] {
         let mut mesh = triangle([Vector3r::zeros(); 3]);
         let id = mesh.add_vertex_unique(Point3r::new(bad, 0.0, 0.0), Vector3r::zeros());
         let first = mesh.faces.iter().next().unwrap().vertices;
