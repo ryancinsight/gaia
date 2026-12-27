@@ -254,7 +254,8 @@ fn boxes_have_closed_form_volumes_after_any_rotation() {
     }
 }
 
-/// Three blocks: a piece of a plane that two of them share can lie in the third.
+/// Three blocks: a piece of a plane that two of them share can lie in the third, and
+/// a corner of one block on the edge between two shared planes is in both.
 /// The expected volume is the number of lattice cells in any of the blocks.
 #[test]
 fn a_shared_plane_may_run_through_a_third_box() {
@@ -268,6 +269,11 @@ fn a_shared_plane_may_run_through_a_third_box() {
             ([4, 4, 1], [4, 1, 4]),
             ([0, 0, 4], [4, 6, 5]),
             ([3, 4, 3], [6, 2, 5]),
+        ],
+        [
+            ([2, 2, 5], [3, 3, 5]),
+            ([1, 0, 4], [1, 5, 4]),
+            ([1, 2, 3], [5, 4, 4]),
         ],
     ] {
         let holds = |(origin, size): Block, cell: [u32; 3]| {
