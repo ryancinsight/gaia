@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::geometry::polygon::PolygonTriangulator;
 use crate::domain::mesh::IndexedMesh;
@@ -66,7 +67,19 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 //  Import
 // =============================================================================
 
-/// Read a Wavefront OBJ file into a new [`IndexedMesh`].
+/// Read a Wavefront OBJ file whose coordinates are millimetres.
+///
+/// This is [`read_obj_in`] with the unit that gaia's primitives are in. OBJ does
+/// not state one, so name it there if the file is in another.
+///
+/// # Errors
+///
+/// The errors of [`read_obj_in`].
+pub fn read_obj<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
+    read_obj_in(reader, LengthUnit::default())
+}
+
+/// Read a Wavefront OBJ file whose coordinates are in `unit`.
 ///
 /// Supports `v`, `vn`, and `f` records. Face specifications may be:
 /// - `f v1 v2 v3` (position only)
@@ -81,8 +94,38 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// crosses itself has no such covering; the triangles then keep its outline and
 /// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
-/// The mesh is in millimetres. If the file was in another unit, say so with
-/// [`declare_length_unit`](IndexedMesh::declare_length_unit).
+/// The coordinates are taken as they stand, and `unit` is the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
+///
+/// # Vertices
+///
+/// Vertex `i` of the mesh is the `i`-th `v` record of the file. None is left
+/// out and none is welded to another, however close they are, so a file
+/// written by [`write_obj`] gives back the vertices and faces of its mesh. The
+/// normal of a vertex is the first one a face names for it that is not zero;
+/// a file ties normals to vertices in faces only.
+///
+/// Faces share the vertices they name. A file that repeats a position for every
+/// face, as one converted from STL does, therefore holds faces without a common
+/// edge. [`reconstruct_mesh`](crate::application::csg::reconstruct::reconstruct_mesh)
+/// joins them:
+///
+/// ```
+/// use aequitas::systems::si::units::Meter;
+/// use gaia::application::csg::reconstruct::reconstruct_mesh;
+/// use gaia::infrastructure::io::obj::read_obj_in;
+/// use gaia::LengthUnit;
+///
+/// // Two triangles of a square of 50 µm, with corners of their own.
+/// let file = "v 0 0 0\nv 5e-5 0 0\nv 5e-5 5e-5 0\n\
+///             v 0 0 0\nv 5e-5 5e-5 0\nv 0 5e-5 0\n\
+///             f 1 2 3\nf 4 5 6\n";
+/// let soup = read_obj_in(file.as_bytes(), LengthUnit::of::<Meter>()).unwrap();
+/// assert_eq!(soup.vertex_count(), 6);
+///
+/// let joined = reconstruct_mesh(soup.faces.as_slice(), &soup.vertices);
+/// assert_eq!((joined.vertex_count(), joined.face_count()), (4, 2));
+/// ```
 ///
 /// # Strictness
 ///
@@ -101,17 +144,15 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 /// Returns [`MeshError::Io`] if reading fails, [`MeshError::Other`] if a record
 /// is malformed, and [`MeshError::InvalidCoordinate`] if a position or normal
 /// is NaN or infinite.
-pub fn read_obj<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
+pub fn read_obj_in<R: Read>(reader: R, unit: LengthUnit) -> MeshResult<IndexedMesh> {
     let mut reader = BufReader::new(reader);
-    let mut positions: Vec<Point3r> = Vec::new();
     let mut normals: Vec<Vector3r> = Vec::new();
-    let mut mesh = IndexedMesh::new();
+    let mut mesh = IndexedMesh::with_length_unit(unit);
     let region = RegionId::from_usize(0);
 
     // Buffers reused by every record.
     let mut line = String::new();
     let mut face_positions: Vec<Point3r> = Vec::new();
-    let mut face_normals: Vec<Vector3r> = Vec::new();
     let mut ids: Vec<VertexId> = Vec::new();
     let mut triangulator = PolygonTriangulator::default();
 
@@ -122,10 +163,10 @@ pub fn read_obj<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
         }
         let mut fields = line.split_whitespace();
         match fields.next() {
-            Some("v") => positions.push(parse::parse_point(
-                three_fields("v", fields)?,
-                positions.len(),
-            )?),
+            Some("v") => {
+                let position = parse::parse_point(three_fields("v", fields)?, mesh.vertex_count())?;
+                mesh.add_vertex_unique_deferred(position, Vector3r::zeros());
+            }
             // A normal is finite-checked on the same terms as a position:
             // `parse_real` accepts `nan` and `inf`, and a non-finite normal
             // is stored per vertex just as a non-finite position is.
@@ -134,29 +175,24 @@ pub fn read_obj<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
                 normals.len(),
             )?),
             Some("f") => {
-                // Resolve every index *before* touching the mesh, so a face
-                // that fails validation cannot leave half its vertices behind.
                 face_positions.clear();
-                face_normals.clear();
+                ids.clear();
                 for corner in fields {
-                    let (position, normal) = parse_face_vertex(corner, &positions, &normals)?;
-                    face_positions.push(position);
-                    face_normals.push(normal);
+                    let (id, normal) = parse_face_vertex(corner, mesh.vertex_count(), &normals)?;
+                    if let Some(normal) = normal
+                        && *mesh.vertices.normal(id) == Vector3r::zeros()
+                    {
+                        mesh.vertices.set_normal(id, normal);
+                    }
+                    ids.push(id);
+                    face_positions.push(*mesh.vertices.position(id));
                 }
-                if face_positions.len() < 3 {
+                if ids.len() < 3 {
                     return Err(MeshError::Other(format!(
                         "OBJ face has {} vertices; at least 3 are required",
-                        face_positions.len()
+                        ids.len()
                     )));
                 }
-
-                ids.clear();
-                ids.extend(
-                    face_positions
-                        .iter()
-                        .zip(&face_normals)
-                        .map(|(&position, &normal)| mesh.add_vertex(position, normal)),
-                );
                 for triangle in triangulator.triangulate(&face_positions) {
                     let [a, b, c] = triangle.map(|corner| ids[corner]);
                     mesh.add_face_with_region(a, b, c, region);
@@ -215,7 +251,7 @@ pub fn fuzz_read_obj(data: &[u8]) -> MeshResult<IndexedMesh> {
 }
 
 /// Resolve a face vertex like `v`, `v/vt`, `v//vn`, or `v/vt/vn` against the
-/// records read so far. A corner without a normal gets a zero one.
+/// `vertices` positions and the normals read so far.
 ///
 /// # Errors
 /// Returns [`MeshError::Other`] if the specification has more than the three
@@ -223,9 +259,9 @@ pub fn fuzz_read_obj(data: &[u8]) -> MeshResult<IndexedMesh> {
 /// naming a declared record.
 fn parse_face_vertex(
     corner: &str,
-    positions: &[Point3r],
+    vertices: usize,
     normals: &[Vector3r],
-) -> MeshResult<(Point3r, Vector3r)> {
+) -> MeshResult<(VertexId, Option<Vector3r>)> {
     let mut fields = corner.split('/');
     let position = fields.next().unwrap_or_default();
     let normal = fields.nth(1).filter(|normal| !normal.is_empty());
@@ -234,19 +270,23 @@ fn parse_face_vertex(
             "invalid face vertex: {corner} (at most 3 slash-separated fields)"
         )));
     }
-    Ok((
-        resolve_index(positions, position, "OBJ face vertex position")?,
-        normal.map_or(Ok(Vector3r::zeros()), |normal| {
-            resolve_index(normals, normal, "OBJ face vertex normal")
-        })?,
-    ))
+    let vertex = resolve_index(vertices, position, "OBJ face vertex position")?;
+    let normal = match normal {
+        Some(index) => {
+            let index = resolve_index(normals.len(), index, "OBJ face vertex normal")?;
+            Some(normals[index])
+        }
+        None => None,
+    };
+    Ok((VertexId::from_usize(vertex), normal))
 }
 
-/// Look up an OBJ index: `1` is the first of `declared`, `-1` the last.
+/// The offset an OBJ index names among `declared` records: `1` is the first,
+/// `-1` the last.
 ///
-/// `declared` holds the records before the face, which is what a negative
+/// `declared` counts the records before the face, which is what a negative
 /// index counts back from.
-fn resolve_index<T: Copy>(declared: &[T], index: &str, what: &str) -> MeshResult<T> {
+fn resolve_index(declared: usize, index: &str, what: &str) -> MeshResult<usize> {
     // Wide enough for any index a file could mean, whichever its sign.
     let number: i128 = index
         .parse()
@@ -260,17 +300,13 @@ fn resolve_index<T: Copy>(declared: &[T], index: &str, what: &str) -> MeshResult
         1.. => usize::try_from(number - 1).ok(),
         ..0 => usize::try_from(number.unsigned_abs())
             .ok()
-            .and_then(|back| declared.len().checked_sub(back)),
+            .and_then(|back| declared.checked_sub(back)),
     };
-    offset
-        .and_then(|offset| declared.get(offset))
-        .copied()
-        .ok_or_else(|| {
-            MeshError::Other(format!(
-                "{what} index {index} is out of range ({} declared)",
-                declared.len()
-            ))
-        })
+    offset.filter(|&offset| offset < declared).ok_or_else(|| {
+        MeshError::Other(format!(
+            "{what} index {index} is out of range ({declared} declared)"
+        ))
+    })
 }
 
 // =============================================================================

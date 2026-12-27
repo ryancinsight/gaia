@@ -12,6 +12,7 @@ use std::io::{BufReader, Read, Write};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::geometry::polygon::PolygonTriangulator;
 use crate::domain::mesh::IndexedMesh;
@@ -114,16 +115,6 @@ pub fn write_ply<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
 //  Import
 // =============================================================================
 
-/// Cap on the speculative pre-allocation driven by the header's element counts.
-///
-/// Those counts are file-supplied *claims*, not facts. `element vertex
-/// 999999999999` would otherwise ask the allocator for tens of terabytes before
-/// a single body line is read, and a failed allocation aborts the process
-/// instead of returning an error. Pre-allocation only buys an honest file a few
-/// avoided reallocations, so it is capped; past the cap the vectors grow
-/// normally.
-const SPECULATIVE_RESERVE_CAP: usize = 1 << 16;
-
 /// The vertex properties the reader keeps, in the order [`read_vertices`]
 /// gathers them. Any other property is stepped over.
 const VERTEX_FIELDS: [&str; 6] = ["x", "y", "z", "nx", "ny", "nz"];
@@ -131,7 +122,19 @@ const VERTEX_FIELDS: [&str; 6] = ["x", "y", "z", "nx", "ny", "nz"];
 /// Names in use for the list of a face's vertices.
 const FACE_LISTS: [&str; 2] = ["vertex_indices", "vertex_index"];
 
-/// Read a PLY file into a new [`IndexedMesh`].
+/// Read a PLY file whose coordinates are millimetres.
+///
+/// This is [`read_ply_in`] with the unit that gaia's primitives are in. PLY does
+/// not state one, so name it there if the file is in another.
+///
+/// # Errors
+///
+/// The errors of [`read_ply_in`].
+pub fn read_ply<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
+    read_ply_in(reader, LengthUnit::default())
+}
+
+/// Read a PLY file whose coordinates are in `unit`.
 ///
 /// ASCII, little-endian and big-endian files are read. Properties are found by
 /// name: `x`, `y`, `z` and, when all three are present, `nx`, `ny`, `nz` of the
@@ -144,8 +147,20 @@ const FACE_LISTS: [&str; 2] = ["vertex_indices", "vertex_index"];
 /// crosses itself has no such covering; the triangles then keep its outline and
 /// its vector area. The cost is `O(n log n)` in the size of the face either way.
 ///
-/// The mesh is in millimetres. If the file was in another unit, say so with
-/// [`declare_length_unit`](IndexedMesh::declare_length_unit).
+/// The coordinates are taken as they stand, and `unit` is the
+/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
+///
+/// # Vertices
+///
+/// Vertex `i` of the mesh is vertex `i` of the file. None is left out and none
+/// is welded to another, however close they are, so a file written by
+/// [`write_ply`] gives back the vertices, normals and faces of its mesh.
+///
+/// Faces share the vertices they name. A file that repeats a position for every
+/// face, or along edges where the normal jumps, therefore holds faces without a
+/// common edge.
+/// [`reconstruct_mesh`](crate::application::csg::reconstruct::reconstruct_mesh)
+/// joins them, as shown at [`read_obj_in`](super::obj::read_obj_in).
 ///
 /// # Strictness
 ///
@@ -162,36 +177,40 @@ const FACE_LISTS: [&str; 2] = ["vertex_indices", "vertex_index"];
 /// Returns [`MeshError::Io`] if reading fails, [`MeshError::Other`] for a
 /// malformed header or record, and [`MeshError::InvalidCoordinate`] if a
 /// position or normal is NaN or infinite.
-pub fn read_ply<R: Read>(reader: R) -> MeshResult<IndexedMesh> {
+pub fn read_ply_in<R: Read>(reader: R, unit: LengthUnit) -> MeshResult<IndexedMesh> {
     let mut reader = BufReader::new(reader);
     let header = Header::read(&mut reader)?;
+    let mesh = IndexedMesh::with_length_unit(unit);
     match header.encoding {
-        Encoding::Ascii => read_body(&header, AsciiSource::new(reader)),
-        Encoding::BinaryLittleEndian => read_body(&header, BinarySource::<_, false>::new(reader)),
-        Encoding::BinaryBigEndian => read_body(&header, BinarySource::<_, true>::new(reader)),
+        Encoding::Ascii => read_body(&header, AsciiSource::new(reader), mesh),
+        Encoding::BinaryLittleEndian => {
+            read_body(&header, BinarySource::<_, false>::new(reader), mesh)
+        }
+        Encoding::BinaryBigEndian => read_body(&header, BinarySource::<_, true>::new(reader), mesh),
     }
 }
 
-/// Read the elements in file order into a mesh.
+/// Read the elements in file order into the empty `mesh`.
 fn read_body<'header, S: RecordSource<'header>>(
     header: &'header Header,
     mut source: S,
+    mut mesh: IndexedMesh,
 ) -> MeshResult<IndexedMesh> {
-    let mut mesh = IndexedMesh::new();
-    let mut vertices = None;
+    let mut has_vertices = false;
     let mut faces = None;
     for element in &header.elements {
         match element.name.as_str() {
-            "vertex" if vertices.is_none() => {
-                vertices = Some(read_vertices(element, &mut source, &mut mesh)?);
+            "vertex" if !has_vertices => {
+                read_vertices(element, &mut source, &mut mesh)?;
+                has_vertices = true;
             }
             // Faces normally follow the vertices and are added as they are
             // read. The format allows them first, and then they have to wait.
             "face" if faces.is_none() => {
                 let mut loops = FaceLoops::default();
                 read_faces(element, &mut source, |indices| {
-                    if let Some(vertices) = &vertices {
-                        loops.add(&mut mesh, vertices, indices)
+                    if has_vertices {
+                        loops.add(&mut mesh, indices)
                     } else {
                         loops.defer(indices);
                         Ok(())
@@ -208,22 +227,14 @@ fn read_body<'header, S: RecordSource<'header>>(
             _ => source.skip_element(element)?,
         }
         // Nothing after the last element of interest needs reading.
-        if vertices.is_some() && faces.is_some() {
+        if has_vertices && faces.is_some() {
             break;
         }
     }
     if let Some(mut faces) = faces {
-        faces.add_deferred(&mut mesh, &vertices.unwrap_or_default())?;
+        faces.add_deferred(&mut mesh)?;
     }
     Ok(mesh)
-}
-
-/// The vertices in file order: where the file puts each one, and the id it has
-/// in the mesh, which welding may have given to an earlier one as well.
-#[derive(Default)]
-struct Vertices {
-    positions: Vec<Point3r>,
-    ids: Vec<VertexId>,
 }
 
 /// What to do with one property of a vertex record.
@@ -234,11 +245,13 @@ enum VertexColumn {
     Skip(Layout),
 }
 
+/// Add the vertices to `mesh` in file order, so that each has its place in the
+/// file as its id.
 fn read_vertices<'header, S: RecordSource<'header>>(
     element: &'header Element,
     source: &mut S,
     mesh: &mut IndexedMesh,
-) -> MeshResult<Vertices> {
+) -> MeshResult<()> {
     let mut columns = Vec::with_capacity(element.properties.len());
     let mut present = [false; VERTEX_FIELDS.len()];
     for property in &element.properties {
@@ -266,11 +279,6 @@ fn read_vertices<'header, S: RecordSource<'header>>(
     }
     let has_normals = present[3..] == [true; 3];
 
-    let reserve = element.count.min(SPECULATIVE_RESERVE_CAP);
-    let mut vertices = Vertices {
-        positions: Vec::with_capacity(reserve),
-        ids: Vec::with_capacity(reserve),
-    };
     for ordinal in 0..element.count {
         source.begin_record(element)?;
         let mut fields: [f64; VERTEX_FIELDS.len()] = [0.0; VERTEX_FIELDS.len()];
@@ -287,10 +295,9 @@ fn read_vertices<'header, S: RecordSource<'header>>(
         } else {
             Vector3r::zeros()
         };
-        vertices.positions.push(position);
-        vertices.ids.push(mesh.add_vertex(position, normal));
+        mesh.add_vertex_unique_deferred(position, normal);
     }
-    Ok(vertices)
+    Ok(())
 }
 
 /// Read each face's vertex list and hand it to `accept`.
@@ -366,30 +373,25 @@ impl FaceLoops {
         self.deferred_ends.push(self.deferred.len());
     }
 
-    fn add_deferred(&mut self, mesh: &mut IndexedMesh, vertices: &Vertices) -> MeshResult<()> {
+    fn add_deferred(&mut self, mesh: &mut IndexedMesh) -> MeshResult<()> {
         let indices = std::mem::take(&mut self.deferred);
         let mut start = 0;
         for end in std::mem::take(&mut self.deferred_ends) {
-            self.add(mesh, vertices, &indices[start..end])?;
+            self.add(mesh, &indices[start..end])?;
             start = end;
         }
         Ok(())
     }
 
-    fn add(
-        &mut self,
-        mesh: &mut IndexedMesh,
-        vertices: &Vertices,
-        indices: &[usize],
-    ) -> MeshResult<()> {
+    fn add(&mut self, mesh: &mut IndexedMesh, indices: &[usize]) -> MeshResult<()> {
         // Resolve every index before touching the mesh, so a face that fails
         // validation cannot leave half its triangles behind.
         self.positions.clear();
         self.ids.clear();
         for &index in indices {
-            self.ids
-                .push(parse::resolve(&vertices.ids, index, "PLY face vertex")?);
-            self.positions.push(vertices.positions[index]);
+            let id = parse::vertex_id(index, mesh.vertex_count(), "PLY face vertex")?;
+            self.ids.push(id);
+            self.positions.push(*mesh.vertices.position(id));
         }
         for triangle in self.triangulator.triangulate(&self.positions) {
             let [a, b, c] = triangle.map(|corner| self.ids[corner]);

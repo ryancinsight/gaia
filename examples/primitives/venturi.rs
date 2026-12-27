@@ -1,24 +1,29 @@
 //! Export: Venturi Channel → `outputs/primitives/venturi.stl`
 //!
 //! Builds a millifluidic Venturi tube surface mesh using
-//! [`gaia::domain::geometry::venturi::VenturiMeshBuilder`],
-//! validates watertightness, and exports binary STL.
+//! [`gaia::VenturiMeshBuilder`], validates watertightness, and exports binary STL.
+//!
+//! The builder takes typed lengths and makes a mesh in metres. STL does not state
+//! a unit and is read as millimetres by most programs, so the mesh is converted
+//! before it is written.
 //!
 //! The Venturi mesh is aligned along the +Z axis with three named boundary
 //! regions: wall (`RegionId(0)`), inlet cap (`RegionId(1)`), outlet cap (`RegionId(2)`).
 //!
 //! Run with:
 //! ```sh
-//! cargo run -p gaia --example primitives_venturi
+//! cargo run -p gaia-mesh --example primitives_venturi
 //! ```
 
 use std::fs;
 use std::io::BufWriter;
 
-use gaia::application::channel::venturi::VenturiMeshBuilder;
+use aequitas::systems::si::units::Millimeter;
 use gaia::application::watertight::check::check_watertight;
+use gaia::domain::core::constants::length_mm;
 use gaia::infrastructure::io::stl;
 use gaia::infrastructure::storage::edge_store::EdgeStore;
+use gaia::{LengthUnit, VenturiMeshBuilder};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=================================================================");
@@ -27,11 +32,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  d_inlet=2.0 mm  d_throat=0.5 mm");
     println!("  l_inlet=2.0  l_conv=1.0  l_throat=1.0  l_div=1.0  l_outlet=2.0 mm");
 
-    let mesh = VenturiMeshBuilder::new(2.0_f64, 0.5, 2.0, 1.0, 1.0, 1.0, 2.0)
-        .with_resolution(12, 8)
-        .with_circular(true)
-        .build_surface()
-        .map_err(|e| format!("VenturiMeshBuilder: {e}"))?;
+    let mut mesh = VenturiMeshBuilder::from_quantities(
+        length_mm(2.0), // d_inlet
+        length_mm(0.5), // d_throat
+        length_mm(2.0), // l_inlet
+        length_mm(1.0), // l_convergent
+        length_mm(1.0), // l_throat
+        length_mm(1.0), // l_divergent
+        length_mm(2.0), // l_outlet
+    )
+    .with_resolution(12, 8)
+    .with_circular(true)
+    .build_surface()
+    .map_err(|e| format!("VenturiMeshBuilder: {e}"))?;
+    mesh.convert_to_length_unit(LengthUnit::of::<Millimeter>());
 
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);

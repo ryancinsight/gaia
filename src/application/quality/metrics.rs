@@ -4,16 +4,32 @@ use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
 
 /// A quality metric measurement.
+///
+/// `Q` is what was measured: a bare number for angles and ratios, an aequitas
+/// quantity where the number would depend on a unit.
 #[derive(Clone, Debug)]
-pub struct QualityMetric {
+pub struct QualityMetric<Q = f64> {
     /// Minimum value across all elements.
-    pub min: f64,
+    pub min: Q,
     /// Maximum value across all elements.
-    pub max: f64,
+    pub max: Q,
     /// Mean value across all elements.
-    pub mean: f64,
+    pub mean: Q,
     /// Number of elements measured.
     pub count: usize,
+}
+
+impl QualityMetric {
+    /// This metric, with every value stated as the quantity `quantity` makes of
+    /// it.
+    pub(crate) fn typed<Q>(self, quantity: impl Fn(f64) -> Q) -> QualityMetric<Q> {
+        QualityMetric {
+            min: quantity(self.min),
+            max: quantity(self.max),
+            mean: quantity(self.mean),
+            count: self.count,
+        }
+    }
 }
 
 impl QualityMetric {

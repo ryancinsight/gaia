@@ -18,6 +18,7 @@ use crate::application::quality::tetrahedron::{
 };
 use crate::application::quality::triangle::{edge_length_ratio_native, min_angle_native};
 use crate::domain::core::index::FaceId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::ElementType;
@@ -48,7 +49,7 @@ pub struct BoundaryFacetQuality<T> {
     pub min_angle: Angle<T>,
     /// Shortest edge divided by the longest edge.
     pub edge_length_ratio: Dimensionless<T>,
-    /// Length of the longest facet edge in canonical SI units.
+    /// Length of the longest facet edge.
     pub max_edge_length: Length<T>,
 }
 
@@ -66,7 +67,9 @@ pub enum BoundaryFacetQualityCriteriaError {
 /// Explicit acceptance criteria for exposed triangular facets.
 ///
 /// The minimum angle and edge-length ratio are scale invariant. The optional
-/// maximum edge length is the facet sizing boundary in canonical SI units.
+/// maximum edge length is the facet sizing boundary. It is a length and not a
+/// number in the unit of a mesh, so one set of criteria serves meshes in any
+/// unit.
 /// There is no `Default` implementation because surface quality and sizing are
 /// consumer policy rather than universal mesh invariants.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,9 +82,9 @@ pub struct BoundaryFacetQualityCriteria<T> {
 impl<T: Scalar> BoundaryFacetQualityCriteria<T> {
     /// Create validated boundary-facet shape and sizing criteria.
     ///
-    /// `min_angle` is an SI angle in radians, `min_edge_length_ratio` is a
-    /// dimensionless value in `[0, 1]`, and `max_edge_length` is an SI length
-    /// in metres, matching the mesh coordinate contract.
+    /// `min_angle` is in `[0, π/3]`, `min_edge_length_ratio` is a dimensionless
+    /// value in `[0, 1]`, and `max_edge_length` is a positive length, made from
+    /// whatever unit it is stated in.
     ///
     /// # Errors
     ///
@@ -91,16 +94,19 @@ impl<T: Scalar> BoundaryFacetQualityCriteria<T> {
     /// # Examples
     ///
     /// ```
-    /// use aequitas::systems::si::quantities::{Angle, Dimensionless, Length};
+    /// use aequitas::systems::si::{
+    ///     quantities::{Angle, Dimensionless, Length},
+    ///     units::Millimeter,
+    /// };
     /// use gaia::application::quality::BoundaryFacetQualityCriteria;
     ///
     /// let criteria = BoundaryFacetQualityCriteria::<f64>::try_new(
     ///     Angle::from_base(0.5),
     ///     Dimensionless::from_base(0.5),
-    ///     Some(Length::from_base(2.0)),
+    ///     Some(Length::from_unit::<Millimeter>(2.0)),
     /// )
     /// .expect("criteria are finite and valid");
-    /// assert_eq!(criteria.max_edge_length(), Some(Length::from_base(2.0)));
+    /// assert_eq!(criteria.max_edge_length(), Some(Length::from_base(0.002)));
     /// ```
     #[must_use = "handle invalid boundary-facet criteria"]
     pub fn try_new(
@@ -263,9 +269,31 @@ impl BoundaryTetrahedralQualityAcceptance {
 }
 
 /// Measure one triangular facet in native scalar precision.
+///
+/// `unit` is the unit that `points` are in, which is
+/// [`IndexedMesh::length_unit`] for the points of a mesh.
+///
+/// ```
+/// use aequitas::systems::si::{quantities::Length, units::{Meter, Millimeter}};
+/// use gaia::application::quality::boundary_facet_quality;
+/// use gaia::LengthUnit;
+/// use leto::geometry::Point3;
+///
+/// // One triangle, stated in millimetres and in metres.
+/// let corners = [[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [0.0, 4.0, 0.0]];
+/// let [mm, m] = [1.0, 1e-3].map(|scale: f64| {
+///     corners.map(|[x, y, z]: [f64; 3]| Point3::new(x * scale, y * scale, z * scale))
+/// });
+/// let longest = Length::from_unit::<Millimeter>(5.0);
+/// let quality = boundary_facet_quality(mm, LengthUnit::of::<Millimeter>()).unwrap();
+/// assert_eq!(quality.max_edge_length, longest);
+/// let quality = boundary_facet_quality(m, LengthUnit::of::<Meter>()).unwrap();
+/// assert_eq!(quality.max_edge_length, longest);
+/// ```
 #[must_use]
 pub fn boundary_facet_quality<T: Scalar>(
     points: [Point3<T>; 3],
+    unit: LengthUnit,
 ) -> Option<BoundaryFacetQuality<T>> {
     if points.iter().any(|point| {
         !<T as NumericElement>::is_finite(point.x)
@@ -284,12 +312,12 @@ pub fn boundary_facet_quality<T: Scalar>(
     {
         return None;
     }
-    let max_edge_length = edge_lengths.iter().copied().fold(zero, T::max_scalar);
+    let max_edge_length = unit.length(edge_lengths.iter().copied().fold(zero, T::max_scalar));
     let min_angle = min_angle_native(&a, &b, &c);
     let edge_length_ratio = edge_length_ratio_native(&a, &b, &c);
     if !<T as NumericElement>::is_finite(min_angle)
         || !<T as NumericElement>::is_finite(edge_length_ratio)
-        || !<T as NumericElement>::is_finite(max_edge_length)
+        || !<T as NumericElement>::is_finite(max_edge_length.into_base())
     {
         return None;
     }
@@ -297,7 +325,7 @@ pub fn boundary_facet_quality<T: Scalar>(
     Some(BoundaryFacetQuality {
         min_angle: Angle::from_base(min_angle),
         edge_length_ratio: Dimensionless::from_base(edge_length_ratio),
-        max_edge_length: Length::from_base(max_edge_length),
+        max_edge_length,
     })
 }
 
@@ -478,7 +506,7 @@ fn face_quality<T: Scalar>(
         return None;
     }
     let points = face.vertices.map(|vertex| *mesh.vertices.position(vertex));
-    boundary_facet_quality(points)
+    boundary_facet_quality(points, mesh.length_unit())
 }
 
 #[cfg(test)]

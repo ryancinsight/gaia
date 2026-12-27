@@ -53,7 +53,9 @@ mesh.declare_length_unit(LengthUnit::of::<Millimeter>());
 Declare the unit of numbers that were in it all along, such as the vertices of
 an STL file in inches. To build a mesh in metres from the start, use
 `IndexedMesh::with_length_unit`: a new mesh welds within 1e-4 mm, and declaring
-it to be in metres afterwards would make that 0.1 mm.
+it to be in metres afterwards would make that 0.1 mm. For the same reason,
+name the unit of an OBJ or PLY file when it is read (see
+[Reading files](#reading-files)).
 
 Attributes are not converted, for the mesh does not know what they measure.
 
@@ -223,7 +225,9 @@ let gyroid = GyroidSphere {
 Channel builders use [`aequitas`] `Length` quantities for all dimensional
 inputs to prevent metre/millimetre confusion. The meshes are in metres and say
 so. `build_surface` returns a `BuildError` for parameters without a geometry,
-such as a diameter of zero, no periods, or a throat wider than its inlet.
+such as a diameter of zero, no periods, or a throat wider than its inlet, and for
+those no mesh can hold: a length beyond `f64`, or more vertices or faces than a
+`u32` can index.
 
 ### Serpentine Channel
 
@@ -249,7 +253,7 @@ let mesh = SerpentineMeshBuilder::from_quantities(
 The Venturi builder also accepts typed `Length` quantities.
 
 ```rust,ignore
-use gaia::channel::VenturiMeshBuilder;
+use gaia::VenturiMeshBuilder;
 use gaia::domain::core::constants::length_mm;
 
 let mesh = VenturiMeshBuilder::from_quantities(
@@ -261,7 +265,7 @@ let mesh = VenturiMeshBuilder::from_quantities(
     length_mm(60.0),   // l_divergent
     length_mm(20.0),   // l_outlet
 )
-.build()
+.build_surface()
 .expect("venturi channel");
 ```
 
@@ -410,14 +414,15 @@ if let Some(hist) = HistogramT::compute(&curvatures_f32, 10) {
 
 ```rust,ignore
 use gaia::application::quality::{TetrahedralQualityCriteria, tetrahedral_quality_report};
-use aequitas::systems::si::quantities::{Angle, Dimensionless};
+use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
+use aequitas::systems::si::units::CubicMillimeter;
 
 // try_new_typed: compile-time dimension safety
 let criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),   // max radius-edge ratio
     Angle::from_base(0.4),           // min dihedral angle (radians)
     Dimensionless::from_base(0.3),   // min normalized volume
-    None,
+    Some(Volume::from_unit::<CubicMillimeter>(0.01)), // max volume, or None
 )
 .expect("valid criteria");
 
@@ -429,8 +434,11 @@ if let Some(acceptance) = criteria.assess(&volume_mesh) {
 
 if let Some(report) = tetrahedral_quality_report(&volume_mesh) {
     if let Some(vol) = &report.volume {
-        println!("Volume min/mean/max: {:.4}/{:.4}/{:.4}",
-                 vol.min, vol.mean, vol.max);
+        // Volumes, not numbers in the unit of the mesh.
+        println!("Volume min/mean/max: {:.4}/{:.4}/{:.4} mm³",
+                 vol.min.in_unit::<CubicMillimeter>(),
+                 vol.mean.in_unit::<CubicMillimeter>(),
+                 vol.max.in_unit::<CubicMillimeter>());
     }
 }
 ```
@@ -440,14 +448,19 @@ if let Some(report) = tetrahedral_quality_report(&volume_mesh) {
 ```rust,ignore
 use gaia::application::quality::BoundaryFacetQualityCriteria;
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Length};
+use aequitas::systems::si::units::Millimeter;
 
 let facet_criteria = BoundaryFacetQualityCriteria::<f64>::try_new(
     Angle::from_base(0.5),              // min angle (radians)
     Dimensionless::from_base(0.5),      // min edge-length ratio
-    Some(Length::from_base(2e-3)),      // max edge length (2 mm)
+    Some(Length::from_unit::<Millimeter>(2.0)), // max edge length
 )
 .expect("valid facet criteria");
 ```
+
+The limits on size are a `Length` and a `Volume`, so they hold for a mesh in any
+unit. To measure bare points, tell `boundary_facet_quality` and
+`tetrahedron_quality` the unit they are in.
 
 ---
 
@@ -513,6 +526,39 @@ write_ply(&mut File::create("mesh.ply").unwrap(), &mesh).expect("PLY");
 // glTF binary (.glb) — web-ready
 write_glb(&mut File::create("mesh.glb").unwrap(), &mesh).expect("GLB");
 ```
+
+---
+
+## Reading Files
+
+STL, OBJ and PLY files are read with `read_stl`, `read_obj` and `read_ply`, which
+take them to be in millimetres. `read_obj_in` and `read_ply_in` take the unit of
+the file:
+
+```rust,ignore
+use aequitas::systems::si::units::Meter;
+use gaia::LengthUnit;
+use gaia::infrastructure::io::ply::read_ply_in;
+
+let file = File::open("channel.ply").unwrap();
+let mesh = read_ply_in(file, LengthUnit::of::<Meter>()).expect("PLY");
+```
+
+OBJ and PLY number their vertices, and the mesh has the same ones in the same
+order: none is merged with another or left out. Files that repeat a vertex for
+every face, or along creases, therefore hold faces that share no edges. Join them
+before a Boolean or a check for watertightness:
+
+```rust,ignore
+use gaia::application::csg::reconstruct::reconstruct_mesh;
+
+// Within 1e-4 mm, or 1% of the shortest edge if that is less.
+let joined = reconstruct_mesh(mesh.faces.as_slice(), &mesh.vertices);
+```
+
+STL has no numbers for its vertices, so `read_stl` joins those within 1e-4 mm.
+For a file in another unit, give `read_binary_stl` or `read_ascii_stl` a
+`VertexPool` that is in it.
 
 ---
 

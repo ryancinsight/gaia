@@ -1,8 +1,10 @@
 //! Native-precision tetrahedral measurement kernels and mesh reports.
 
+use aequitas::systems::si::quantities::Volume;
 use leto::geometry::{Point3, Vector3};
 
 use crate::application::quality::metrics::QualityMetric;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::{Cell, ElementType};
@@ -43,7 +45,7 @@ pub(crate) fn cell_tetrahedron_quality<T: Scalar>(
             .vertices
             .position(crate::domain::core::index::VertexId::from_usize(id))
     });
-    tetrahedron_quality(points)
+    tetrahedron_quality(points, mesh.length_unit())
 }
 
 #[inline]
@@ -61,6 +63,10 @@ fn finite_vector<T: Scalar>(vector: &Vector3<T>) -> bool {
 }
 
 /// Measure one tetrahedron in native scalar precision.
+///
+/// `unit` is the unit that `points` are in, which is
+/// [`IndexedMesh::length_unit`] for the points of a mesh. Only the volume
+/// depends on it.
 ///
 /// `None` means that a coordinate is non-finite, the tetrahedron is
 /// degenerate, or a derived metric is non-finite.  The returned angle is the
@@ -88,7 +94,10 @@ fn finite_vector<T: Scalar>(vector: &Vector3<T>) -> bool {
     reason = "standard tetrahedron vertex and basis-vector naming"
 )]
 #[must_use]
-pub fn tetrahedron_quality<T: Scalar>(points: [Point3<T>; 4]) -> Option<TetrahedronQuality<T>> {
+pub fn tetrahedron_quality<T: Scalar>(
+    points: [Point3<T>; 4],
+    unit: LengthUnit,
+) -> Option<TetrahedronQuality<T>> {
     if points.iter().any(|point| !finite_point(point)) {
         return None;
     }
@@ -166,7 +175,7 @@ pub fn tetrahedron_quality<T: Scalar>(points: [Point3<T>; 4]) -> Option<Tetrahed
     }
 
     Some(TetrahedronQuality {
-        volume,
+        volume: unit.volume(volume),
         radius_edge_ratio,
         min_dihedral_angle,
         normalized_volume,
@@ -202,14 +211,15 @@ pub fn tetrahedral_quality_report<T: Scalar>(
             invalid_cell_count += 1;
             continue;
         };
-        volumes.push(quality.volume);
+        volumes.push(quality.volume.into_base());
         radius_edge_ratios.push(quality.radius_edge_ratio);
         min_dihedral_angles.push(quality.min_dihedral_angle);
         normalized_volumes.push(quality.normalized_volume);
     }
 
     Some(TetrahedralQualityReport {
-        volume: QualityMetric::from_scalar_values(&volumes),
+        volume: QualityMetric::from_scalar_values(&volumes)
+            .map(|metric| metric.typed(Volume::from_base)),
         radius_edge_ratio: QualityMetric::from_scalar_values(&radius_edge_ratios),
         min_dihedral_angle: QualityMetric::from_scalar_values(&min_dihedral_angles),
         normalized_volume: QualityMetric::from_scalar_values(&normalized_volumes),

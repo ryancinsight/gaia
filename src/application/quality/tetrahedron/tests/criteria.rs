@@ -6,35 +6,42 @@ mod tests {
         tetrahedron_quality, TetrahedralQualityCriteria, TetrahedralQualityCriteriaError,
         TetrahedronQuality, TetrahedronQualityClass,
     };
+    use crate::domain::core::length_unit::LengthUnit;
     use crate::domain::core::scalar::Scalar;
     use crate::domain::mesh::TetrahedralMeshBuilder;
-    use aequitas::systems::si::quantities::{Angle, Dimensionless};
+    use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
+    use aequitas::systems::si::units::CubicMillimeter;
     use leto::geometry::{Point3, Vector3};
+
+    fn cubic_millimetres<T: Scalar>(value: f64) -> Volume<T> {
+        Volume::from_unit::<CubicMillimeter>(<T as Scalar>::from_f64(value))
+    }
 
     #[test]
     fn criteria_distinguish_slivers_shape_failures_and_oversized_cells() {
-        let criteria = TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(1.0))
-            .expect("criteria are valid");
+        let criteria =
+            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(1.0)))
+                .expect("criteria are valid");
         let sliver = TetrahedronQuality {
-            volume: 0.1,
+            volume: cubic_millimetres(0.1),
             radius_edge_ratio: 1.5,
             min_dihedral_angle: 0.25,
             normalized_volume: 0.25,
         };
         let poor_shape = TetrahedronQuality {
-            volume: 0.1,
+            volume: cubic_millimetres(0.1),
             radius_edge_ratio: 2.5,
             min_dihedral_angle: 0.75,
             normalized_volume: 0.75,
         };
         let oversized = TetrahedronQuality {
-            volume: 2.0,
+            volume: cubic_millimetres(2.0),
             radius_edge_ratio: 1.5,
             min_dihedral_angle: 0.75,
             normalized_volume: 0.75,
         };
         let invalid = TetrahedronQuality {
-            volume: 0.1,
+            volume: cubic_millimetres(0.1),
             radius_edge_ratio: 1.5,
             min_dihedral_angle: 0.75,
             normalized_volume: 1.1,
@@ -100,7 +107,8 @@ mod tests {
                 let at = |axis: usize| <T as Scalar>::from_f64(point[axis]);
                 Point3::new(at(0), at(1), at(2))
             });
-            let quality = tetrahedron_quality(corners).expect("a regular cell has a volume");
+            let quality = tetrahedron_quality(corners, LengthUnit::METRE)
+                .expect("a regular cell has a volume");
             above_one += usize::from(quality.normalized_volume > T::from_int(1));
             assert_eq!(
                 criteria.classify(quality),
@@ -126,7 +134,7 @@ mod tests {
                 .expect("criteria are valid");
             let class = |ulps: i32| {
                 criteria.classify(TetrahedronQuality {
-                    volume: one,
+                    volume: Volume::from_base(one),
                     radius_edge_ratio: one,
                     min_dihedral_angle: one,
                     normalized_volume: one + T::from_int(ulps) * T::EPSILON,
@@ -161,7 +169,7 @@ mod tests {
                 scalar(2.0),
                 scalar(0.5),
                 scalar(0.5),
-                Some(scalar(1.0)),
+                Some(cubic_millimetres(1.0)),
             )
             .expect("criteria are valid");
             let acceptance = criteria.assess(&mesh).expect("tetrahedral cells exist");
@@ -190,7 +198,7 @@ mod tests {
             Err(TetrahedralQualityCriteriaError::InvalidMinNormalizedVolume)
         );
         assert_eq!(
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(0.0)),
+            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(0.0))),
             Err(TetrahedralQualityCriteriaError::InvalidMaxVolume)
         );
     }
@@ -201,11 +209,12 @@ mod tests {
             Dimensionless::from_base(2.0),
             Angle::from_base(0.5),
             Dimensionless::from_base(0.5),
-            Some(1.0),
+            Some(cubic_millimetres(1.0)),
         )
         .expect("typed criteria are valid");
-        let scalar = TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(1.0))
-            .expect("scalar criteria are valid");
+        let scalar =
+            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(1.0)))
+                .expect("scalar criteria are valid");
         assert_eq!(typed, scalar);
         assert_eq!(typed.max_radius_edge_ratio_quantity().into_base(), 2.0);
         assert_eq!(typed.min_dihedral_angle_quantity().into_base(), 0.5);

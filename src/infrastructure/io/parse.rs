@@ -119,7 +119,7 @@ pub(crate) fn parse_normal(fields: [&str; 3], ordinal: usize) -> MeshResult<Vect
     Ok(Vector3r::new(point.x, point.y, point.z))
 }
 
-/// Resolve a file-supplied index into a buffer.
+/// The vertex a file-supplied index names among the `vertices` read so far.
 ///
 /// A malformed file may name any index it likes, and indexing a slice directly
 /// turns that into a panic — an input-dependent failure in library code. The
@@ -133,14 +133,15 @@ pub(crate) fn parse_normal(fields: [&str; 3], ordinal: usize) -> MeshResult<Vect
 /// message identifies which index in the file was wrong.
 ///
 /// # Errors
-/// Returns [`MeshError::Other`] if `index` does not address `buf`.
-pub(crate) fn resolve<T: Copy>(buf: &[T], index: usize, what: &str) -> MeshResult<T> {
-    buf.get(index).copied().ok_or_else(|| {
-        MeshError::Other(format!(
-            "{what} index {index} is out of range ({} present)",
-            buf.len()
-        ))
-    })
+/// Returns [`MeshError::Other`] if there is no such vertex.
+pub(crate) fn vertex_id(index: usize, vertices: usize, what: &str) -> MeshResult<VertexId> {
+    if index < vertices {
+        Ok(VertexId::from_usize(index))
+    } else {
+        Err(MeshError::Other(format!(
+            "{what} index {index} is out of range ({vertices} present)"
+        )))
+    }
 }
 
 // =============================================================================
@@ -276,24 +277,20 @@ mod tests {
     }
 
     #[test]
-    fn resolve_returns_the_addressed_element() {
-        let buf = [10, 20, 30];
-        assert_eq!(resolve(&buf, 0, "x").unwrap(), 10);
-        assert_eq!(resolve(&buf, 2, "x").unwrap(), 30);
+    fn vertex_id_is_the_index_of_a_vertex_that_is_present() {
+        assert_eq!(vertex_id(0, 3, "x").unwrap().as_usize(), 0);
+        assert_eq!(vertex_id(2, 3, "x").unwrap().as_usize(), 2);
     }
 
     #[test]
-    fn resolve_rejects_past_the_end_and_empty_buffers() {
-        let buf = [10, 20, 30];
-        let err = resolve(&buf, 3, "PLY face vertex").unwrap_err();
+    fn vertex_id_rejects_an_index_past_the_end() {
+        let err = vertex_id(3, 3, "PLY face vertex").unwrap_err();
         assert!(
             err.to_string().contains("PLY face vertex index 3"),
             "message should name the construct and index: {err}"
         );
-
-        let empty: [u8; 0] = [];
-        assert!(resolve(&empty, 0, "x").is_err());
+        assert!(vertex_id(0, 0, "x").is_err());
         // The classic wrap-around: `usize::MAX` must not be read as `-1`.
-        assert!(resolve(&buf, usize::MAX, "x").is_err());
+        assert!(vertex_id(usize::MAX, 3, "x").is_err());
     }
 }
