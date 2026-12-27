@@ -11,6 +11,7 @@
 
 use crate::application::quality::histograms::Histogram;
 use crate::application::quality::validation::QualityReport;
+use aequitas::systems::si::quantities::Angle;
 use eunomia::FloatElement;
 
 // ── Full quality report ────────────────────────────────────────────────────────
@@ -29,8 +30,8 @@ pub struct FullQualityReport {
     /// Aggregates all three edge lengths for every face.
     pub edge_length_histogram: Option<Histogram>,
 
-    /// Minimum interior angle distribution (radians).
-    pub min_angle_histogram: Option<Histogram>,
+    /// Minimum interior angle distribution.
+    pub min_angle_histogram: Option<Histogram<Angle<f64>>>,
 
     /// Aspect-ratio distribution.
     pub aspect_ratio_histogram: Option<Histogram>,

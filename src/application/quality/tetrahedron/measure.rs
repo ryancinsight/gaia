@@ -1,6 +1,6 @@
 //! Native-precision tetrahedral measurement kernels and mesh reports.
 
-use aequitas::systems::si::quantities::Volume;
+use aequitas::systems::si::quantities::{Angle, Volume};
 use leto::geometry::{Point3, Vector3};
 
 use crate::application::quality::metrics::QualityMetric;
@@ -177,7 +177,7 @@ pub fn tetrahedron_quality<T: Scalar>(
     Some(TetrahedronQuality {
         volume: unit.volume(volume),
         radius_edge_ratio,
-        min_dihedral_angle,
+        min_dihedral_angle: Angle::from_base(min_dihedral_angle),
         normalized_volume,
     })
 }
@@ -213,7 +213,7 @@ pub fn tetrahedral_quality_report<T: Scalar>(
         };
         volumes.push(quality.volume.into_base());
         radius_edge_ratios.push(quality.radius_edge_ratio);
-        min_dihedral_angles.push(quality.min_dihedral_angle);
+        min_dihedral_angles.push(quality.min_dihedral_angle.into_base());
         normalized_volumes.push(quality.normalized_volume);
     }
 
@@ -221,7 +221,8 @@ pub fn tetrahedral_quality_report<T: Scalar>(
         volume: QualityMetric::from_scalar_values(&volumes)
             .map(|metric| metric.typed(Volume::from_base)),
         radius_edge_ratio: QualityMetric::from_scalar_values(&radius_edge_ratios),
-        min_dihedral_angle: QualityMetric::from_scalar_values(&min_dihedral_angles),
+        min_dihedral_angle: QualityMetric::from_scalar_values(&min_dihedral_angles)
+            .map(|metric| metric.typed(Angle::from_base)),
         normalized_volume: QualityMetric::from_scalar_values(&normalized_volumes),
         valid_cell_count: volumes.len(),
         invalid_cell_count,

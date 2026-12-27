@@ -10,6 +10,7 @@
 )]
 
 use gaia::application::channel::venturi::BuildError;
+use gaia::domain::core::constants::{angle_rad, length_m};
 use gaia::{BranchingMeshBuilder, IndexedMesh, SerpentineMeshBuilder, VenturiMeshBuilder};
 
 /// `value * 2^exponent`, in two steps because a factor may be beyond `f64`.
@@ -179,10 +180,15 @@ fn a_venturi_of_any_parameters_is_finite_or_an_error() {
 /// union, or an error about a mesh that is not watertight.
 #[test]
 fn a_branching_channel_beyond_squares_is_an_error() {
-    let build = |unit: f64| {
-        BranchingMeshBuilder::bifurcation(unit, 5.0 * unit, 0.7 * unit, 5.0 * unit, 0.5, 4)
-            .build_surface()
+    let bifurcation = |lengths: [f64; 4]| {
+        let [d_parent, l_parent, d_daughter, l_daughter] = lengths.map(length_m);
+        let angle = angle_rad(0.5);
+        BranchingMeshBuilder::bifurcation_typed(
+            d_parent, l_parent, d_daughter, l_daughter, angle, 4,
+        )
+        .build_surface()
     };
+    let build = |unit: f64| bifurcation([unit, 5.0 * unit, 0.7 * unit, 5.0 * unit]);
     for unit in [1e-150, 1e150] {
         let mesh = build(unit).unwrap();
         assert_finite(&mesh, &unit);
@@ -195,8 +201,7 @@ fn a_branching_channel_beyond_squares_is_an_error() {
         );
     }
     // A daughter too short for its axis to have a direction.
-    let error = BranchingMeshBuilder::bifurcation(1e-170, 1.0, 1e-170, 1e-170, 0.5, 4)
-        .build_surface()
+    let error = bifurcation([1e-170, 1.0, 1e-170, 1e-170])
         .map(|_| ())
         .unwrap_err()
         .0;

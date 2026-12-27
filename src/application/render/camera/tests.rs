@@ -3,6 +3,10 @@
 use super::*;
 use crate::application::render::transform::{to_homogeneous, transform};
 
+fn rad(angle: f64) -> Angle<f64> {
+    Angle::from_base(angle)
+}
+
 fn z_up() -> Vector3r {
     Vector3r::new(0.0, 0.0, 1.0)
 }
@@ -29,7 +33,7 @@ fn basis_is_orthonormal_at_many_angles() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
     for step in -30..=30 {
         let angle = f64::from(step) * 0.1;
-        cam.orbit(angle, angle * 0.5);
+        cam.orbit_by(rad(angle), rad(angle * 0.5));
         let (r, u, f) = (cam.right(), cam.up(), cam.forward());
         for (name, v) in [("right", r), ("up", u), ("forward", f)] {
             assert!(
@@ -48,11 +52,11 @@ fn basis_is_orthonormal_at_many_angles() {
 #[test]
 fn pitch_is_clamped_short_of_vertical() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
-    cam.orbit(0.0, 100.0);
-    assert!(cam.pitch() < core::f64::consts::FRAC_PI_2);
+    cam.orbit_by(rad(0.0), rad(100.0));
+    assert!(cam.elevation() < rad(core::f64::consts::FRAC_PI_2));
     assert!(cam.right().norm() > 0.0);
-    cam.orbit(0.0, -200.0);
-    assert!(cam.pitch() > -core::f64::consts::FRAC_PI_2);
+    cam.orbit_by(rad(0.0), rad(-200.0));
+    assert!(cam.elevation() > rad(-core::f64::consts::FRAC_PI_2));
     assert!(cam.right().norm() > 0.0);
 }
 
@@ -60,18 +64,47 @@ fn pitch_is_clamped_short_of_vertical() {
 fn yaw_wraps_into_a_bounded_range() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
     for _ in 0..1000 {
-        cam.orbit(0.7, 0.0);
+        cam.orbit_by(rad(0.7), rad(0.0));
     }
-    assert!(cam.yaw() > -core::f64::consts::PI);
-    assert!(cam.yaw() <= core::f64::consts::PI);
+    assert!(cam.azimuth() > rad(-core::f64::consts::PI));
+    assert!(cam.azimuth() <= rad(core::f64::consts::PI));
+}
+
+/// Setting an angle and turning by it from zero agree, whichever unit it is
+/// stated in, and so do the deprecated methods in radians.
+#[test]
+#[expect(deprecated, reason = "the raw methods stay for one release")]
+fn degrees_and_radians_give_the_same_view() {
+    let deg = Angle::from_unit::<aequitas::systems::si::units::Degree>;
+    for (azimuth, elevation, field) in [(30.0, 45.0, 60.0), (-170.0, -10.0, 1.0)] {
+        let start = OrbitCamera::new(Point3r::new(1.0, 2.0, 3.0), 5.0);
+        let mut by_degrees = start.with_field_of_view(deg(field));
+        by_degrees.set_orientation(deg(azimuth), deg(elevation));
+        let [azimuth, elevation, field] = [azimuth, elevation, field].map(f64::to_radians);
+
+        let mut turned = start.with_field_of_view(rad(field));
+        turned.orbit_by(rad(azimuth), rad(elevation));
+        assert_eq!(by_degrees, turned);
+        let mut set = start.with_fov_y(field);
+        set.set_angles(azimuth, elevation);
+        assert_eq!(by_degrees, set);
+        let mut orbited = start;
+        orbited.set_fov_y(field);
+        orbited.orbit(azimuth, elevation);
+        assert_eq!(by_degrees, orbited);
+
+        assert_eq!(set.yaw(), set.azimuth().into_base());
+        assert_eq!([set.pitch(), set.fov_y()], [elevation, field]);
+        assert_eq!(by_degrees.view_projection(1.5), set.view_projection(1.5));
+    }
 }
 
 #[test]
 fn orbit_ignores_non_finite_input() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
     let before = cam;
-    cam.orbit(f64::NAN, 0.1);
-    cam.orbit(0.1, f64::INFINITY);
+    cam.orbit_by(rad(f64::NAN), rad(0.1));
+    cam.orbit_by(rad(0.1), rad(f64::INFINITY));
     assert_eq!(cam, before);
 }
 
@@ -112,9 +145,9 @@ fn dolly_is_clamped_to_the_usable_range() {
 fn invalid_fov_and_clip_planes_are_rejected() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
     let before = cam;
-    cam.set_fov_y(0.0);
-    cam.set_fov_y(f64::NAN);
-    cam.set_fov_y(10.0);
+    cam.set_field_of_view(rad(0.0));
+    cam.set_field_of_view(rad(f64::NAN));
+    cam.set_field_of_view(rad(10.0));
     cam.set_clip_planes(1.0, 0.5);
     cam.set_clip_planes(0.0, 1.0);
     cam.set_clip_planes(1.0, f64::INFINITY);
@@ -172,7 +205,7 @@ fn fit_frames_every_corner_of_the_bounds() {
     for aspect in [0.5_f64, 1.0, 16.0 / 9.0] {
         for bounds in &cases {
             let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 1.0);
-            cam.orbit(0.7, 0.4);
+            cam.orbit_by(rad(0.7), rad(0.4));
             cam.fit(bounds, aspect);
             let vp = cam.view_projection(aspect).expect("usable camera");
             for (i, corner) in corners(bounds).into_iter().enumerate() {
@@ -220,11 +253,11 @@ fn fit_sphere_frames_the_sphere() {
     for aspect in [0.5_f64, 1.0, 16.0 / 9.0] {
         for (center, radius) in cases {
             let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 1.0);
-            cam.orbit(0.7, 0.4);
+            cam.orbit_by(rad(0.7), rad(0.4));
             cam.fit_sphere(center, radius, aspect);
             assert_eq!(cam.target(), center, "the sphere centre becomes the target");
 
-            let half_fov_y = cam.fov_y() * 0.5;
+            let half_fov_y = cam.field_of_view().into_base() * 0.5;
             let half_fov_x = (half_fov_y.tan() * aspect).atan();
             let half_fov = half_fov_x.min(half_fov_y);
             assert!(
@@ -290,12 +323,12 @@ fn fit_is_the_circumscribed_sphere_of_the_box() {
     for aspect in [0.5_f64, 1.0, 16.0 / 9.0] {
         for bounds in &cases {
             let mut by_box = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 1.0);
-            by_box.orbit(0.7, 0.4);
+            by_box.orbit_by(rad(0.7), rad(0.4));
             by_box.fit(bounds, aspect);
 
             let half = (bounds.max - bounds.min) * 0.5;
             let mut by_sphere = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 1.0);
-            by_sphere.orbit(0.7, 0.4);
+            by_sphere.orbit_by(rad(0.7), rad(0.4));
             by_sphere.fit_sphere(bounds.center(), half.norm(), aspect);
 
             assert_eq!(by_box, by_sphere, "fit must be the sphere case of the box");
@@ -339,7 +372,7 @@ fn view_projection_is_none_only_for_degenerate_input() {
 #[test]
 fn view_projection_composes_projection_after_view() {
     let mut cam = OrbitCamera::new(Point3r::new(1.0, 2.0, 3.0), 7.0);
-    cam.orbit(0.9, 0.3);
+    cam.orbit_by(rad(0.9), rad(0.3));
     cam.set_clip_planes(0.1, 100.0);
     let aspect = 4.0 / 3.0;
     let combined = cam.view_projection(aspect).expect("usable camera");
@@ -362,7 +395,7 @@ fn view_projection_composes_projection_after_view() {
 #[test]
 fn world_up_is_consistent_with_the_offset_direction() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 5.0);
-    cam.orbit(0.3, 0.2);
+    cam.orbit_by(rad(0.3), rad(0.2));
     // The camera's up vector must have a positive world-z component when
     // the eye is above the target, and the right vector must be horizontal.
     assert!(cam.up().z > 0.0);

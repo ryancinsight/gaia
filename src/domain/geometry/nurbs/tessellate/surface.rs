@@ -1,14 +1,15 @@
 ﻿use super::super::parameter::uniform_parameter;
 use super::super::surface::NurbsSurface;
-use super::{angle_deg, TessellationOptions};
+use super::{angle_between, TessellationOptions};
 use crate::domain::core::scalar::Scalar;
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::quantities::Angle;
 use eunomia::NumericElement;
 use leto::geometry::UnitVector3;
 
-/// Maximum normal deviation (degrees) at the four corners of a parameter quad.
-/// Returns 0.0 if fewer than 2 normals could be computed (degenerate surface).
-fn quad_max_angle_deg<T: Scalar>(surf: &NurbsSurface<T>, u0: T, v0: T, u1: T, v1: T) -> T {
+/// Maximum normal deviation at the four corners of a parameter quad.
+/// Returns zero if fewer than 2 normals could be computed (degenerate surface).
+fn quad_max_angle<T: Scalar>(surf: &NurbsSurface<T>, u0: T, v0: T, u1: T, v1: T) -> Angle<T> {
     let corners = [(u0, v0), (u1, v0), (u0, v1), (u1, v1)];
     let mut normals = [UnitVector3::new_normalize(leto::geometry::Vector3::z()); 4];
     let mut count = 0;
@@ -19,10 +20,10 @@ fn quad_max_angle_deg<T: Scalar>(surf: &NurbsSurface<T>, u0: T, v0: T, u1: T, v1
         }
     }
 
-    let mut max_a: T = <T as NumericElement>::ZERO;
+    let mut max_a = Angle::from_base(<T as NumericElement>::ZERO);
     for i in 0..count {
         for j in (i + 1)..count {
-            let a = angle_deg(normals[i], normals[j]);
+            let a = angle_between(normals[i], normals[j]);
             if a > max_a {
                 max_a = a;
             }
@@ -52,7 +53,7 @@ fn subdivide_quad<T: Scalar>(
         leaves.push((u0, v0, u1, v1));
         return;
     }
-    if quad_max_angle_deg(surf, u0, v0, u1, v1) <= opts.max_angle_deg {
+    if quad_max_angle(surf, u0, v0, u1, v1) <= opts.angular_tolerance {
         leaves.push((u0, v0, u1, v1));
         return;
     }
@@ -84,7 +85,8 @@ fn subdivide_quad<T: Scalar>(
 /// ```rust,no_run
 /// use gaia::domain::geometry::nurbs::tessellate::{TessellationOptions, tessellate_surface};
 ///
-/// // let opts = TessellationOptions::new().with_max_angle(2.0).with_min_segments(8);
+/// // let tolerance = Angle::from_unit::<Degree>(2.0);
+/// // let opts = TessellationOptions::new().with_angular_tolerance(tolerance).with_min_segments(8);
 /// // let mesh = tessellate_surface(&my_surf, &opts);
 /// // assert!(mesh.face_count() > 0);
 /// ```

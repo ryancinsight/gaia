@@ -1,7 +1,14 @@
 //! Exact finite projection-range contracts on the unchanged renderer.
 
-use gaia::application::render::transform::{perspective, to_homogeneous, to_ndc, transform, Vec4};
+use aequitas::systems::si::quantities::Angle;
+use gaia::application::render::transform::{
+    perspective_projection, to_homogeneous, to_ndc, transform, Mat4, Vec4,
+};
 use gaia::domain::core::scalar::Point3r;
+
+fn perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Option<Mat4> {
+    perspective_projection(Angle::from_base(fov_y), aspect, near, far)
+}
 
 fn verify_depth_endpoints(near: f64) {
     let far = near + near;

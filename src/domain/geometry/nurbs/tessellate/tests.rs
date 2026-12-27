@@ -6,7 +6,12 @@ use super::super::parameter::uniform_parameter;
 use super::super::surface::{ControlGrid, NurbsSurface};
 use super::*;
 use crate::domain::core::scalar::Point3r;
+use aequitas::systems::si::units::Degree;
 use leto::geometry::Vector as SVector;
+
+fn degrees<T: Scalar>(angle: T) -> Angle<T> {
+    Angle::from_unit::<Degree>(angle)
+}
 
 type V3 = SVector<f64, 3>;
 fn v3(x: f64, y: f64, z: f64) -> V3 {
@@ -29,7 +34,7 @@ fn tessellate_flat_surface_produces_triangles() {
     let surf = NurbsSurface::clamped(ControlGrid::new(pts, 2, 2), 1, 1).unwrap();
     let opts = TessellationOptions {
         min_segments: 2,
-        max_angle_deg: 5.0,
+        angular_tolerance: degrees(5.0),
         max_depth: 3,
     };
     let mesh = tessellate_surface(&surf, &opts);
@@ -53,7 +58,7 @@ fn tessellate_flat_surface_vertices_on_plane() {
     let surf = NurbsSurface::clamped(ControlGrid::new(pts, 2, 2), 1, 1).unwrap();
     let opts = TessellationOptions {
         min_segments: 4,
-        max_angle_deg: 5.0,
+        angular_tolerance: degrees(5.0),
         max_depth: 4,
     };
     let mesh = tessellate_surface(&surf, &opts);
@@ -77,10 +82,10 @@ fn tessellate_surface_min_segments_respected() {
     let surf = NurbsSurface::clamped(ControlGrid::new(pts, 2, 2), 1, 1).unwrap();
     let opts = TessellationOptions {
         min_segments: 8,
-        max_angle_deg: 100.0,
+        angular_tolerance: degrees(100.0),
         max_depth: 0,
     };
-    // max_angle=100 deg means no subdivision beyond min_segments; depth=0 means stop immediately
+    // 100 degrees mean no subdivision beyond min_segments; depth=0 means stop immediately
     // 8x8 = 64 quads -> 128 triangles
     let mesh = tessellate_surface(&surf, &opts);
     assert_eq!(mesh.face_count(), 128);
@@ -97,7 +102,7 @@ fn tessellate_line_segment_returns_endpoints() {
     let curve = NurbsCurve::new(ctrl, weights, knots, 1).unwrap();
     let opts = TessellationOptions {
         min_segments: 4,
-        max_angle_deg: 5.0,
+        angular_tolerance: degrees(5.0),
         max_depth: 4,
     };
     let pts = tessellate_curve(&curve, &opts);
@@ -130,11 +135,11 @@ fn tessellate_curve_at_least_min_segments_plus_one() {
     let curve = NurbsCurve::new(ctrl, weights, knots, 2).unwrap();
     let opts = TessellationOptions {
         min_segments: 8,
-        max_angle_deg: 100.0,
+        angular_tolerance: degrees(100.0),
         max_depth: 0,
     };
     let pts = tessellate_curve(&curve, &opts);
-    // With max_angle=100 and max_depth=0, only min_segments cuts are made
+    // With 100 degrees and max_depth=0, only min_segments cuts are made
     assert_eq!(
         pts.len(),
         opts.min_segments + 1,
@@ -156,7 +161,7 @@ fn tessellation_vertices_match_evaluated_grid() {
         NurbsSurface::<f32>::clamped(ControlGrid::new(corners32.to_vec(), 2, 2), 1, 1).unwrap();
     let opts = TessellationOptions::<f32> {
         min_segments: 3,
-        max_angle_deg: <f32 as Scalar>::from_int(180),
+        angular_tolerance: degrees(<f32 as Scalar>::from_int(180)),
         max_depth: 0,
     };
     let mesh = tessellate_surface(&surf, &opts);
@@ -212,12 +217,12 @@ fn f32_tessellation_matches_f64_on_dyadic_patch() {
         NurbsSurface::<f64>::clamped(ControlGrid::new(corners64.to_vec(), 2, 2), 1, 1).unwrap();
     let opts32 = TessellationOptions::<f32> {
         min_segments: 2,
-        max_angle_deg: <f32 as Scalar>::from_int(5),
+        angular_tolerance: degrees(<f32 as Scalar>::from_int(5)),
         max_depth: 3,
     };
     let opts64 = TessellationOptions::<f64> {
         min_segments: 2,
-        max_angle_deg: 5.0,
+        angular_tolerance: degrees(5.0),
         max_depth: 3,
     };
     let mesh32 = tessellate_surface(&surf32, &opts32);
@@ -266,7 +271,7 @@ fn f32_curve_tessellation_matches_f64_on_dyadic_segment() {
         &curve32,
         &TessellationOptions::<f32> {
             min_segments: 4,
-            max_angle_deg: <f32 as Scalar>::from_int(5),
+            angular_tolerance: degrees(<f32 as Scalar>::from_int(5)),
             max_depth: 2,
         },
     );
@@ -274,7 +279,7 @@ fn f32_curve_tessellation_matches_f64_on_dyadic_segment() {
         &curve64,
         &TessellationOptions::<f64> {
             min_segments: 4,
-            max_angle_deg: 5.0,
+            angular_tolerance: degrees(5.0),
             max_depth: 2,
         },
     );
@@ -283,5 +288,49 @@ fn f32_curve_tessellation_matches_f64_on_dyadic_segment() {
         assert_eq!(p32.x.to_bits(), <f32 as Scalar>::from_f64(p64.x).to_bits());
         assert_eq!(p32.y.to_bits(), <f32 as Scalar>::from_f64(p64.y).to_bits());
         assert_eq!(p32.z.to_bits(), <f32 as Scalar>::from_f64(p64.z).to_bits());
+    }
+}
+
+/// Halving the parameter of a quarter circle halves the angle its ends span, by
+/// symmetry: 90°, 45°, 22.5°. A tolerance of 30° therefore cuts it in four and
+/// one of 50° in two. Taken for radians, neither would cut it.
+#[test]
+fn the_tolerance_is_the_angle_that_a_segment_spans() {
+    fn points<T: Scalar>(angular_tolerance: Angle<T>) -> usize {
+        let at = |x: f64, y: f64| {
+            let [x, y] = [x, y].map(<T as Scalar>::from_f64);
+            SVector::<T, 3>::new(x, y, T::from_int(0))
+        };
+        let weights = [1.0, 0.5_f64.sqrt(), 1.0].map(<T as Scalar>::from_f64);
+        let arc = NurbsCurve::new(
+            vec![at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)],
+            weights.to_vec(),
+            KnotVector::clamped_uniform(2, 2),
+            2,
+        )
+        .expect("a quarter circle");
+        let options = TessellationOptions::new()
+            .with_min_segments(1)
+            .with_angular_tolerance(angular_tolerance);
+        tessellate_curve(&arc, &options).len()
+    }
+    for (tolerance, segments) in [(100, 1), (50, 2), (30, 4), (15, 8)] {
+        assert_eq!(points(degrees(f64::from(tolerance))), segments + 1);
+        let narrow = degrees(<f32 as Scalar>::from_int(tolerance));
+        assert_eq!(points(narrow), segments + 1);
+    }
+}
+
+/// The default is 5°, and the deprecated builder takes degrees.
+#[test]
+#[expect(deprecated, reason = "the subject of the test")]
+fn the_raw_tolerance_counts_degrees() {
+    let default = TessellationOptions::<f64>::default().angular_tolerance;
+    assert_eq!(default, Angle::from_base(5.0_f64.to_radians()));
+    for degree in 1..=180 {
+        let degree = f64::from(degree);
+        let raw = TessellationOptions::new().with_max_angle(degree);
+        assert_eq!(raw.angular_tolerance, degrees(degree));
+        assert_eq!(raw.angular_tolerance, Angle::from_base(degree.to_radians()));
     }
 }

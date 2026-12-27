@@ -40,6 +40,7 @@
 //! negative at some faces of sound concave cells. The angle at such a face can
 //! exceed 90° too.
 
+use aequitas::systems::si::{quantities::Angle, units::Degree};
 use eunomia::NumericElement;
 use leto::geometry::{Point3, Vector3};
 
@@ -51,9 +52,9 @@ use crate::domain::mesh::IndexedMesh;
 mod surface;
 use self::surface::{survey, Buffers};
 
-/// Non-orthogonality above which `checkMesh` reports a face, in degrees
+/// Non-orthogonality above which `checkMesh` reports a face, 70°
 /// (`primitiveMesh::nonOrthThreshold_`).
-pub const SEVERE_NON_ORTHOGONALITY_DEGREES: f64 = 70.0;
+pub const SEVERE_NON_ORTHOGONALITY: Angle<f64> = Angle::from_base(70.0 * Degree::SCALE);
 
 /// Skewness above which `checkMesh` reports a face
 /// (`primitiveMesh::skewThreshold_`).
@@ -126,7 +127,7 @@ impl<T: Scalar> InternalFace<T> {
 
     /// The angle between `S` and `d`. A face without area or two cells with
     /// one centre have no angle, and count as 90° as they do in `checkMesh`.
-    fn non_orthogonality(&self) -> T {
+    fn non_orthogonality(&self) -> Angle<T> {
         let one = <T as NumericElement>::ONE;
         let lengths = self.d.norm() * self.area.norm();
         let cosine = if lengths > <T as NumericElement>::ZERO {
@@ -134,8 +135,7 @@ impl<T: Scalar> InternalFace<T> {
         } else {
             <T as NumericElement>::ZERO
         };
-        cosine.max_scalar(-one).min_scalar(one).acos()
-            * <T as Scalar>::from_f64(180.0 / std::f64::consts::PI)
+        Angle::from_base(cosine.max_scalar(-one).min_scalar(one).acos())
     }
 
     fn skewness(&self) -> T {
@@ -170,9 +170,8 @@ fn triangle_centre<T: Scalar>(corners: &[Point3<T>; 3]) -> Point3<T> {
 
 // ── Per-face computations ─────────────────────────────────────────────────────
 
-/// Non-orthogonality in degrees, from 0 to 180: the angle between the owner's
-/// outward face normal and the vector **d** from the owner's centre to the
-/// neighbour's.
+/// Non-orthogonality, from 0° to 180°: the angle between the owner's outward
+/// face normal and the vector **d** from the owner's centre to the neighbour's.
 ///
 /// `OpenFOAM`'s `faceOrthogonality` returns the cosine of this angle. A
 /// neighbour folded back beyond the owner's centre gives more than 90°; see the
@@ -182,14 +181,30 @@ fn triangle_centre<T: Scalar>(corners: &[Point3<T>; 3]) -> Point3<T> {
 /// Returns `None` when either cell identifier is not present, or a cell has no
 /// vertices.
 #[must_use]
+pub fn face_non_orthogonality_angle<T: Scalar>(
+    face: FaceId,
+    owner: usize,
+    neighbour: usize,
+    mesh: &IndexedMesh<T>,
+) -> Option<Angle<T>> {
+    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
+    Some(InternalFace::new(mesh, face, owner, neighbour).non_orthogonality())
+}
+
+/// [`face_non_orthogonality_angle`] as a number of degrees.
+#[deprecated(
+    since = "0.14.0",
+    note = "use face_non_orthogonality_angle, which returns an Angle"
+)]
+#[must_use]
 pub fn face_non_orthogonality<T: Scalar>(
     face: FaceId,
     owner: usize,
     neighbour: usize,
     mesh: &IndexedMesh<T>,
 ) -> Option<T> {
-    let [owner, neighbour] = sides(face, owner, neighbour, mesh)?;
-    Some(InternalFace::new(mesh, face, owner, neighbour).non_orthogonality())
+    let angle = face_non_orthogonality_angle(face, owner, neighbour, mesh)?;
+    Some(angle.into_base() * <T as Scalar>::from_f64(180.0 / std::f64::consts::PI))
 }
 
 /// Skewness: the distance from the face centre to where the line of cell
@@ -240,12 +255,12 @@ fn sides<T: Scalar>(
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct CellQualityReport {
-    /// Non-orthogonality statistics (degrees) over all internal faces.
-    pub non_orthogonality: QualityMetric,
+    /// Non-orthogonality statistics over all internal faces.
+    pub non_orthogonality: QualityMetric<Angle<f64>>,
     /// Skewness statistics over all internal faces.
     pub skewness: QualityMetric,
     /// Number of internal faces with non-orthogonality above
-    /// [`SEVERE_NON_ORTHOGONALITY_DEGREES`].
+    /// [`SEVERE_NON_ORTHOGONALITY`].
     pub high_non_orthogonality_count: usize,
     /// Number of internal faces with skewness above [`HIGH_SKEWNESS`].
     pub high_skewness_count: usize,
@@ -302,16 +317,16 @@ pub fn cell_quality_report<T: Scalar>(mesh: &IndexedMesh<T>) -> Option<CellQuali
             continue;
         };
         let face = InternalFace::new(mesh, FaceId::from_usize(face), owner, neighbour);
-        non_orth_vals.push(face.non_orthogonality().to_f64());
+        non_orth_vals.push(face.non_orthogonality().into_base().to_f64());
         skew_vals.push(face.skewness().to_f64());
         folded_face_count += usize::from(face.is_folded);
     }
 
     let above = |values: &[f64], limit: f64| values.iter().filter(|&&v| v > limit).count();
     Some(CellQualityReport {
-        non_orthogonality: QualityMetric::from_values(&non_orth_vals)?,
+        non_orthogonality: QualityMetric::from_values(&non_orth_vals)?.typed(Angle::from_base),
         skewness: QualityMetric::from_values(&skew_vals)?,
-        high_non_orthogonality_count: above(&non_orth_vals, SEVERE_NON_ORTHOGONALITY_DEGREES),
+        high_non_orthogonality_count: above(&non_orth_vals, SEVERE_NON_ORTHOGONALITY.into_base()),
         high_skewness_count: above(&skew_vals, HIGH_SKEWNESS),
         folded_face_count,
         internal_face_count: non_orth_vals.len(),

@@ -108,11 +108,9 @@ pub const DEFAULT_MAX_ANGLE_DEG: f64 = 150.0;
 
 // ── Mesh quality constants needed by various modules ─────────
 
-/// Minimum acceptable interior angle for quality checks.
-///
-/// The stored number is the historical radian value `15 · π / 180`, which
-/// matches [`Degree::SCALE`] for this magnitude.
-pub const DEFAULT_MIN_ANGLE: f64 = 15.0 * Degree::SCALE;
+/// Minimum acceptable interior angle in radians.
+#[deprecated(since = "0.14.0", note = "use DEFAULT_MIN_INTERIOR_ANGLE")]
+pub const DEFAULT_MIN_ANGLE: f64 = *DEFAULT_MIN_INTERIOR_ANGLE.as_base();
 
 /// Maximum acceptable equiangle skewness [0, 1].
 pub const DEFAULT_MAX_SKEWNESS: f64 = 0.8;
@@ -655,12 +653,8 @@ mod tests {
             0.5e-3_f64.to_bits()
         );
         assert_eq!(
-            DEFAULT_MIN_ANGLE.to_bits(),
-            (15.0_f64 * std::f64::consts::PI / 180.0).to_bits()
-        );
-        assert_eq!(
             DEFAULT_MIN_INTERIOR_ANGLE.into_base().to_bits(),
-            DEFAULT_MIN_ANGLE.to_bits()
+            (15.0_f64 * std::f64::consts::PI / 180.0).to_bits()
         );
         assert_eq!(
             length_mm(2.5).into_base().to_bits(),

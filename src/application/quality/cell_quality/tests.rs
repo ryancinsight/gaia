@@ -19,6 +19,10 @@ use crate::domain::mesh::TetrahedralMeshBuilder;
 use crate::domain::topology::Cell;
 use crate::domain::topology::ElementType;
 
+fn degrees(angle: Angle<f64>) -> f64 {
+    angle.in_unit::<Degree>()
+}
+
 /// Two tetrahedra on the face `(0,0,0), (1,0,0), (0,1,0)` with the given
 /// opposite corners. The first one is the owner.
 fn pair<T: Scalar>(owner: [f64; 3], neighbour: [f64; 3]) -> IndexedMesh<T> {
@@ -37,14 +41,15 @@ fn shared_face<T: Scalar>(mesh: &IndexedMesh<T>) -> FaceId {
     FaceId::from_usize(*shared.expect("the cells share a face"))
 }
 
-/// Angle and skewness, checked not to depend on the winding of the face.
+/// Angle in degrees and skewness, checked not to depend on the winding of the face.
 fn measure<T: Scalar>(mesh: &mut IndexedMesh<T>, owner: usize, neighbour: usize) -> [f64; 2] {
     let face = shared_face(mesh);
     let [first, second] = [(); 2].map(|()| {
         mesh.faces.get_mut(face).flip();
-        let angle = face_non_orthogonality(face, owner, neighbour, mesh).expect("both cells exist");
+        let angle =
+            face_non_orthogonality_angle(face, owner, neighbour, mesh).expect("both cells exist");
         let skewness = face_skewness(face, owner, neighbour, mesh).expect("both cells exist");
-        [angle.to_f64(), skewness.to_f64()]
+        [angle.in_unit::<Degree>().to_f64(), skewness.to_f64()]
     });
     for (one, other) in first.into_iter().zip(second) {
         assert!((one - other).abs() <= 1e-5, "{one} {other}");
@@ -100,7 +105,7 @@ fn folded_neighbours_are_invalid() {
 
     let report = cell_quality_report(&mesh).expect("one internal face");
     assert_eq!(report.high_non_orthogonality_count, 1);
-    assert!((report.non_orthogonality.max - 180.0).abs() < 1e-5);
+    assert!((degrees(report.non_orthogonality.max) - 180.0).abs() < 1e-5);
 
     for (owner, neighbour) in [(-1.0, -3.0), (-3.0, -1.0), (1.0, 0.5), (0.5, 1.0)] {
         let mesh = pair::<f64>([0.3, 0.3, owner], [0.2, 0.4, neighbour]);
@@ -154,19 +159,34 @@ fn metrics_do_not_depend_on_the_unit_of_length() {
     }
 }
 
+/// `checkMesh` reports faces above 70°, and the deprecated function returns the
+/// angle in degrees. `d = (sin θ, 0, cos θ) / 4` from the owner's centre.
+#[test]
+#[expect(deprecated, reason = "the subject of the test")]
+fn seventy_degrees_are_severe() {
+    for (angle, severe) in [(69.999, 0), (70.001, 1)] {
+        let (across, up) = f64::to_radians(angle).sin_cos();
+        let mesh = pair::<f64>([0.3, 0.3, -0.25], [0.3 + across, 0.3, up - 0.25]);
+        let report = cell_quality_report(&mesh).expect("one internal face");
+        assert_eq!(report.high_non_orthogonality_count, severe);
+        let found = face_non_orthogonality(shared_face(&mesh), 0, 1, &mesh);
+        assert!((found.expect("both cells exist") - angle).abs() < 1e-12);
+    }
+}
+
 /// Without area or distance there is no angle. `checkMesh` takes a cosine of 0.
 #[test]
 fn faces_without_a_direction_are_not_orthogonal() {
     let mut mesh = pair::<f64>([0.3, 0.3, -1.0], [0.3, 0.3, 1.0]);
     let face = shared_face(&mesh);
-    let same = face_non_orthogonality(face, 0, 0, &mesh).expect("the cell exists");
-    assert!((same - 90.0).abs() < 1e-12);
+    let same = face_non_orthogonality_angle(face, 0, 0, &mesh).expect("the cell exists");
+    assert!((degrees(same) - 90.0).abs() < 1e-12);
 
     let vertices = &mut mesh.faces.get_mut(face).vertices;
     vertices[2] = vertices[1];
-    let flat = face_non_orthogonality(face, 0, 1, &mesh).expect("both cells exist");
-    assert!((flat - 90.0).abs() < 1e-12);
-    assert_eq!(face_non_orthogonality(face, 0, 2, &mesh), None);
+    let flat = face_non_orthogonality_angle(face, 0, 1, &mesh).expect("both cells exist");
+    assert!((degrees(flat) - 90.0).abs() < 1e-12);
+    assert_eq!(face_non_orthogonality_angle(face, 0, 2, &mesh), None);
     assert_eq!(face_skewness(face, 2, 0, &mesh), None);
 }
 
@@ -199,7 +219,7 @@ fn five_tetrahedra_per_cube_have_two_kinds_of_faces() {
     // 4 per cube around the central cell, and 2 on each of the 12 inner sides.
     assert_eq!(report.internal_face_count, 8 * 4 + 12 * 2);
     assert!(
-        report.non_orthogonality.max < 1e-5,
+        degrees(report.non_orthogonality.max) < 1e-5,
         "{:?}",
         report.non_orthogonality
     );
@@ -223,7 +243,7 @@ fn sheared_grids_are_sound() {
         .build()
         .expect("a grid");
     let report = cell_quality_report(&mesh).expect("internal faces");
-    assert!(report.non_orthogonality.max < 90.0);
+    assert!(degrees(report.non_orthogonality.max) < 90.0);
     assert_eq!(report.folded_face_count, 0);
 }
 
@@ -445,14 +465,15 @@ fn concave_cells_know_their_outside() {
             let report = cell_quality_report(&mesh).expect("internal faces");
             assert_eq!(report.internal_face_count, 4);
             for angle in [report.non_orthogonality.min, report.non_orthogonality.max] {
-                assert!((angle - 45.0).abs() < 1e-12, "{angle}");
+                assert!((degrees(angle) - 45.0).abs() < 1e-12, "{angle:?}");
             }
             assert_eq!(report.high_non_orthogonality_count, 0);
             assert_eq!(report.folded_face_count, 0);
             for face in 0..mesh.face_count() {
                 if mesh.cells().iter().all(|cell| cell.faces.contains(&face)) {
-                    let angle = face_non_orthogonality(FaceId::from_usize(face), 0, 1, &mesh);
-                    assert!((angle.expect("both cells exist") - 45.0).abs() < 1e-12);
+                    let angle = face_non_orthogonality_angle(FaceId::from_usize(face), 0, 1, &mesh);
+                    let angle = degrees(angle.expect("both cells exist"));
+                    assert!((angle - 45.0).abs() < 1e-12);
                 }
             }
         }
@@ -531,9 +552,9 @@ fn large_cells_are_measured_like_small_ones() {
             let d = Point3::new(width - 1.5, 3.0, 1.0) - expected;
             let angle = |cosine: f64| (cosine / d.norm()).acos().to_degrees();
             let largest = angle(-d.x.abs()).max(angle(d.y));
-            assert!((report.non_orthogonality.max - largest).abs() < 1e-10);
+            assert!((degrees(report.non_orthogonality.max) - largest).abs() < 1e-10);
             let least = angle(d.x.abs()).min(angle(d.y));
-            assert!((report.non_orthogonality.min - least).abs() < 1e-10);
+            assert!((degrees(report.non_orthogonality.min) - least).abs() < 1e-10);
         }
     }
 }

@@ -5,8 +5,8 @@ use eunomia::NumericElement;
 
 /// A quality metric measurement.
 ///
-/// `Q` is what was measured: a bare number for angles and ratios, an aequitas
-/// quantity where the number would depend on a unit.
+/// `Q` is what was measured: a bare number for ratios, an aequitas quantity where
+/// the number would depend on a unit.
 #[derive(Clone, Debug)]
 pub struct QualityMetric<Q = f64> {
     /// Minimum value across all elements.

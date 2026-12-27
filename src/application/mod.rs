@@ -17,6 +17,13 @@
 //! | [`render`] | Orbit camera, z-buffered software rasteriser, flat shading |
 
 pub mod channel;
+#[cfg_attr(
+    test,
+    expect(
+        deprecated,
+        reason = "tests of the arrangement state the bend of an Elbow in radians"
+    )
+)]
 pub mod csg;
 pub mod delaunay;
 pub mod hierarchy;

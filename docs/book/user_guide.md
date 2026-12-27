@@ -15,8 +15,8 @@ type-system level.
 
 ```toml
 [dependencies]
-gaia = "0.5"
-aequitas = "0.2"      # for typed length/angle quantities
+gaia = { package = "gaia-mesh", version = "0.13.0" }
+aequitas = "0.14.1"   # for typed length/angle quantities
 ```
 
 ---
@@ -436,12 +436,12 @@ if let Some(hist) = HistogramT::compute(&curvatures_f32, 10) {
 ```rust,ignore
 use gaia::application::quality::{TetrahedralQualityCriteria, tetrahedral_quality_report};
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
-use aequitas::systems::si::units::CubicMillimeter;
+use aequitas::systems::si::units::{CubicMillimeter, Degree};
 
 // try_new_typed: compile-time dimension safety
 let criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),   // max radius-edge ratio
-    Angle::from_base(0.4),           // min dihedral angle (radians)
+    Angle::from_unit::<Degree>(23.0), // min dihedral angle
     Dimensionless::from_base(0.3),   // min normalized volume
     Some(Volume::from_unit::<CubicMillimeter>(0.01)), // max volume, or None
 )
@@ -469,10 +469,10 @@ if let Some(report) = tetrahedral_quality_report(&volume_mesh) {
 ```rust,ignore
 use gaia::application::quality::BoundaryFacetQualityCriteria;
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Length};
-use aequitas::systems::si::units::Millimeter;
+use aequitas::systems::si::units::{Degree, Millimeter};
 
 let facet_criteria = BoundaryFacetQualityCriteria::<f64>::try_new(
-    Angle::from_base(0.5),              // min angle (radians)
+    Angle::from_unit::<Degree>(30.0),   // min angle
     Dimensionless::from_base(0.5),      // min edge-length ratio
     Some(Length::from_unit::<Millimeter>(2.0)), // max edge length
 )

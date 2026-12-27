@@ -1,7 +1,8 @@
 use super::{
-    angle_weighted_normal, average_normal, newell_normal, triangle_cross, triangle_normal,
+    average_normal, newell_normal, normal_weighted_by_angle, triangle_cross, triangle_normal,
 };
 use crate::domain::core::scalar::Scalar;
+use aequitas::systems::si::quantities::Angle;
 use leto::geometry::{Point3, Vector3};
 
 fn unit_z<T: Scalar>() -> Vector3<T> {
@@ -107,12 +108,13 @@ fn sums_of_normals_cancel_relative_to_their_terms<T: Scalar>() {
     assert_eq!(across, Some(Vector3::new(one, zero, zero)));
 
     // The tip of a needle has a normal, however small its angle.
-    assert_eq!(angle_weighted_normal([(up, tiny)].into_iter()), Some(up));
-    assert_eq!(
-        angle_weighted_normal([(up, one), (-up, one)].into_iter()),
-        None
-    );
-    assert_eq!(angle_weighted_normal([(up, zero)].into_iter()), None);
+    let weighted = |faces: &[(Vector3<T>, T)]| {
+        let faces = faces.iter();
+        normal_weighted_by_angle(faces.map(|&(normal, angle)| (normal, Angle::from_base(angle))))
+    };
+    assert_eq!(weighted(&[(up, tiny)]), Some(up));
+    assert_eq!(weighted(&[(up, one), (-up, one)]), None);
+    assert_eq!(weighted(&[(up, zero)]), None);
 }
 
 #[test]

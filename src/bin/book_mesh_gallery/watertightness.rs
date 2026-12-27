@@ -15,6 +15,7 @@ use std::path::Path;
 use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::channel::BranchingMeshBuilder;
 use gaia::application::watertight::check::check_watertight;
+use gaia::domain::core::constants::{angle_rad, length_m};
 use gaia::domain::core::index::FaceId;
 use gaia::domain::geometry::primitives::{Cube, PrimitiveMesh};
 use gaia::domain::mesh::IndexedMesh;
@@ -92,18 +93,24 @@ pub(crate) fn cases() -> GalleryResult<(Vec<WatertightCase>, Vec<WatertightRejec
     )?);
 
     let mut rejections = Vec::new();
+    let [d_parent, l_parent, d_daughter, l_daughter] = [0.004, 0.020, 0.002, 0.015].map(length_m);
+    let angle = angle_rad(0.5);
     let branching_cases = [
         (
             "branching-bifurcation",
             "Bifurcation",
             "bifurcation, d=(0.004,0.002), l=(0.020,0.015), angle=0.5, resolution=4",
-            BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4),
+            BranchingMeshBuilder::bifurcation_typed(
+                d_parent, l_parent, d_daughter, l_daughter, angle, 4,
+            ),
         ),
         (
             "branching-trifurcation",
             "Trifurcation",
             "trifurcation, d=(0.004,0.002), l=(0.020,0.015), angle=0.5, resolution=6",
-            BranchingMeshBuilder::trifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 6),
+            BranchingMeshBuilder::trifurcation_typed(
+                d_parent, l_parent, d_daughter, l_daughter, angle, 6,
+            ),
         ),
     ];
     for (slug, title, parameters, builder) in branching_cases {

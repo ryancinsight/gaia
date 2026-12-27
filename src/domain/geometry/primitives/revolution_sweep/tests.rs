@@ -12,8 +12,9 @@ fn revolution_sweep_full_cylinder_watertight() {
     let sweep = RevolutionSweep {
         profile: vec![(1.0, 0.0), (1.0, 2.0)],
         segments: 32,
-        angle: TAU,
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(TAU));
     let mesh = sweep.build().unwrap();
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
@@ -47,8 +48,9 @@ fn revolution_sweep_washer_full_watertight() {
     let sweep = RevolutionSweep {
         profile,
         segments: 32,
-        angle: TAU,
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(TAU));
     let mesh = sweep.build().unwrap();
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
@@ -73,8 +75,9 @@ fn revolution_sweep_cone_like_watertight() {
     let sweep = RevolutionSweep {
         profile: vec![(0.0, 2.0), (1.0, 0.0)],
         segments: 32,
-        angle: TAU,
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(TAU));
     let mesh = sweep.build().unwrap();
     assert_eq!(mesh.face_count(), 64, "one triangle per column and wall");
     let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -107,8 +110,9 @@ fn revolution_sweep_partial_watertight() {
     let sweep = RevolutionSweep {
         profile,
         segments: 16,
-        angle: PI / 2.0, // 90°
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(PI / 2.0));
     let mesh = sweep.build().unwrap();
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
@@ -146,8 +150,9 @@ fn revolution_sweep_partial_volume_pappus() {
     let sweep = RevolutionSweep {
         profile,
         segments: 64,
-        angle: PI / 2.0,
-    };
+        ..RevolutionSweep::default()
+    }
+    .with_angle(Angle::from_base(PI / 2.0));
     let mesh = sweep.build().unwrap();
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
@@ -166,8 +171,9 @@ fn revolution_sweep_rejects_too_few_profile_points() {
     let result = RevolutionSweep {
         profile: vec![(1.0, 0.0)],
         segments: 16,
-        angle: TAU,
+        ..RevolutionSweep::default()
     }
+    .with_angle(Angle::from_base(TAU))
     .build();
     assert_rejects(&result, "segments must be >= 3, got 1");
 }
@@ -177,8 +183,9 @@ fn revolution_sweep_rejects_negative_radius() {
     let result = RevolutionSweep {
         profile: vec![(-1.0, 0.0), (1.0, 1.0)],
         segments: 16,
-        angle: TAU,
+        ..RevolutionSweep::default()
     }
+    .with_angle(Angle::from_base(TAU))
     .build();
     assert_rejects(
         &result,
@@ -191,8 +198,9 @@ fn revolution_sweep_rejects_too_few_segments() {
     let result = RevolutionSweep {
         profile: vec![(1.0, 0.0), (1.0, 1.0)],
         segments: 2,
-        angle: TAU,
+        ..RevolutionSweep::default()
     }
+    .with_angle(Angle::from_base(TAU))
     .build();
     assert_rejects(&result, "segments must be >= 3, got 2");
 }

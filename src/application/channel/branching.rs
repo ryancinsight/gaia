@@ -9,20 +9,21 @@
 //! All geometry and arithmetic is performed in `f64`.  A generic
 //! `<T: Scalar>` parameter would be a fake generic (`core_invariants` rule 2)
 //! because the algorithm uses `sin`/`cos`, square-root normalisation, and CSG
-//! Boolean union â€” all operating natively in `f64`.  Parametrising `T` would
+//! Boolean union — all operating natively in `f64`.  Parametrising `T` would
 //! silently zero-out geometry via `unwrap_or(0.0)` on conversion failure.
 
 use crate::application::channel::parameters::{require_positive, require_square, ring_table};
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::quantities::{Angle, Length};
 use eunomia::FloatElement;
 
 mod tube;
 
 /// Builds a branching (bifurcation) flow passage mesh.
 ///
-/// All length/geometry parameters are in metres (`f64`). The mesh is in metres and
+/// All lengths are in metres (`f64`). The mesh is in metres and
 /// says so ([`IndexedMesh::length_unit`]).
 #[derive(Clone, Debug)]
 pub struct BranchingMeshBuilder {
@@ -34,7 +35,13 @@ pub struct BranchingMeshBuilder {
     pub d_daughter: f64,
     /// Daughter tube length (m).
     pub l_daughter: f64,
-    /// Half-angle of branching (radians), in `(0, π/2)`.
+    /// Angle between the axes of neighbouring daughters in radians, in
+    /// `(0, π/2)`. The two of a bifurcation leave the axis of the parent by half
+    /// of it.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use a typed constructor or with_branching_angle to set it and branching_angle() to read it, as an Angle"
+    )]
     pub branching_angle: f64,
     /// Axial mesh resolution per tube segment; must be at least four rings.
     pub resolution: usize,
@@ -43,48 +50,6 @@ pub struct BranchingMeshBuilder {
 }
 
 impl BranchingMeshBuilder {
-    /// Create a symmetric bifurcation (1 parent, 2 daughters).
-    #[must_use]
-    pub fn bifurcation(
-        d_parent: f64,
-        l_parent: f64,
-        d_daughter: f64,
-        l_daughter: f64,
-        branching_angle: f64,
-        resolution: usize,
-    ) -> Self {
-        Self {
-            d_parent,
-            l_parent,
-            d_daughter,
-            l_daughter,
-            branching_angle,
-            resolution,
-            n_daughters: 2,
-        }
-    }
-
-    /// Create a symmetric trifurcation (1 parent, 3 daughters).
-    #[must_use]
-    pub fn trifurcation(
-        d_parent: f64,
-        l_parent: f64,
-        d_daughter: f64,
-        l_daughter: f64,
-        branching_angle: f64,
-        resolution: usize,
-    ) -> Self {
-        Self {
-            d_parent,
-            l_parent,
-            d_daughter,
-            l_daughter,
-            branching_angle,
-            resolution,
-            n_daughters: 3,
-        }
-    }
-
     /// Create a symmetric bifurcation (1 parent, 2 daughters) from typed
     /// [`aequitas`](aequitas::systems::si::quantities) `Length` and `Angle`
     /// quantities.
@@ -96,65 +61,146 @@ impl BranchingMeshBuilder {
     ///
     /// ```rust
     /// use gaia::BranchingMeshBuilder;
-    /// use gaia::domain::core::constants::{length_mm, angle_rad};
-    /// use std::f64::consts::FRAC_PI_6;
+    /// use gaia::domain::core::constants::{angle_deg, length_mm};
     ///
     /// let builder = BranchingMeshBuilder::bifurcation_typed(
     ///     length_mm(4.0),   // d_parent
     ///     length_mm(20.0),  // l_parent
     ///     length_mm(3.0),   // d_daughter
     ///     length_mm(15.0),  // l_daughter
-    ///     angle_rad(FRAC_PI_6), // 30° branching angle
+    ///     angle_deg(30.0),  // branching_angle
     ///     4,
     /// );
     /// ```
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
     #[must_use]
     pub fn bifurcation_typed(
-        d_parent: aequitas::systems::si::quantities::Length<f64>,
-        l_parent: aequitas::systems::si::quantities::Length<f64>,
-        d_daughter: aequitas::systems::si::quantities::Length<f64>,
-        l_daughter: aequitas::systems::si::quantities::Length<f64>,
-        branching_angle: aequitas::systems::si::quantities::Angle<f64>,
+        d_parent: Length<f64>,
+        l_parent: Length<f64>,
+        d_daughter: Length<f64>,
+        l_daughter: Length<f64>,
+        branching_angle: Angle<f64>,
         resolution: usize,
     ) -> Self {
-        Self::bifurcation(
-            d_parent.into_base(),
-            l_parent.into_base(),
-            d_daughter.into_base(),
-            l_daughter.into_base(),
-            branching_angle.into_base(),
+        Self {
+            d_parent: d_parent.into_base(),
+            l_parent: l_parent.into_base(),
+            d_daughter: d_daughter.into_base(),
+            l_daughter: l_daughter.into_base(),
+            branching_angle: branching_angle.into_base(),
             resolution,
-        )
+            n_daughters: 2,
+        }
     }
 
     /// Create a symmetric trifurcation (1 parent, 3 daughters) from typed
     /// [`aequitas`](aequitas::systems::si::quantities) `Length` and `Angle`
     /// quantities.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
     #[must_use]
     pub fn trifurcation_typed(
-        d_parent: aequitas::systems::si::quantities::Length<f64>,
-        l_parent: aequitas::systems::si::quantities::Length<f64>,
-        d_daughter: aequitas::systems::si::quantities::Length<f64>,
-        l_daughter: aequitas::systems::si::quantities::Length<f64>,
-        branching_angle: aequitas::systems::si::quantities::Angle<f64>,
+        d_parent: Length<f64>,
+        l_parent: Length<f64>,
+        d_daughter: Length<f64>,
+        l_daughter: Length<f64>,
+        branching_angle: Angle<f64>,
         resolution: usize,
     ) -> Self {
-        Self::trifurcation(
-            d_parent.into_base(),
-            l_parent.into_base(),
-            d_daughter.into_base(),
-            l_daughter.into_base(),
-            branching_angle.into_base(),
+        Self {
+            d_parent: d_parent.into_base(),
+            l_parent: l_parent.into_base(),
+            d_daughter: d_daughter.into_base(),
+            l_daughter: l_daughter.into_base(),
+            branching_angle: branching_angle.into_base(),
+            resolution,
+            n_daughters: 3,
+        }
+    }
+
+    /// [`bifurcation_typed`](Self::bifurcation_typed) with lengths in metres
+    /// and the angle in radians.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use bifurcation_typed, which takes Lengths and an Angle"
+    )]
+    #[must_use]
+    pub fn bifurcation(
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        branching_angle: f64,
+        resolution: usize,
+    ) -> Self {
+        Self::bifurcation_typed(
+            Length::from_base(d_parent),
+            Length::from_base(l_parent),
+            Length::from_base(d_daughter),
+            Length::from_base(l_daughter),
+            Angle::from_base(branching_angle),
             resolution,
         )
+    }
+
+    /// [`trifurcation_typed`](Self::trifurcation_typed) with lengths in metres
+    /// and the angle in radians.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use trifurcation_typed, which takes Lengths and an Angle"
+    )]
+    #[must_use]
+    pub fn trifurcation(
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        branching_angle: f64,
+        resolution: usize,
+    ) -> Self {
+        Self::trifurcation_typed(
+            Length::from_base(d_parent),
+            Length::from_base(l_parent),
+            Length::from_base(d_daughter),
+            Length::from_base(l_daughter),
+            Angle::from_base(branching_angle),
+            resolution,
+        )
+    }
+
+    /// Set the angle between the axes of neighbouring daughters, which must be in
+    /// `(0, π/2)`.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn with_branching_angle(mut self, branching_angle: Angle<f64>) -> Self {
+        self.branching_angle = branching_angle.into_base();
+        self
+    }
+
+    /// The angle between the axes of neighbouring daughters.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn branching_angle(&self) -> Angle<f64> {
+        Angle::from_base(self.branching_angle)
     }
 
     /// Build a watertight surface mesh (parent + daughter walls, inlet, and outlet caps).
     ///
     /// Region IDs:
-    /// - `RegionId(0)` â€” wall (all tube surfaces)
-    /// - `RegionId(1)` â€” inlet cap (parent inlet)
-    /// - `RegionId(2+d)` â€” outlet cap for daughter `d`
+    /// - `RegionId(0)` — wall (all tube surfaces)
+    /// - `RegionId(1)` — inlet cap (parent inlet)
+    /// - `RegionId(2+d)` — outlet cap for daughter `d`
     ///
     /// # Errors
     ///
@@ -181,13 +227,13 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
     let l_parent = b.l_parent;
     let d_daughter = b.d_daughter;
     let l_daughter = b.l_daughter;
-    let branching_angle = b.branching_angle;
+    let branching_angle = b.branching_angle().into_base();
 
     let r_parent = d_parent / 2.0_f64;
     let r_daughter = d_daughter / 2.0_f64;
     let n_ax = b.resolution;
     let n_tubes = 1 + b.n_daughters;
-    // Angular resolution derived from the tube leaf â€” consistent with
+    // Angular resolution derived from the tube leaf — consistent with
     // venturi/serpentine.
     let n_ang = tube::ANGULAR_SEGMENTS;
     // The union indexes the vertices and faces of all tubes together.
@@ -215,7 +261,7 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
 
     let mut meshes = Vec::with_capacity(n_tubes);
 
-    // 1. Parent tube â€” extend slightly past l_parent.
+    // 1. Parent tube — extend slightly past l_parent.
     let mesh_parent = tube::build_closed_tube(
         (0.0, 0.0, 0.0),
         (0.0, 0.0, l_parent + overlap),
@@ -281,13 +327,13 @@ fn validate_parameters(b: &BranchingMeshBuilder) -> Result<(), BuildError> {
             ("l_daughter", b.l_daughter),
         ],
     )?;
-    if !b.branching_angle.is_finite()
-        || b.branching_angle <= 0.0
-        || b.branching_angle >= std::f64::consts::FRAC_PI_2
+    let branching_angle = b.branching_angle().into_base();
+    if !branching_angle.is_finite()
+        || branching_angle <= 0.0
+        || branching_angle >= std::f64::consts::FRAC_PI_2
     {
         return Err(BuildError(format!(
-            "branching_angle must be finite and lie in (0, π/2), got {}",
-            b.branching_angle
+            "branching_angle must be finite and lie in (0, π/2), got {branching_angle}"
         )));
     }
     if b.resolution < 4 {
@@ -312,7 +358,7 @@ fn validate_branching_result(
     let r_daughter = b.d_daughter / 2.0;
     let half_daughters = f64::from_count(b.n_daughters - 1) / 2.0;
     for daughter in 0..b.n_daughters {
-        let angle = b.branching_angle * (f64::from_count(daughter) - half_daughters);
+        let angle = b.branching_angle().into_base() * (f64::from_count(daughter) - half_daughters);
         let expected_x = b.l_daughter * angle.sin();
         let expected_z = b.l_parent + b.l_daughter * angle.cos();
         let has_outlet_neighborhood = mesh.vertices.positions().any(|point| {
@@ -332,59 +378,120 @@ fn validate_branching_result(
     Ok(())
 }
 
-// â”€â”€ Tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn bifurcation_struct_construction() {
-        // Validates parameter binding without running the expensive CSG pipeline.
-        let b = BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4);
-        assert_eq!(b.n_daughters, 2);
-        assert!((b.d_parent - 0.004).abs() < 1e-14);
-        assert_eq!(b.resolution, 4);
+    /// Two daughters, with lengths in metres and an angle in radians.
+    fn bifurcation(
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        radians: f64,
+        resolution: usize,
+    ) -> BranchingMeshBuilder {
+        BranchingMeshBuilder::bifurcation_typed(
+            Length::from_base(d_parent),
+            Length::from_base(l_parent),
+            Length::from_base(d_daughter),
+            Length::from_base(l_daughter),
+            Angle::from_base(radians),
+            resolution,
+        )
     }
 
+    /// The same with a third daughter between the two.
+    fn trifurcation(
+        d_parent: f64,
+        l_parent: f64,
+        d_daughter: f64,
+        l_daughter: f64,
+        radians: f64,
+        resolution: usize,
+    ) -> BranchingMeshBuilder {
+        BranchingMeshBuilder {
+            n_daughters: 3,
+            ..bifurcation(
+                d_parent, l_parent, d_daughter, l_daughter, radians, resolution,
+            )
+        }
+    }
+
+    /// The deprecated constructors take metres and radians.
     #[test]
-    fn trifurcation_struct_construction() {
-        let b = BranchingMeshBuilder::trifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 6);
-        assert_eq!(b.n_daughters, 3);
+    #[expect(deprecated, reason = "the subject of the test")]
+    fn raw_and_typed_constructors_bind_the_same_parameters() {
+        let lengths = [4.0, 20.0, 3.0, 15.0].map(crate::domain::core::constants::length_mm);
+        let [d_parent, l_parent, d_daughter, l_daughter] = lengths;
+        let angle = crate::domain::core::constants::angle_deg(30.0);
+        let raw = |build: fn(f64, f64, f64, f64, f64, usize) -> BranchingMeshBuilder| {
+            build(0.004, 0.020, 0.003, 0.015, 30.0_f64.to_radians(), 6)
+        };
+        for (typed, raw, daughters) in [
+            (
+                BranchingMeshBuilder::bifurcation_typed(
+                    d_parent, l_parent, d_daughter, l_daughter, angle, 6,
+                ),
+                raw(BranchingMeshBuilder::bifurcation),
+                2,
+            ),
+            (
+                BranchingMeshBuilder::trifurcation_typed(
+                    d_parent, l_parent, d_daughter, l_daughter, angle, 6,
+                ),
+                raw(BranchingMeshBuilder::trifurcation),
+                3,
+            ),
+        ] {
+            assert_eq!(typed.n_daughters, daughters);
+            assert_eq!(typed.branching_angle(), angle);
+            assert_eq!(
+                [
+                    typed.d_parent,
+                    typed.l_parent,
+                    typed.d_daughter,
+                    typed.l_daughter
+                ],
+                [0.004, 0.020, 0.003, 0.015]
+            );
+            assert_eq!(format!("{typed:?}"), format!("{raw:?}"));
+        }
     }
 
     #[test]
     fn invalid_branching_parameters_are_rejected() {
-        let mut invalid_daughters =
-            BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4);
+        let mut invalid_daughters = bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4);
         invalid_daughters.n_daughters = 4;
         let cases = [
             (
-                BranchingMeshBuilder::bifurcation(0.0, 0.020, 0.002, 0.015, 0.5, 4),
+                bifurcation(0.0, 0.020, 0.002, 0.015, 0.5, 4),
                 "branching parameter d_parent must be finite and > 0, got 0",
             ),
             (
-                BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.0, 4),
+                bifurcation(0.004, 0.020, 0.002, 0.015, 0.0, 4),
                 "branching_angle must be finite and lie in (0, π/2), got 0",
             ),
             (
-                BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 3),
+                bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 3),
                 "resolution must be at least 4, got 3",
             ),
             (invalid_daughters, "n_daughters must be 2 or 3, got 4"),
             // The limit is the index of a mesh; it was the capacity of a `usize`.
             (
-                BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, usize::MAX),
+                bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, usize::MAX),
                 "branching resolution overflows the vertex indices",
             ),
             // Issue #426: this panicked with `capacity overflow`.
             (
-                BranchingMeshBuilder::bifurcation(2e-3, 1e-2, 1.4e-3, 1e-2, 0.5, 1 << 57),
+                bifurcation(2e-3, 1e-2, 1.4e-3, 1e-2, 0.5, 1 << 57),
                 "branching resolution overflows the vertex indices",
             ),
             // Three tubes of 2^25 rings: 3 * 2^30 vertices, but 6 * 2^30 faces.
             (
-                BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 1 << 25),
+                bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 1 << 25),
                 "branching resolution overflows the face indices",
             ),
         ];
@@ -398,7 +505,7 @@ mod tests {
 
     #[test]
     fn small_daughter_trifurcation_builds_without_weld_collapse() {
-        let mut mesh = BranchingMeshBuilder::trifurcation(0.004, 0.020, 0.001, 0.010, 0.5, 4)
+        let mut mesh = trifurcation(0.004, 0.020, 0.001, 0.010, 0.5, 4)
             .build_surface()
             .expect("small daughter trifurcation");
         mesh.rebuild_edges();
@@ -419,7 +526,7 @@ mod tests {
 
     #[test]
     fn representative_branching_union_preserves_watertight_outlets() {
-        let builder = BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4);
+        let builder = bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4);
         let mut mesh = build_branching_union(&builder).expect("branch union");
         mesh.rebuild_edges();
         let report = crate::application::watertight::check::check_watertight(
@@ -444,8 +551,8 @@ mod tests {
     #[test]
     fn representative_branching_cases_build_watertight_meshes() {
         let builders = [
-            BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4),
-            BranchingMeshBuilder::trifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 6),
+            bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4),
+            trifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 6),
         ];
         for builder in builders {
             let mut mesh = builder
