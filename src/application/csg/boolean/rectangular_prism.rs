@@ -5,6 +5,7 @@
 //! the generalized arrangement orchestration prevents the special-case volume
 //! and topology contract from becoming a hidden branch in the indexed API.
 
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::geometry::aabb::Aabb;
 use crate::domain::geometry::primitives::Cube;
 use crate::domain::mesh::IndexedMesh;
@@ -82,8 +83,7 @@ fn is_rectangular_prism(mesh: &IndexedMesh, bounds: &Aabb) -> bool {
         return false;
     }
 
-    let scale = extent.x.max(extent.y).max(extent.z);
-    let coordinate_tolerance = 64.0 * f64::EPSILON * scale.max(1.0);
+    let coordinate_tolerance = InputRounding::within(bounds).distance();
     let on_boundary_plane = |coordinates: [f64; 3], min: f64, max: f64| {
         coordinates
             .iter()
@@ -122,18 +122,14 @@ fn is_rectangular_prism(mesh: &IndexedMesh, bounds: &Aabb) -> bool {
 
 /// What rounded coordinates can do to a volume measured within `bounds`.
 ///
-/// Each coordinate is off by at most half an ulp of the largest one, which moves
-/// a side of the box by that much and its volume by that times the area of the
-/// side. Being a volume itself, the bound does not depend on the unit of length:
-/// an absolute one took two cubes of 10 µm, apart, for one box in metres.
+/// A corner that is off moves a side of the box by as much, and its volume by that
+/// times the area of the side. Being a volume itself, the bound does not depend on
+/// the unit of length: an absolute one took two cubes of 10 µm, apart, for one box
+/// in metres.
 fn volume_rounding(bounds: &Aabb) -> f64 {
     let extent = bounds.max - bounds.min;
-    let largest = [bounds.min, bounds.max]
-        .into_iter()
-        .flat_map(|corner| [corner.x, corner.y, corner.z])
-        .fold(0.0_f64, |largest, coordinate| largest.max(coordinate.abs()));
     let sides = extent.x * extent.y + extent.y * extent.z + extent.z * extent.x;
-    64.0 * f64::EPSILON * largest * sides
+    InputRounding::within(bounds).distance() * sides
 }
 
 fn bounding_box_volume(bounds: &Aabb) -> f64 {

@@ -78,6 +78,11 @@ impl InputRounding {
         Self::within(&bounds)
     }
 
+    /// The distance itself, in the unit of the coordinates.
+    pub(crate) fn distance(self) -> f64 {
+        self.0
+    }
+
     /// The same distance in coordinates multiplied by `scale`.
     pub(crate) fn scaled(self, scale: f64) -> Self {
         Self(self.0 * scale)
