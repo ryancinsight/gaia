@@ -1,18 +1,20 @@
-//! Boolean of flat regions by overlaying their outlines.
-//!
-//! The faces that several operands have in one plane are resolved in that plane:
+//! Boolean of the faces that several operands have in one plane.
 //!
 //! 1. **Outline.** The sides of the faces of one operand that no second face of it
 //!    shares. What lies between them, like the spokes of a cap, does not matter.
-//! 2. **Arrangement.** The outlines of all operands are the segments of one planar
-//!    straight-line graph, split where they cross and at every corner on them.
-//! 3. **Triangulation.** One constrained Delaunay triangulation of that graph. No
-//!    outline runs through a triangle, so each operand holds a triangle wholly or
-//!    not at all.
-//! 4. **Selection.** Each triangle is kept or not by the operands that hold its
-//!    centroid.
+//! 2. **Arrangement.** The outlines of all operands, and the lines along which other
+//!    faces cut the plane, are the segments of one planar straight-line graph. They
+//!    are split where they cross and at every corner on them.
+//! 3. **Triangulation.** One constrained Delaunay triangulation of that graph. The
+//!    triangles between the same segments are a cell. All of a cell is inside or
+//!    outside each operand, on either side of the plane.
+//! 4. **Selection.** The Boolean is evaluated for the two sides of each cell. The
+//!    result has a surface there if it fills one side and not the other.
 //!
-//! All pieces come out of one triangulation, so they meet along whole edges.
+//! All pieces come out of one triangulation, so they meet along whole edges. The
+//! last step is a point-membership test of the space next to a face, which settles
+//! faces on faces without cases for equal and opposite normals (Requicha and
+//! Voelcker 1985).
 //!
 //! ## Tolerance
 //!
@@ -22,8 +24,10 @@
 //! This makes one line of two outlines that differ by the rounding of their ends.
 //! The weld distance scales with the operands, and so does this one.
 //!
-//! ## Reference
+//! ## References
 //!
+//! - Requicha & Voelcker (1985), *Boolean operations in solid modeling: boundary
+//!   evaluation and merging algorithms*, Proc. IEEE 73(1), 30–44.
 //! - Hobby (1999), *Practical segment intersection with finite precision output*,
 //!   Computational Geometry 13(4), 199–214.
 
@@ -35,8 +39,13 @@ use crate::application::csg::arrangement::planar::{
 };
 use crate::application::csg::boolean::BooleanOp;
 use crate::application::csg::clip::polygon2d::cdt::SpatialHashWeld2d;
+use crate::application::csg::intersect::SnapSegment;
+use crate::application::delaunay::dim2::triangulation::triangle::{TriangleId, GHOST_TRIANGLE};
+use crate::application::delaunay::dim2::triangulation::DelaunayTriangulation;
 use crate::application::delaunay::Cdt;
 use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::scalar::Point3r;
+use crate::domain::geometry::normal::triangle_area_normal;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use eunomia::FloatElement;
@@ -47,13 +56,37 @@ use eunomia::FloatElement;
 /// pool, so this adds little to that, and it is far above any rounding.
 const SNAP_PER_WELD: f64 = 1e-2;
 
+/// The faces of one operand in the plane, by the way they face.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Sheets {
+    /// Faces whose normal is that of the plane: the operand is behind them.
+    pub(crate) front: Vec<FaceData>,
+    /// Faces that face against it: the operand is in front of them.
+    pub(crate) back: Vec<FaceData>,
+}
+
+impl Sheets {
+    /// Sort the faces of an operand by the way they face in the plane of `basis`.
+    pub(crate) fn of_solid(
+        faces: impl IntoIterator<Item = FaceData>,
+        basis: &PlaneBasis,
+        pool: &VertexPool,
+    ) -> Self {
+        let (front, back) = faces.into_iter().partition(|face| {
+            let [a, b, c] = face.vertices.map(|vertex| pool.position(vertex));
+            triangle_area_normal(a, b, c).dot(basis.normal) > 0.0
+        });
+        Self { front, back }
+    }
+}
+
 /// Whether a point belongs to the result, given for each operand whether it holds
 /// the point.
-fn selects(op: BooleanOp, held: &[bool]) -> bool {
+fn selects(op: BooleanOp, mut held: impl Iterator<Item = bool>) -> bool {
     match op {
-        BooleanOp::Union => held.contains(&true),
-        BooleanOp::Intersection => !held.contains(&false),
-        BooleanOp::Difference => held[0] && !held[1..].contains(&true),
+        BooleanOp::Union => held.any(|held| held),
+        BooleanOp::Intersection => held.all(|held| held),
+        BooleanOp::Difference => held.next().unwrap_or(false) && !held.any(|held| held),
     }
 }
 
@@ -67,91 +100,135 @@ pub(crate) fn boolean_flat(
     basis: &PlaneBasis,
     pool: &mut VertexPool,
 ) -> Option<Vec<FaceData>> {
-    overlay(operands, basis, pool, |held| {
-        selects(op, held).then_some((false, 0..operands.len()))
-    })
+    let sheets: Vec<Sheets> = operands
+        .iter()
+        .map(|faces| Sheets {
+            front: faces.clone(),
+            back: Vec::new(),
+        })
+        .collect();
+    boolean_in_plane(op, &sheets, &[], basis, pool, |_, _| false)
 }
 
-/// Boolean of the faces that solids have in the plane of `basis`.
+/// The faces that the Boolean of solids has in the plane of `basis`.
 ///
-/// `sheets` holds, for each operand, its faces that face the way of the normal,
-/// and after all of these, for each operand, its faces that face the other way.
-/// Where the result would have both, two solids touch and there is no surface.
+/// `sheets` are the faces of each operand there, and `cuts` the segments along
+/// which other faces of the operands cut through them. `inside` tells whether an
+/// operand holds a point of the plane where it has no face.
+///
 /// `None` if the outlines cannot be arranged.
-pub(crate) fn boolean_sheets(
+pub(crate) fn boolean_in_plane(
     op: BooleanOp,
-    sheets: &[Vec<FaceData>],
+    sheets: &[Sheets],
+    cuts: &[SnapSegment],
     basis: &PlaneBasis,
     pool: &mut VertexPool,
-) -> Option<Vec<FaceData>> {
-    let operands = sheets.len() / 2;
-    overlay(sheets, basis, pool, |held| {
-        let (front, back) = held.split_at(operands);
-        match (selects(op, front), selects(op, back)) {
-            (true, false) => Some((false, 0..operands)),
-            (false, true) => Some((true, operands..2 * operands)),
-            _ => None,
-        }
-    })
-}
-
-/// Overlay flat `layers` and keep the pieces that `select` accepts.
-///
-/// `select` gets which layers hold a piece. It returns whether the piece faces
-/// against the normal, and the layers that its region is taken from: the first of
-/// them that holds it decides.
-fn overlay(
-    layers: &[Vec<FaceData>],
-    basis: &PlaneBasis,
-    pool: &mut VertexPool,
-    select: impl Fn(&[bool]) -> Option<(bool, std::ops::Range<usize>)>,
+    inside: impl Fn(usize, &Point3r) -> bool,
 ) -> Option<Vec<FaceData>> {
     let snap = SNAP_PER_WELD * pool.tolerance().unwrap_or_else(|| pool.cell_size());
-    let (cdt, corners) = arrange(layers, basis, pool, snap)?;
-    let layers: Vec<LayerIndex> = layers
+    let (cdt, corners) = arrange(sheets, cuts, basis, pool, snap)?;
+    let indexes: Vec<[SheetIndex; 2]> = sheets
         .iter()
-        .map(|faces| LayerIndex::build(faces, basis, pool))
+        .map(|sheet| [&sheet.front, &sheet.back].map(|faces| SheetIndex::build(faces, basis, pool)))
         .collect();
 
-    let vertices = cdt.triangulation().vertices();
+    let triangulation = cdt.triangulation();
+    let points = triangulation.vertices();
     let mut ids: Vec<Option<VertexId>> = corners.into_iter().map(Some).collect();
-    ids.resize(vertices.len(), None);
-    let mut held = vec![false; layers.len()];
-    let mut holders = vec![RegionId::INVALID; layers.len()];
+    ids.resize(points.len(), None);
+    let mut visited = vec![false; triangulation.triangles_slice().len()];
+    let mut cell = Vec::new();
+    // For each operand, the region of its front and back face on a cell, and
+    // whether it fills the space behind and in front of the cell.
+    let mut regions = vec![[None; 2]; sheets.len()];
+    let mut filled = vec![[false; 2]; sheets.len()];
     let mut result = Vec::new();
-    for (_, triangle) in cdt.triangulation().interior_triangles() {
-        let slots = triangle.vertices.map(|vertex| vertex.idx());
-        let [a, b, c] = slots.map(|slot| [vertices[slot].x, vertices[slot].y]);
-        let centroid = [(a[0] + b[0] + c[0]) / 3.0, (a[1] + b[1] + c[1]) / 3.0];
-        for (index, layer) in layers.iter().enumerate() {
-            let region = layer.region_at(centroid);
-            held[index] = region.is_some();
-            holders[index] = region.unwrap_or(RegionId::INVALID);
-        }
-        let Some((reversed, sources)) = select(&held) else {
+    for (seed, _) in triangulation.interior_triangles() {
+        if visited[seed.idx()] {
             continue;
-        };
-        let region = sources
-            .clone()
-            .find(|&index| held[index])
-            .map_or(RegionId::INVALID, |index| holders[index]);
-        // The triangles of a triangulation wind counter-clockwise in the basis.
-        let [v0, v1, v2] = slots.map(|slot| {
-            *ids[slot].get_or_insert_with(|| {
-                let point = basis.lift(vertices[slot].x, vertices[slot].y);
-                pool.insert_or_weld(point, basis.normal)
-            })
-        });
-        // A crossing point may weld to a corner, which closes the pieces between.
-        if v0 != v1 && v1 != v2 && v2 != v0 {
-            result.push(if reversed {
-                FaceData::new(v0, v2, v1, region)
+        }
+        visited[seed.idx()] = true;
+        cell.clear();
+        cell.push(seed);
+        let mut next = 0;
+        while let Some(&id) = cell.get(next) {
+            next += 1;
+            let triangle = triangulation.triangle(id);
+            for (&neighbour, &wall) in triangle.adj.iter().zip(&triangle.constrained) {
+                if !wall && neighbour != GHOST_TRIANGLE && !visited[neighbour.idx()] {
+                    visited[neighbour.idx()] = true;
+                    cell.push(neighbour);
+                }
+            }
+        }
+
+        let sample = sample_point(&cell, triangulation);
+        for (region, index) in regions.iter_mut().zip(&indexes) {
+            *region = [index[0].region_at(sample), index[1].region_at(sample)];
+        }
+        if regions.iter().flatten().all(Option::is_none) {
+            continue;
+        }
+        let lifted = basis.lift(sample[0], sample[1]);
+        for (operand, (filled, region)) in filled.iter_mut().zip(&regions).enumerate() {
+            *filled = if *region == [None; 2] {
+                [inside(operand, &lifted); 2]
             } else {
-                FaceData::new(v0, v1, v2, region)
+                region.map(|region| region.is_some())
+            };
+        }
+        let [behind, before] = [0, 1].map(|side| selects(op, filled.iter().map(|f| f[side])));
+        if behind == before {
+            continue;
+        }
+
+        // The face of an operand that the piece is a part of. A subtracted operand
+        // is turned inside out.
+        let region = regions
+            .iter()
+            .enumerate()
+            .find_map(|(operand, region)| {
+                let turned = op == BooleanOp::Difference && operand > 0;
+                region[usize::from(before != turned)]
+            })
+            .unwrap_or(RegionId::INVALID);
+        for &id in &cell {
+            let [v0, v1, v2] = triangulation.triangle(id).vertices.map(|vertex| {
+                let slot = vertex.idx();
+                *ids[slot].get_or_insert_with(|| {
+                    let point = basis.lift(points[slot].x, points[slot].y);
+                    pool.insert_or_weld(point, basis.normal)
+                })
             });
+            // A crossing point may weld to a corner, which closes the pieces between.
+            if v0 != v1 && v1 != v2 && v2 != v0 {
+                // Triangles of a triangulation wind counter-clockwise in the basis.
+                result.push(if before {
+                    FaceData::new(v0, v2, v1, region)
+                } else {
+                    FaceData::new(v0, v1, v2, region)
+                });
+            }
         }
     }
     Some(result)
+}
+
+/// The centroid of the largest triangle of a cell.
+fn sample_point(cell: &[TriangleId], triangulation: &DelaunayTriangulation) -> [f64; 2] {
+    let mut largest = (f64::NEG_INFINITY, [0.0; 2]);
+    for &id in cell {
+        let [a, b, c] = triangulation
+            .triangle(id)
+            .vertices
+            .map(|vertex| triangulation.vertex(vertex));
+        let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        if area > largest.0 {
+            let centroid = [(a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0];
+            largest = (area, centroid);
+        }
+    }
+    largest.1
 }
 
 /// The sides of `faces` that bound the region they cover, or part two regions.
@@ -183,19 +260,21 @@ fn outline(faces: &[FaceData], sides: &mut Vec<(VertexId, VertexId, u32)>) {
     sides.truncate(kept);
 }
 
-/// Triangulate the plane so that no outline of a layer runs through a triangle.
+/// Triangulate the plane so that no outline and no cut runs through a triangle.
 ///
 /// The first vertices of the triangulation are the returned corners of the faces,
-/// the others are where outlines cross.
+/// the others are where outlines and cuts end or cross.
 fn arrange(
-    layers: &[Vec<FaceData>],
+    sheets: &[Sheets],
+    cuts: &[SnapSegment],
     basis: &PlaneBasis,
     pool: &VertexPool,
     snap: f64,
 ) -> Option<(Cdt, Vec<VertexId>)> {
     let mut sides = Vec::new();
-    for faces in layers {
-        outline(faces, &mut sides);
+    for sheet in sheets {
+        outline(&sheet.front, &mut sides);
+        outline(&sheet.back, &mut sides);
     }
 
     let mut points: Vec<[f64; 2]> = Vec::with_capacity(sides.len());
@@ -214,8 +293,13 @@ fn arrange(
             let (a, b) = (slot_of(a, &mut points), slot_of(b, &mut points));
             (a.min(b), a.max(b))
         })
-        .filter(|&(a, b)| a != b)
         .collect();
+    segments.extend(cuts.iter().map(|cut| {
+        let [a, b] =
+            [cut.start, cut.end].map(|end| welder.insert_or_weld(basis.project(&end), &mut points));
+        (a.min(b), a.max(b))
+    }));
+    segments.retain(|&(a, b)| a != b);
     segments.sort_unstable();
     segments.dedup();
 
@@ -317,13 +401,13 @@ fn crossings(segments: &[PlanarEdgeKey], points: &[[f64; 2]], snap: f64) -> Vec<
     found
 }
 
-/// The faces of one layer, sorted for searches by point.
-struct LayerIndex {
+/// The faces of one sheet, sorted for searches by point.
+struct SheetIndex {
     /// Bounds, corners and region of each face, by ascending lower bound in `u`.
     faces: Vec<([f64; 4], [f64; 6], RegionId)>,
 }
 
-impl LayerIndex {
+impl SheetIndex {
     fn build(faces: &[FaceData], basis: &PlaneBasis, pool: &VertexPool) -> Self {
         let mut faces: Vec<_> = faces
             .iter()

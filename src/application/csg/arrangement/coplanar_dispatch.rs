@@ -6,8 +6,8 @@
 //! the generalized winding number is discontinuous on the shared plane.
 //!
 //! This module detects groups of coplanar faces across operands, resolves
-//! each group via 2D polygon Boolean operations (delegated to
-//! [`resolve_oriented_coplanar_group`]), and injects the resulting seam
+//! each group in its plane (delegated to
+//! [`boolean_in_plane`]), and injects the resulting seam
 //! vertices into adjacent non-coplanar ("barrel") faces so the downstream
 //! CDT co-refinement can stitch everything into a watertight surface.
 //!
@@ -18,8 +18,8 @@
 //!    one geometric plane.
 //!
 //! 2. **Resolve each group** — For each connected component, project faces
-//!    onto the shared plane and compute 2D polygon Booleans (union /
-//!    intersection / difference) via [`resolve_oriented_coplanar_group`].
+//!    onto the shared plane, with the segments along which other faces cut them,
+//!    and evaluate the Boolean on both sides of it via [`boolean_in_plane`].
 //!
 //! 3. **Inject seam vertices** — Boundary vertices of the resolved 2D result
 //!    are injected as Steiner points into adjacent barrel faces via
@@ -47,8 +47,8 @@
 use hashbrown::{HashMap, HashSet};
 
 use super::super::boolean::BooleanOp;
+use super::super::coplanar::{boolean_in_plane, Sheets};
 use super::super::intersect::SnapSegment;
-use super::coplanar_resolution::resolve_oriented_coplanar_group;
 use super::dsu::DisjointSet;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
@@ -71,7 +71,7 @@ pub(crate) struct CoplanarDispatchResult {
 /// Dispatch coplanar face groups for 2D polygon Boolean resolution.
 ///
 /// Groups coplanar face pairs via DSU, resolves each group through
-/// [`resolve_oriented_coplanar_group`], and injects boundary seam
+/// [`boolean_in_plane`], and injects boundary seam
 /// vertices into adjacent barrel faces.
 ///
 /// ## Complexity
@@ -91,6 +91,7 @@ pub(crate) fn dispatch_boolean_coplanar(
     coplanar_pairs: &[(usize, usize, usize, usize)],
     pool: &mut VertexPool,
     segs: &mut [Vec<Vec<SnapSegment>>],
+    inside: impl Fn(usize, &Point3r) -> bool,
 ) -> CoplanarDispatchResult {
     let mut skipped_faces_by_mesh = vec![HashSet::new(); n_meshes];
     if coplanar_pairs.is_empty() {
@@ -139,12 +140,18 @@ pub(crate) fn dispatch_boolean_coplanar(
         // The largest of them is the least tilted by the rounding of its corners.
         let faces = group.iter().map(|&(m, f)| meshes[m][f]);
         if let Some(basis) = crate::application::csg::coplanar::basis_of_largest(faces, pool) {
-            let mut faces_by_mesh: Vec<Vec<FaceData>> = vec![Vec::new(); n_meshes];
-            for &(mid, fid) in &group {
-                faces_by_mesh[mid].push(meshes[mid][fid]);
-            }
-            let Some(res) = resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, pool)
-            else {
+            let mut cuts = Vec::new();
+            let sheets: Vec<Sheets> = (0..n_meshes)
+                .map(|mid| {
+                    let of_mesh = group.iter().filter(|&&(m, _)| m == mid);
+                    let faces = of_mesh.map(|&(_, fid)| {
+                        cuts.extend_from_slice(&segs[mid][fid]);
+                        meshes[mid][fid]
+                    });
+                    Sheets::of_solid(faces, &basis, pool)
+                })
+                .collect();
+            let Some(res) = boolean_in_plane(op, &sheets, &cuts, &basis, pool, &inside) else {
                 continue;
             };
             for &(mid, fid) in &group {

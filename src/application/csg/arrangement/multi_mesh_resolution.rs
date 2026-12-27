@@ -62,9 +62,7 @@
 use hashbrown::{HashMap, HashSet};
 
 use super::boolean_csg::BooleanOp;
-use super::classify::{
-    centroid, classify_fragment_prepared, prepare_classification_faces, tri_normal,
-};
+use super::classify::{centroid, classify_fragment_prepared, tri_normal, PreparedFace};
 use super::fragment_analysis::is_degenerate_sliver_with_normal;
 use super::tiebreaker::FragmentClass;
 use crate::application::welding::GridCell;
@@ -173,16 +171,12 @@ pub(crate) fn resolve_multi_mesh_fragments(
     op: BooleanOp,
     frags: &mut Vec<BooleanFragmentRecord>,
     meshes: &[Vec<FaceData>],
+    prepared_meshes: &[Vec<PreparedFace>],
     mesh_aabbs: &[Aabb],
     mut coplanar_result_faces: Vec<FaceData>,
     pool: &VertexPool,
 ) -> Vec<FaceData> {
     consolidate_cross_mesh_vertices(frags, pool);
-
-    let mut prepared_meshes = Vec::with_capacity(meshes.len());
-    for mesh_faces in meshes {
-        prepared_meshes.push(prepare_classification_faces(mesh_faces, pool));
-    }
 
     let mesh_count = meshes.len();
     let mut class_cache = vec![None; frags.len() * mesh_count];
@@ -261,7 +255,7 @@ fn classify_fragment_against_mesh(
     centroid: &Point3r,
     frag_normal: &leto::geometry::Vector3<f64>,
     aabb_contains_centroid: bool,
-    prepared_faces: &[super::classify::PreparedFace],
+    prepared_faces: &[PreparedFace],
 ) -> FragmentClass {
     if !aabb_contains_centroid || prepared_faces.is_empty() {
         return FragmentClass::Outside;

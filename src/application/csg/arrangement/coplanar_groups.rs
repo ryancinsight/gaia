@@ -7,10 +7,11 @@ use hashbrown::{HashMap, HashSet};
 
 use super::super::boolean::BooleanOp;
 use super::super::coplanar::basis::PlaneBasis;
+use super::super::coplanar::{boolean_in_plane, Sheets};
 use super::super::input_rounding::InputRounding;
 use super::super::intersect::SnapSegment;
-use super::coplanar_resolution::resolve_oriented_coplanar_group;
 use super::dsu::DisjointSet;
+use super::gwn::{prepare_classification_faces, winding_number_inside};
 use super::propagate::inject_cap_seam_into_barrels;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
@@ -147,6 +148,11 @@ pub(crate) fn process_coplanar_groups(
     // hash-map seed cannot change vertex IDs or downstream face order.
     let mut group_ids: Vec<usize> = group_index.plane_a.keys().copied().collect();
     group_ids.sort_unstable();
+    let prepared = if group_ids.is_empty() {
+        [Vec::new(), Vec::new()]
+    } else {
+        [faces_a, faces_b].map(|faces| prepare_classification_faces(faces, pool))
+    };
     for key in group_ids {
         let Some(a_idxs) = group_index.plane_a.get(&key) else {
             continue;
@@ -163,12 +169,18 @@ pub(crate) fn process_coplanar_groups(
             continue; // fallback to Phase 3/4
         };
 
-        let Some(coplanar_result) = resolve_oriented_coplanar_group(
-            op,
-            &[group_faces_a.clone(), group_faces_b.clone()],
-            &basis,
-            pool,
-        ) else {
+        let mut cuts = Vec::new();
+        for &index in a_idxs {
+            cuts.extend_from_slice(&segs_a[index]);
+        }
+        for &index in b_idxs {
+            cuts.extend_from_slice(&segs_b[index]);
+        }
+        let sheets = [&group_faces_a, &group_faces_b]
+            .map(|faces| Sheets::of_solid(faces.iter().copied(), &basis, pool));
+        let inside = |mesh: usize, point: &Point3r| winding_number_inside(point, &prepared[mesh]);
+        let Some(coplanar_result) = boolean_in_plane(op, &sheets, &cuts, &basis, pool, inside)
+        else {
             continue; // fallback to Phase 3/4
         };
 

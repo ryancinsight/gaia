@@ -15,4 +15,4 @@ pub mod geometry2d;
 pub mod operations;
 
 pub(crate) use basis::{basis_of_largest, detect_flat_plane};
-pub(crate) use operations::{boolean_flat, boolean_sheets};
+pub(crate) use operations::{boolean_flat, boolean_in_plane, Sheets};

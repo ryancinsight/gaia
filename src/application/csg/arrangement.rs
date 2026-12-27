@@ -122,7 +122,6 @@ pub mod boolean_csg_tests;
 pub mod classify;
 pub(crate) mod coplanar_dispatch;
 pub(crate) mod coplanar_groups;
-pub(crate) mod coplanar_resolution;
 pub(crate) mod curvature_refine;
 #[cfg(test)]
 pub mod degeneracy_stress_tests;

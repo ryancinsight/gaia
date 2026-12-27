@@ -1,6 +1,8 @@
 //! Canonical mesh-arrangement CSG pipeline for binary and multi-mesh operations.
+use crate::application::csg::arrangement::classify::{prepare_classification_faces, PreparedFace};
 use crate::application::csg::arrangement::coplanar_dispatch::dispatch_boolean_coplanar;
 use crate::application::csg::arrangement::fragment_refinement::append_corefined_fragments;
+use crate::application::csg::arrangement::gwn::winding_number_inside;
 use crate::application::csg::arrangement::multi_mesh_resolution::resolve_multi_mesh_fragments;
 pub use crate::application::csg::arrangement::multi_mesh_resolution::BooleanFragmentRecord;
 use crate::application::csg::arrangement::propagate::propagate_seam_vertices_until_stable;
@@ -331,8 +333,22 @@ fn execute_arrangement_pass(
     }
 
     // ── Phase 2c: Coplanar Dispatches ───────────────────────────────────────────────
-    let coplanar_phase =
-        dispatch_boolean_coplanar(op, n_meshes, meshes, &coplanar_pairs, pool, &mut segs);
+    let prepared_meshes: Vec<Vec<PreparedFace>> = meshes
+        .iter()
+        .map(|faces| prepare_classification_faces(faces, pool))
+        .collect();
+    let coplanar_phase = dispatch_boolean_coplanar(
+        op,
+        n_meshes,
+        meshes,
+        &coplanar_pairs,
+        pool,
+        &mut segs,
+        |mesh, point| {
+            mesh_aabbs[mesh].contains_point(point)
+                && winding_number_inside(point, &prepared_meshes[mesh])
+        },
+    );
 
     // Coplanar-cap resolution can inject new seam segments onto rim triangles
     // after the initial propagation pass. Propagate once more so adjacent barrel
@@ -371,6 +387,7 @@ fn execute_arrangement_pass(
         op,
         &mut frags,
         meshes,
+        &prepared_meshes,
         &mesh_aabbs,
         coplanar_phase.result_faces,
         pool,

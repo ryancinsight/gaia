@@ -257,8 +257,20 @@ fn sheets_that_face_each_other_cancel() {
         ]
     };
     let (left, right) = (square(0.0), square(1.0));
-    let (mut pool, sheets, basis) = flat(&[&left, &[], &[], &right]);
-    let result = boolean_sheets(BooleanOp::Union, &sheets, &basis, &mut pool).expect("arranged");
+    let (mut pool, faces, basis) = flat(&[&left, &right]);
+    let sheets = [
+        Sheets {
+            front: faces[0].clone(),
+            back: Vec::new(),
+        },
+        Sheets {
+            front: Vec::new(),
+            back: faces[1].clone(),
+        },
+    ];
+    let outside = |_: usize, _: &Point3r| false;
+    let result = boolean_in_plane(BooleanOp::Union, &sheets, &[], &basis, &mut pool, outside)
+        .expect("arranged");
     let (front, back): (Vec<FaceData>, Vec<FaceData>) = result.iter().partition(|face| {
         let [a, b, c] = face.vertices.map(|vertex| *pool.position(vertex));
         (b - a).cross(c - a).dot(basis.normal) > 0.0
