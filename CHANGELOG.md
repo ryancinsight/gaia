@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-27
+
+`gaia-mesh` 0.14.1. Boolean results change where 0.14.0 gave wrong ones, and the
+faces of shared planes are cut differently. No API changes.
+
 ### Changed
 
 - The faces of a Boolean in a plane that operands share are new triangles between
