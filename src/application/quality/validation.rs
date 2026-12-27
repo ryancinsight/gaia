@@ -21,7 +21,10 @@ pub struct QualityThresholds {
     /// are on another scale; see [`triangle::verdict_aspect_ratio`].
     pub max_aspect_ratio: f64,
     /// Minimum allowed interior angle in radians (default: 15°).
-    #[deprecated(since = "0.14.0", note = "use with_min_angle, which takes an Angle")]
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_min_angle to set it and min_angle() to read it, as an Angle"
+    )]
     pub min_angle: f64,
     /// Maximum allowed equiangle skewness (default: 0.8).
     pub max_skewness: f64,
@@ -275,6 +278,37 @@ mod tests {
         assert!(report.passed);
         assert_eq!(report.total_faces, 1);
         assert_eq!(report.min_angle.expect("one face").count, 1);
+    }
+
+    /// The smallest angle of a 3-4-5 triangle is opposite the side of 3, with
+    /// tangent 3/4, 36.87°. That of half a square is 45°.
+    #[test]
+    fn the_report_holds_the_smallest_angles_of_the_faces() {
+        fn check<T: Scalar>() {
+            let at = |x: i32, y: i32| Point3::new(T::from_int(x), T::from_int(y), T::from_int(0));
+            let mut mesh = IndexedMesh::<T>::new();
+            for corners in [
+                [at(0, 0), at(4, 0), at(0, 3)],
+                [at(9, 0), at(10, 0), at(9, 1)],
+            ] {
+                let [a, b, c] = corners.map(|corner| mesh.add_vertex_pos(corner));
+                mesh.add_face(a, b, c);
+            }
+            let report = MeshValidator::default().validate(&mesh.faces, &mesh.vertices);
+            let found = report.min_angle.expect("two faces");
+            let (least, most) = (0.75_f64.atan(), std::f64::consts::FRAC_PI_4);
+            let tolerance = 8.0 * T::EPSILON.to_f64();
+            for (found, expected) in [
+                (found.min, least),
+                (found.max, most),
+                (found.mean, f64::midpoint(least, most)),
+            ] {
+                let error = found - Angle::from_base(expected);
+                assert!(error.into_base().abs() <= tolerance, "{found:?} {expected}");
+            }
+        }
+        check::<f32>();
+        check::<f64>();
     }
 
     #[test]

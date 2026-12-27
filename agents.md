@@ -460,18 +460,18 @@ NURBS curve:
 convex hull of its control points — critical for AABB computation.
 
 Adaptive tessellation: subdivide parameter intervals until the angle between endpoint
-tangents is below `max_angle_deviation` (default 5°). Uses recursive bisection.
+tangents is at most `angular_tolerance` (default 5°). Uses recursive bisection.
 
 ### 5.3 Curvature-Adaptive Surface Tessellation
 
 ```text
-Input: NurbsSurface, TessellationConfig { max_angle_deg, min_segments }
+Input: NurbsSurface, TessellationOptions { angular_tolerance, min_segments, max_depth }
 
 1. Start with coarse 4×4 parameter grid
 2. For each quad cell:
    a. Evaluate normals at 4 corners
    b. max_angle = max angle between any pair of corner normals
-   c. If max_angle > config.max_angle_deg → bisect cell (in u if wider, else v)
+   c. If max_angle > options.angular_tolerance → bisect cell (in u if wider, else v)
    d. Recurse on sub-cells
 3. Collect leaf quads → triangulate (2 triangles each)
 4. Weld boundary vertices via SnappingGrid

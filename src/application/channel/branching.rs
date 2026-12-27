@@ -9,7 +9,7 @@
 //! All geometry and arithmetic is performed in `f64`.  A generic
 //! `<T: Scalar>` parameter would be a fake generic (`core_invariants` rule 2)
 //! because the algorithm uses `sin`/`cos`, square-root normalisation, and CSG
-//! Boolean union â€” all operating natively in `f64`.  Parametrising `T` would
+//! Boolean union — all operating natively in `f64`.  Parametrising `T` would
 //! silently zero-out geometry via `unwrap_or(0.0)` on conversion failure.
 
 use crate::application::channel::parameters::{require_positive, require_square, ring_table};
@@ -40,7 +40,7 @@ pub struct BranchingMeshBuilder {
     /// of it.
     #[deprecated(
         since = "0.14.0",
-        note = "use with_branching_angle or a typed constructor, which take an Angle"
+        note = "use a typed constructor or with_branching_angle to set it and branching_angle() to read it, as an Angle"
     )]
     pub branching_angle: f64,
     /// Axial mesh resolution per tube segment; must be at least four rings.
@@ -198,9 +198,9 @@ impl BranchingMeshBuilder {
     /// Build a watertight surface mesh (parent + daughter walls, inlet, and outlet caps).
     ///
     /// Region IDs:
-    /// - `RegionId(0)` â€” wall (all tube surfaces)
-    /// - `RegionId(1)` â€” inlet cap (parent inlet)
-    /// - `RegionId(2+d)` â€” outlet cap for daughter `d`
+    /// - `RegionId(0)` — wall (all tube surfaces)
+    /// - `RegionId(1)` — inlet cap (parent inlet)
+    /// - `RegionId(2+d)` — outlet cap for daughter `d`
     ///
     /// # Errors
     ///
@@ -233,7 +233,7 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
     let r_daughter = d_daughter / 2.0_f64;
     let n_ax = b.resolution;
     let n_tubes = 1 + b.n_daughters;
-    // Angular resolution derived from the tube leaf â€” consistent with
+    // Angular resolution derived from the tube leaf — consistent with
     // venturi/serpentine.
     let n_ang = tube::ANGULAR_SEGMENTS;
     // The union indexes the vertices and faces of all tubes together.
@@ -261,7 +261,7 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
 
     let mut meshes = Vec::with_capacity(n_tubes);
 
-    // 1. Parent tube â€” extend slightly past l_parent.
+    // 1. Parent tube — extend slightly past l_parent.
     let mesh_parent = tube::build_closed_tube(
         (0.0, 0.0, 0.0),
         (0.0, 0.0, l_parent + overlap),
@@ -378,7 +378,7 @@ fn validate_branching_result(
     Ok(())
 }
 
-// â”€â”€ Tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
 mod tests {

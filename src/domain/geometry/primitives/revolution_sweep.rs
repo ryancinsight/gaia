@@ -125,7 +125,10 @@ pub struct RevolutionSweep {
     pub segments: usize,
     /// Total sweep angle in radians.  Use `TAU` (= 2π) for a full revolution.
     /// Must be in `(0, TAU]`.
-    #[deprecated(since = "0.14.0", note = "use with_angle, which takes an Angle")]
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_angle to set it and angle() to read it, as an Angle"
+    )]
     pub angle: f64,
 }
 

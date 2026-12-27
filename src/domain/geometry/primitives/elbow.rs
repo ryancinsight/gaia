@@ -78,7 +78,10 @@ pub struct Elbow {
     /// Bend centreline radius (mm). Must be > `tube_radius`.
     pub bend_radius: f64,
     /// Total sweep angle in radians. Must be in `(0, 2π]`.
-    #[deprecated(since = "0.14.0", note = "use with_bend_angle, which takes an Angle")]
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_bend_angle to set it and bend_angle() to read it, as an Angle"
+    )]
     pub bend_angle: f64,
     /// Angular divisions around the tube cross-section (≥ 3).
     pub tube_segments: usize,
