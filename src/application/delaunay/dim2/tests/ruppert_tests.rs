@@ -4,6 +4,7 @@ use crate::application::delaunay::dim2::constraint::enforce::Cdt;
 use crate::application::delaunay::dim2::pslg::graph::Pslg;
 use crate::application::delaunay::dim2::refinement::quality::TriangleQuality;
 use crate::application::delaunay::dim2::refinement::ruppert::RuppertRefiner;
+use aequitas::systems::si::units::Degree;
 
 // ── Basic refinement ──────────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ fn refine_triangle_improves_quality() {
             q.radius_edge_ratio < 2.0,
             "Triangle quality too poor: ratio = {} (min_angle = {:.1}°)",
             q.radius_edge_ratio,
-            q.min_angle_deg(),
+            q.min_angle().in_unit::<Degree>(),
         );
     }
 }
@@ -112,8 +113,8 @@ fn minimum_angle_around_20_degrees() {
         let v1 = dt.vertex(tri.vertices[1]);
         let v2 = dt.vertex(tri.vertices[2]);
         let q = TriangleQuality::compute(v0, v1, v2);
-        if q.min_angle_deg() < min_angle_global {
-            min_angle_global = q.min_angle_deg();
+        if q.min_angle().in_unit::<Degree>() < min_angle_global {
+            min_angle_global = q.min_angle().in_unit::<Degree>();
         }
     }
 
@@ -138,9 +139,9 @@ fn equilateral_triangle_quality() {
 
     // Equilateral: all angles = 60°.
     assert!(
-        (q.min_angle_deg() - 60.0).abs() < 0.1,
+        (q.min_angle().in_unit::<Degree>() - 60.0).abs() < 0.1,
         "Equilateral min angle should be ~60°, got {:.2}°",
-        q.min_angle_deg()
+        q.min_angle().in_unit::<Degree>()
     );
 
     // Radius-edge ratio of equilateral = 1/√3 ≈ 0.577.
@@ -163,9 +164,9 @@ fn right_triangle_quality() {
 
     // Min angle = 45°.
     assert!(
-        (q.min_angle_deg() - 45.0).abs() < 0.5,
+        (q.min_angle().in_unit::<Degree>() - 45.0).abs() < 0.5,
         "Right isoceles min angle should be ~45°, got {:.2}°",
-        q.min_angle_deg()
+        q.min_angle().in_unit::<Degree>()
     );
 }
 
@@ -259,8 +260,8 @@ fn ruppert_encroachment_resolution() {
         let v1 = dt.vertex(tri.vertices[1]);
         let v2 = dt.vertex(tri.vertices[2]);
         let q = TriangleQuality::compute(v0, v1, v2);
-        if q.min_angle_deg() < min_angle {
-            min_angle = q.min_angle_deg();
+        if q.min_angle().in_unit::<Degree>() < min_angle {
+            min_angle = q.min_angle().in_unit::<Degree>();
         }
     }
 

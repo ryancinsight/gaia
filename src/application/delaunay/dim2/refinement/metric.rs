@@ -28,6 +28,8 @@
 //! - Labelle & Shewchuk (2003), "Anisotropic Voronoi Diagrams and Guaranteed-Quality
 //!   Anisotropic Mesh Generation", `SoCG`.
 
+use aequitas::systems::si::quantities::Angle;
+
 // ── MetricTensor ──────────────────────────────────────────────────────────────
 
 /// A symmetric positive-definite 2×2 metric tensor for anisotropic mesh quality.
@@ -42,13 +44,14 @@
 /// # Examples
 ///
 /// ```rust,no_run
+/// use aequitas::systems::si::{quantities::Angle, units::Degree};
 /// use gaia::application::delaunay::MetricTensor;
 ///
 /// // Isotropic (default)
 /// let iso = MetricTensor::identity();
 ///
 /// // 10:1 anisotropy aligned with x-axis (thin in y, coarse in x)
-/// let aniso = MetricTensor::anisotropic(0.0, 10.0);
+/// let aniso = MetricTensor::anisotropic_along(Angle::from_unit::<Degree>(0.0), 10.0);
 ///
 /// // Metric-weighted edge length
 /// let e = [3.0, 4.0];
@@ -78,8 +81,8 @@ impl MetricTensor {
         }
     }
 
-    /// Construct an anisotropic metric aligned with direction `theta` (radians
-    /// from the +x axis) with the given `aspect_ratio` (α ≥ 1).
+    /// Construct an anisotropic metric aligned with `direction`, the angle from
+    /// the +x axis towards +y, with the given `aspect_ratio` (α ≥ 1).
     ///
     /// ## Definition
     ///
@@ -92,12 +95,12 @@ impl MetricTensor {
     ///
     /// ## Example
     ///
-    /// `MetricTensor::anisotropic(0.0, 10.0)` → 10:1 elongation along x,
-    /// useful for channel interiors aligned with the x-axis.
+    /// A `direction` of zero and an `aspect_ratio` of 10 give a 10:1 elongation
+    /// along x, useful for channel interiors aligned with the x-axis.
     #[must_use]
-    pub fn anisotropic(theta: f64, aspect_ratio: f64) -> Self {
+    pub fn anisotropic_along(direction: Angle<f64>, aspect_ratio: f64) -> Self {
         let r = aspect_ratio.max(1.0);
-        let (s, c) = theta.sin_cos();
+        let (s, c) = direction.into_base().sin_cos();
         // Scale the heading, not its perpendicular, to permit longer edges along it.
         let inv_r_sq = 1.0 / (r * r);
         Self {
@@ -105,6 +108,17 @@ impl MetricTensor {
             m01: c * s * (inv_r_sq - 1.0),
             m11: s * s * inv_r_sq + c * c,
         }
+    }
+
+    /// [`anisotropic_along`](Self::anisotropic_along) the direction `theta` in
+    /// radians.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use anisotropic_along, which takes the direction as an Angle"
+    )]
+    #[must_use]
+    pub fn anisotropic(theta: f64, aspect_ratio: f64) -> Self {
+        Self::anisotropic_along(Angle::from_base(theta), aspect_ratio)
     }
 
     /// Metric-weighted length of vector `e = [ex, ey]`.
@@ -193,7 +207,7 @@ mod tests {
 
     #[test]
     fn anisotropic_ratio_one_equals_identity() {
-        let m = MetricTensor::anisotropic(0.0, 1.0);
+        let m = MetricTensor::anisotropic_along(Angle::from_base(0.0), 1.0);
         let id = MetricTensor::identity();
         assert!((m.m00 - id.m00).abs() < 1e-12, "m00 mismatch");
         assert!((m.m01 - id.m01).abs() < 1e-12, "m01 mismatch");
@@ -202,7 +216,7 @@ mod tests {
 
     #[test]
     fn anisotropic_x_aligned_scales_only_x() {
-        let m = MetricTensor::anisotropic(0.0, 4.0);
+        let m = MetricTensor::anisotropic_along(Angle::from_base(0.0), 4.0);
         assert!((m.length(&[4.0, 0.0]) - 1.0).abs() < 1e-12);
         assert!((m.length(&[0.0, 1.0]) - 1.0).abs() < 1e-12);
     }
@@ -213,7 +227,7 @@ mod tests {
         for y in [-0.6_f64, 0.6] {
             let u = [0.8_f64, y];
             let v = [-y, 0.8];
-            let m = MetricTensor::anisotropic(y.atan2(u[0]), 4.0);
+            let m = MetricTensor::anisotropic_along(Angle::from_base(y.atan2(u[0])), 4.0);
             let along = [4.0 * u[0], 4.0 * u[1]];
             let mixed = [along[0] + 2.0 * v[0], along[1] + 2.0 * v[1]];
             assert!((m.length(&along) - 1.0).abs() < 1e-12);
@@ -225,7 +239,7 @@ mod tests {
     #[test]
     fn anisotropic_diagonal_theta_pi_4() {
         // θ=π/4, ratio=1 → identity (all directions uniform at ratio=1)
-        let m = MetricTensor::anisotropic(FRAC_PI_4, 1.0);
+        let m = MetricTensor::anisotropic_along(Angle::from_base(FRAC_PI_4), 1.0);
         let id = MetricTensor::identity();
         assert!((m.m00 - id.m00).abs() < 1e-12);
         assert!((m.m01 - id.m01).abs() < 1e-12);
@@ -271,7 +285,7 @@ mod tests {
     #[test]
     fn metric_length_via_cholesky_matches_direct() {
         // |e|_M = |L·e|_2 by definition.
-        let m = MetricTensor::anisotropic(0.3, 5.0);
+        let m = MetricTensor::anisotropic_along(Angle::from_base(0.3), 5.0);
         let l = m.cholesky().unwrap();
         let e = [2.0, 3.0];
         let direct = m.length(&e);

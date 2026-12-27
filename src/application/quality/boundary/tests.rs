@@ -24,10 +24,10 @@ fn unit_tetrahedron<T: Scalar>() -> IndexedMesh<T> {
 fn cell_criteria<T: Scalar>() -> TetrahedralQualityCriteria<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
     let cubic_millimetre = Volume::from_unit::<CubicMillimeter>(scalar(1.0));
-    TetrahedralQualityCriteria::try_new(
-        scalar(2.0),
-        scalar(0.7),
-        scalar(0.7),
+    TetrahedralQualityCriteria::try_new_typed(
+        Dimensionless::from_base(scalar(2.0)),
+        Angle::from_base(scalar(0.7)),
+        Dimensionless::from_base(scalar(0.7)),
         Some(cubic_millimetre),
     )
     .expect("cell criteria are valid")

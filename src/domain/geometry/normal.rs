@@ -1,6 +1,7 @@
 //! Normal computation for triangles and polygon fans — generic over `T: Scalar`.
 
 use crate::domain::core::scalar::Scalar;
+use aequitas::systems::si::quantities::Angle;
 use leto::geometry::{Point3, Vector3};
 
 mod expansion;
@@ -426,7 +427,7 @@ pub fn average_normal<'a, T: Scalar + 'a>(
     direction_of_sum(face_normals.copied())
 }
 
-/// Angle-weighted vertex normal: weight each face normal by the interior angle.
+/// Vertex normal by angle: weight each face normal by the interior angle.
 ///
 /// `faces`: iterator of `(face_normal, angle_at_vertex)` pairs.
 ///
@@ -434,10 +435,22 @@ pub fn average_normal<'a, T: Scalar + 'a>(
 /// A small total angle is not a reason: the normal at the tip of a needle is
 /// as well defined as any other.
 #[inline]
+pub fn normal_weighted_by_angle<T: Scalar>(
+    faces: impl Iterator<Item = (Vector3<T>, Angle<T>)>,
+) -> Option<Vector3<T>> {
+    direction_of_sum(faces.map(|(normal, angle)| normal * angle.into_base()))
+}
+
+/// [`normal_weighted_by_angle`] with the angles in radians.
+#[deprecated(
+    since = "0.14.0",
+    note = "use normal_weighted_by_angle, which takes each angle as an Angle"
+)]
+#[inline]
 pub fn angle_weighted_normal<T: Scalar>(
     faces: impl Iterator<Item = (Vector3<T>, T)>,
 ) -> Option<Vector3<T>> {
-    direction_of_sum(faces.map(|(normal, angle)| normal * angle))
+    normal_weighted_by_angle(faces.map(|(normal, angle)| (normal, Angle::from_base(angle))))
 }
 
 /// The unit vector along a sum, or `None` if the terms cancel.

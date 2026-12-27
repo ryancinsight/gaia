@@ -1,5 +1,6 @@
 //! Circular-arc pipe bend (elbow) primitive.
 
+use aequitas::systems::si::quantities::Angle;
 use eunomia::FloatElement;
 use std::f64::consts::{PI, TAU};
 
@@ -55,13 +56,32 @@ use crate::domain::mesh::IndexedMesh;
 /// ## Output
 ///
 /// - `signed_volume ≈ π r_tube² · R_bend · bend_angle` (Pappus theorem)
+///
+/// # Example
+///
+/// ```
+/// use aequitas::systems::si::{quantities::Angle, units::Degree};
+/// use gaia::domain::geometry::primitives::{Elbow, PrimitiveMesh};
+///
+/// let bend = Elbow {
+///     tube_radius: 0.25,
+///     ..Elbow::default()
+/// }
+/// .with_bend_angle(Angle::from_unit::<Degree>(45.0));
+/// assert!(bend.build()?.signed_volume() > 0.0);
+/// # Ok::<(), gaia::domain::geometry::primitives::PrimitiveError>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct Elbow {
     /// Tube (cross-section) radius (mm).
     pub tube_radius: f64,
     /// Bend centreline radius (mm). Must be > `tube_radius`.
     pub bend_radius: f64,
-    /// Total sweep angle (rad). Must be in `(0, 2π]`.
+    /// Total sweep angle in radians. Must be in `(0, 2π]`.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_bend_angle to set it and bend_angle() to read it, as an Angle"
+    )]
     pub bend_angle: f64,
     /// Angular divisions around the tube cross-section (≥ 3).
     pub tube_segments: usize,
@@ -71,6 +91,10 @@ pub struct Elbow {
 }
 
 impl Default for Elbow {
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
     fn default() -> Self {
         Self {
             tube_radius: 0.5,
@@ -79,6 +103,30 @@ impl Default for Elbow {
             tube_segments: 16,
             arc_segments: 24,
         }
+    }
+}
+
+impl Elbow {
+    /// Set the total sweep angle. It must be in `(0, 2π]`; a full turn makes a
+    /// torus.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn with_bend_angle(mut self, bend_angle: Angle<f64>) -> Self {
+        self.bend_angle = bend_angle.into_base();
+        self
+    }
+
+    /// The total sweep angle.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn bend_angle(&self) -> Angle<f64> {
+        Angle::from_base(self.bend_angle)
     }
 }
 
@@ -97,10 +145,10 @@ fn build(el: &Elbow) -> Result<IndexedMesh, PrimitiveError> {
             el.bend_radius, el.tube_radius
         )));
     }
-    if !(el.bend_angle > 0.0 && el.bend_angle <= TAU) {
+    let bend_angle = el.bend_angle().into_base();
+    if !(bend_angle > 0.0 && bend_angle <= TAU) {
         return Err(PrimitiveError::InvalidParam(format!(
-            "bend_angle must be in (0, 2π], got {}",
-            el.bend_angle
+            "bend_angle must be in (0, 2π], got {bend_angle}"
         )));
     }
     if el.tube_segments < 3 {
@@ -119,8 +167,8 @@ fn build(el: &Elbow) -> Result<IndexedMesh, PrimitiveError> {
     let mut mesh = IndexedMesh::new();
     let r = el.tube_radius;
     let big_r = el.bend_radius;
-    let is_full_circle = closes_on_itself(&mesh, el.bend_angle, big_r + r);
-    let ba = if is_full_circle { TAU } else { el.bend_angle };
+    let is_full_circle = closes_on_itself(&mesh, bend_angle, big_r + r);
+    let ba = if is_full_circle { TAU } else { bend_angle };
     let ns = el.tube_segments;
     let na = el.arc_segments;
 
@@ -247,10 +295,11 @@ mod tests {
         let mesh = Elbow {
             tube_radius: r,
             bend_radius: big_r,
-            bend_angle: ba,
             tube_segments: 32,
             arc_segments: 48,
+            ..Elbow::default()
         }
+        .with_bend_angle(Angle::from_base(ba))
         .build()
         .unwrap();
         let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -286,11 +335,11 @@ mod tests {
     fn elbow_full_torus_is_genus1() {
         // A full 360° elbow is topologically a torus: euler = 0
         let mesh = Elbow {
-            bend_angle: TAU,
             arc_segments: 48,
             tube_segments: 24,
             ..Elbow::default()
         }
+        .with_bend_angle(Angle::from_base(TAU))
         .build()
         .unwrap();
         let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -315,18 +364,14 @@ mod tests {
         }
         .build()
         .is_err());
-        assert!(Elbow {
-            bend_angle: 0.0,
-            ..Elbow::default()
-        }
-        .build()
-        .is_err());
-        assert!(Elbow {
-            bend_angle: 7.0,
-            ..Elbow::default()
-        }
-        .build()
-        .is_err()); // > 2π
+        assert!(Elbow::default()
+            .with_bend_angle(Angle::from_base(0.0))
+            .build()
+            .is_err());
+        assert!(Elbow::default()
+            .with_bend_angle(Angle::from_base(7.0))
+            .build()
+            .is_err()); // > 2π
         assert!(Elbow {
             tube_segments: 2,
             ..Elbow::default()

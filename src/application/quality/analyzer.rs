@@ -15,6 +15,7 @@ use crate::application::quality::report::FullQualityReport;
 use crate::application::quality::triangle;
 use crate::application::quality::validation::{MeshValidator, QualityThresholds};
 use crate::domain::mesh::IndexedMesh;
+use aequitas::systems::si::quantities::Angle;
 
 // ── Trait ─────────────────────────────────────────────────────────────────────
 
@@ -52,6 +53,7 @@ impl QualityAnalyzer for StandardQualityAnalyzer {
         let mut aspect_values = Vec::with_capacity(n);
         let mut min_angle_values = Vec::with_capacity(n);
         let mut edge_len_values = Vec::with_capacity(n * 3);
+        let min_angle = self.thresholds.min_angle();
         let mut bad_angle_count = 0usize;
         let mut bad_aspect_count = 0usize;
 
@@ -61,18 +63,18 @@ impl QualityAnalyzer for StandardQualityAnalyzer {
             let c = mesh.vertices.position(face.vertices[2]);
 
             let ar = triangle::aspect_ratio(a, b, c);
-            let ma = triangle::min_angle(a, b, c);
+            let ma = triangle::min_interior_angle(a, b, c);
             let el_ab = (b - a).norm();
             let el_bc = (c - b).norm();
             let el_ca = (a - c).norm();
 
             aspect_values.push(ar);
-            min_angle_values.push(ma);
+            min_angle_values.push(ma.into_base());
             edge_len_values.push(el_ab);
             edge_len_values.push(el_bc);
             edge_len_values.push(el_ca);
 
-            if ma < self.thresholds.min_angle {
+            if ma < min_angle {
                 bad_angle_count += 1;
             }
             if ar > self.thresholds.max_aspect_ratio {
@@ -88,7 +90,8 @@ impl QualityAnalyzer for StandardQualityAnalyzer {
             base,
             // GAIA-003-NEXT: use HistogramT<T> here once FullQualityReport is generic.
             edge_length_histogram: Histogram::compute(&edge_len_values, bins),
-            min_angle_histogram: Histogram::compute(&min_angle_values, bins),
+            min_angle_histogram: Histogram::compute(&min_angle_values, bins)
+                .map(|histogram| histogram.typed(Angle::from_base)),
             aspect_ratio_histogram: Histogram::compute(&aspect_values, bins),
             bad_angle_count,
             bad_aspect_count,
@@ -124,24 +127,31 @@ mod tests {
 
         // One value per face goes into each per-face histogram, so the bin
         // counts must account for every face and the edges must bound them.
-        for (name, histogram) in [
-            ("aspect ratio", &report.aspect_ratio_histogram),
-            ("min angle", &report.min_angle_histogram),
-        ] {
-            let histogram = histogram
-                .as_ref()
-                .unwrap_or_else(|| panic!("{name} histogram must be produced for a cube"));
+        let faces = |name: &str, bins: &[usize], edges: usize| {
             assert_eq!(
-                histogram.edges.len(),
-                histogram.bins.len() + 1,
+                edges,
+                bins.len() + 1,
                 "{name} histogram must have one more edge than bins"
             );
             assert_eq!(
-                histogram.bins.iter().sum::<usize>(),
+                bins.iter().sum::<usize>(),
                 report.base.total_faces,
                 "{name} histogram must count every face"
             );
-        }
+        };
+        let aspect_ratios = report.aspect_ratio_histogram.as_ref().expect("a cube");
+        faces(
+            "aspect ratio",
+            &aspect_ratios.bins,
+            aspect_ratios.edges.len(),
+        );
+        let min_angles = report.min_angle_histogram.as_ref().expect("a cube");
+        faces("min angle", &min_angles.bins, min_angles.edges.len());
+        // Every face of a cube is half a square.
+        let half_square = Angle::from_base(std::f64::consts::FRAC_PI_4);
+        assert!((min_angles.min - half_square).into_base().abs() < 1e-12);
+        let first_bin = min_angles.midpoint(0) - min_angles.bin_width() * 0.5;
+        assert!((first_bin - min_angles.min).into_base().abs() < 1e-12);
 
         let edge_lengths = report
             .edge_length_histogram

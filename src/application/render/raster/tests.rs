@@ -1,5 +1,7 @@
 //! Frame-level tests for the renderer: coverage, culling, depth, and lifecycle.
 
+use aequitas::systems::si::quantities::Angle;
+
 use crate::domain::core::scalar::Point3r;
 use crate::domain::mesh::indexed::IndexedMesh;
 
@@ -155,7 +157,7 @@ fn a_degenerate_face_is_counted_and_skipped() {
 #[test]
 fn a_camera_inside_a_closed_mesh_draws_nothing_while_culling() {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 0.2);
-    cam.orbit(0.6, 0.4);
+    cam.orbit_by(Angle::from_base(0.6), Angle::from_base(0.4));
     cam.set_clip_planes(0.1, 100.0);
     let mut renderer = Renderer::new(120, 90).expect("viewport");
     let mut color = vec![0_u32; 120 * 90];

@@ -15,6 +15,7 @@
 use std::fs;
 use std::io::BufWriter;
 
+use aequitas::systems::si::units::Degree;
 use gaia::application::delaunay::dim2::convert::indexed_mesh::to_indexed_mesh;
 use gaia::application::delaunay::{Cdt, Pslg, RuppertRefiner, TriangleQuality};
 use gaia::infrastructure::io::stl;
@@ -257,7 +258,7 @@ fn compute_quality_stats(
 
         let q = TriangleQuality::compute(a, b, c);
 
-        min_angle = min_angle.min(q.min_angle_deg());
+        min_angle = min_angle.min(q.min_angle().in_unit::<Degree>());
         min_re = min_re.min(q.radius_edge_ratio);
         max_re = max_re.max(q.radius_edge_ratio);
         total_area += q.area;

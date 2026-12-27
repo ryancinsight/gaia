@@ -17,33 +17,47 @@ mod tests {
         Volume::from_unit::<CubicMillimeter>(<T as Scalar>::from_f64(value))
     }
 
+    /// Criteria from bare numbers, the angle in radians.
+    fn in_radians<T: Scalar>(
+        max_radius_edge_ratio: T,
+        min_dihedral_angle: T,
+        min_normalized_volume: T,
+        max_volume: Option<Volume<T>>,
+    ) -> Result<TetrahedralQualityCriteria<T>, TetrahedralQualityCriteriaError> {
+        TetrahedralQualityCriteria::try_new_typed(
+            Dimensionless::from_base(max_radius_edge_ratio),
+            Angle::from_base(min_dihedral_angle),
+            Dimensionless::from_base(min_normalized_volume),
+            max_volume,
+        )
+    }
+
     #[test]
     fn criteria_distinguish_slivers_shape_failures_and_oversized_cells() {
-        let criteria =
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(1.0)))
-                .expect("criteria are valid");
+        let criteria = in_radians::<f64>(2.0, 0.5, 0.5, Some(cubic_millimetres(1.0)))
+            .expect("criteria are valid");
         let sliver = TetrahedronQuality {
             volume: cubic_millimetres(0.1),
             radius_edge_ratio: 1.5,
-            min_dihedral_angle: 0.25,
+            min_dihedral_angle: Angle::from_base(0.25),
             normalized_volume: 0.25,
         };
         let poor_shape = TetrahedronQuality {
             volume: cubic_millimetres(0.1),
             radius_edge_ratio: 2.5,
-            min_dihedral_angle: 0.75,
+            min_dihedral_angle: Angle::from_base(0.75),
             normalized_volume: 0.75,
         };
         let oversized = TetrahedronQuality {
             volume: cubic_millimetres(2.0),
             radius_edge_ratio: 1.5,
-            min_dihedral_angle: 0.75,
+            min_dihedral_angle: Angle::from_base(0.75),
             normalized_volume: 0.75,
         };
         let invalid = TetrahedronQuality {
             volume: cubic_millimetres(0.1),
             radius_edge_ratio: 1.5,
-            min_dihedral_angle: 0.75,
+            min_dihedral_angle: Angle::from_base(0.75),
             normalized_volume: 1.1,
         };
 
@@ -63,7 +77,7 @@ mod tests {
     /// corners are rounded, and the metric, whose exact value is at most 1, came
     /// out above it for about 23% of them in `f64` and 40% in `f32`.
     fn regular_tetrahedra_are_accepted<T: Scalar>() {
-        let criteria = TetrahedralQualityCriteria::<T>::try_new(
+        let criteria = in_radians::<T>(
             <T as Scalar>::from_f64(0.62),
             <T as Scalar>::from_f64(1.2),
             <T as Scalar>::from_f64(0.99),
@@ -130,13 +144,12 @@ mod tests {
     fn a_volume_above_the_maximum_is_invalid() {
         fn check<T: Scalar>() {
             let one = T::from_int(1);
-            let criteria = TetrahedralQualityCriteria::<T>::try_new(one, T::EPSILON, one, None)
-                .expect("criteria are valid");
+            let criteria = in_radians::<T>(one, T::EPSILON, one, None).expect("criteria are valid");
             let class = |ulps: i32| {
                 criteria.classify(TetrahedronQuality {
                     volume: Volume::from_base(one),
                     radius_edge_ratio: one,
-                    min_dihedral_angle: one,
+                    min_dihedral_angle: Angle::from_base(one),
                     normalized_volume: one + T::from_int(ulps) * T::EPSILON,
                 })
             };
@@ -165,7 +178,7 @@ mod tests {
             mesh.cells
                 .push(crate::domain::topology::Cell::tetrahedron(0, 0, 0, 0));
 
-            let criteria = TetrahedralQualityCriteria::try_new(
+            let criteria = in_radians(
                 scalar(2.0),
                 scalar(0.5),
                 scalar(0.5),
@@ -186,38 +199,35 @@ mod tests {
     #[test]
     fn criteria_reject_non_finite_and_out_of_domain_bounds() {
         assert_eq!(
-            TetrahedralQualityCriteria::<f64>::try_new(0.0, 0.5, 0.5, None),
+            in_radians::<f64>(0.0, 0.5, 0.5, None),
             Err(TetrahedralQualityCriteriaError::InvalidMaxRadiusEdgeRatio)
         );
         assert_eq!(
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, -0.1, 0.5, None),
+            in_radians::<f64>(2.0, -0.1, 0.5, None),
             Err(TetrahedralQualityCriteriaError::InvalidMinDihedralAngle)
         );
         assert_eq!(
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 1.1, None),
+            in_radians::<f64>(2.0, 0.5, 1.1, None),
             Err(TetrahedralQualityCriteriaError::InvalidMinNormalizedVolume)
         );
         assert_eq!(
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(0.0))),
+            in_radians::<f64>(2.0, 0.5, 0.5, Some(cubic_millimetres(0.0))),
             Err(TetrahedralQualityCriteriaError::InvalidMaxVolume)
         );
     }
 
+    /// The deprecated constructor and accessor take and return radians.
     #[test]
+    #[expect(deprecated, reason = "the subject of the test")]
     fn typed_criteria_constructor_matches_scalar_constructor() {
-        let typed = TetrahedralQualityCriteria::<f64>::try_new_typed(
-            Dimensionless::from_base(2.0),
-            Angle::from_base(0.5),
-            Dimensionless::from_base(0.5),
-            Some(cubic_millimetres(1.0)),
-        )
-        .expect("typed criteria are valid");
-        let scalar =
-            TetrahedralQualityCriteria::<f64>::try_new(2.0, 0.5, 0.5, Some(cubic_millimetres(1.0)))
-                .expect("scalar criteria are valid");
+        let max_volume = Some(cubic_millimetres(1.0));
+        let typed = in_radians::<f64>(2.0, 0.5, 0.5, max_volume).expect("criteria are valid");
+        let scalar = TetrahedralQualityCriteria::try_new(2.0, 0.5, 0.5, max_volume)
+            .expect("scalar criteria are valid");
         assert_eq!(typed, scalar);
         assert_eq!(typed.max_radius_edge_ratio_quantity().into_base(), 2.0);
         assert_eq!(typed.min_dihedral_angle_quantity().into_base(), 0.5);
+        assert_eq!(typed.min_dihedral_angle(), 0.5);
         assert_eq!(typed.min_normalized_volume_quantity().into_base(), 0.5);
     }
 }

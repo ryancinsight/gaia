@@ -1,13 +1,13 @@
 ﻿use super::super::curve::NurbsCurve;
 use super::super::parameter::uniform_parameter;
-use super::{angle_deg, TessellationOptions};
+use super::{angle_between, TessellationOptions};
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::UnitVector3;
 
 /// Adaptively tessellate a 3-D NURBS curve into an ordered polyline.
 ///
 /// The returned points are in order from `t_min` to `t_max`, including both
-/// endpoints.  Consecutive segment angle above `opts.max_angle_deg` triggers
+/// endpoints.  Consecutive segment angle above `opts.angular_tolerance` triggers
 /// recursive subdivision of that segment.
 ///
 /// # Example
@@ -64,7 +64,7 @@ fn subdivide_curve_segment<T: Scalar>(
         UnitVector3::try_new(tan_a, <T as Scalar>::from_f64(1e-15)),
         UnitVector3::try_new(tan_b, <T as Scalar>::from_f64(1e-15)),
     ) {
-        angle_deg(ua, ub) > opts.max_angle_deg
+        angle_between(ua, ub) > opts.angular_tolerance
     } else {
         // Degenerate tangent — insert midpoint to be safe
         true

@@ -57,8 +57,8 @@ of behaviour, such as the repair of #283, is a pull request of its own.
 | Stage | Contents | State |
 | --- | --- | --- |
 | 1 | `area`, `volume`, `LengthUnit::area`, and `welding_within` for meshes, pools and builders | Done with this ADR |
-| 2 | Public angles as `Angle` | Planned |
-| 3 | Aequitas: `Local<D>` and `LocalUnit` | Planned, aequitas#308 |
+| 2 | Public angles as `Angle` | Done by #434 |
+| 3 | Aequitas: `Local<D>` and `LocalUnit` | Merged in aequitas#308, not released yet |
 | 4 | Leto: metric operations of local vectors | Planned |
 | 5 | Vertex pool, measurement, normals and writers with local coordinates | Planned |
 | 6 | Quality, watertightness and hierarchy | Planned |

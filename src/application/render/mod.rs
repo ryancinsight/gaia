@@ -85,7 +85,9 @@ pub mod raster;
 pub mod transform;
 pub mod view;
 
-pub use camera::{OrbitCamera, DEFAULT_FOV_Y};
+#[expect(deprecated, reason = "re-exported for the release that deprecates it")]
+pub use camera::DEFAULT_FOV_Y;
+pub use camera::{OrbitCamera, DEFAULT_FIELD_OF_VIEW};
 pub use raster::{
     pick_mesh, AlphaMode, ColorTarget, CullMode, DirectionalLight, DrawOptions, Frame,
     FrameSettings, Interpolation, Material, PhongMaterial, PickHit, RenderError, RenderSettings,

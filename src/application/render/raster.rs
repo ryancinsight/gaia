@@ -27,9 +27,10 @@
 //! The depth key is `1/w`, which is *affine* in screen space, so it interpolates
 //! with plain barycentric weights and needs no perspective correction. Larger
 //! `1/w` is nearer, so the test keeps the maximum. `w` equals the eye-space
-//! distance in front of the camera under [`super::transform::perspective`]; the
-//! test `perspective_w_is_eye_space_depth` pins that, because depth ordering
-//! silently inverts if it ever stops holding.
+//! distance in front of the camera under
+//! [`super::transform::perspective_projection`]; the test
+//! `perspective_w_is_eye_space_depth` pins that, because depth ordering silently
+//! inverts if it ever stops holding.
 //!
 //! ## Shading
 //!

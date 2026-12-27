@@ -53,20 +53,22 @@
 //! ## Example
 //!
 //! ```rust
+//! use aequitas::systems::si::{quantities::Angle, units::Degree};
 //! use gaia::{RevolutionSweep, primitives::PrimitiveMesh};
-//! use std::f64::consts::TAU;
 //!
 //! // Revolve a rectangular profile → hollow cylinder
 //! let sweep = RevolutionSweep {
 //!     profile: vec![(0.5, 0.0), (1.0, 0.0), (1.0, 2.0), (0.5, 2.0)],
 //!     segments: 8,
-//!     angle: TAU,
-//! };
+//!     ..RevolutionSweep::default()
+//! }
+//! .with_angle(Angle::from_unit::<Degree>(360.0));
 //! let mesh = sweep.build().unwrap();
 //! assert_eq!(mesh.face_count(), 2 * 4 * 8);
 //! assert!(mesh.signed_volume() > 0.0);
 //! ```
 
+use aequitas::systems::si::quantities::Angle;
 use eunomia::FloatElement;
 use std::f64::consts::TAU;
 
@@ -99,15 +101,18 @@ const ROUNDING: f64 = 4.0 * f32::EPSILON as f64;
 /// # Example
 ///
 /// ```rust
+/// use aequitas::systems::si::{quantities::Angle, units::Degree};
 /// use gaia::{RevolutionSweep, primitives::PrimitiveMesh};
-/// use std::f64::consts::TAU;
 ///
-/// // Full revolution of a circular arc → torus-like ring
+/// // A quarter of a torus-like ring
 /// let mesh = RevolutionSweep {
 ///     profile: vec![(2.0, -1.0), (3.0, 0.0), (2.0, 1.0)],
 ///     segments: 8,
-///     angle: TAU,
-/// }.build().unwrap();
+///     ..RevolutionSweep::default()
+/// }
+/// .with_angle(Angle::from_unit::<Degree>(90.0))
+/// .build()
+/// .unwrap();
 /// assert!(mesh.face_count() > 0);
 /// ```
 #[derive(Clone, Debug)]
@@ -120,17 +125,49 @@ pub struct RevolutionSweep {
     pub segments: usize,
     /// Total sweep angle in radians.  Use `TAU` (= 2π) for a full revolution.
     /// Must be in `(0, TAU]`.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_angle to set it and angle() to read it, as an Angle"
+    )]
     pub angle: f64,
 }
 
 impl Default for RevolutionSweep {
     /// Default: revolve a wall at radius 1, 2 units tall, by 360° → cylinder.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
     fn default() -> Self {
         Self {
             profile: vec![(1.0, 0.0), (1.0, 2.0)],
             segments: 32,
             angle: TAU,
         }
+    }
+}
+
+impl RevolutionSweep {
+    /// Set the total sweep angle. It must be in `(0, 2π]`, where 2π is a full
+    /// revolution.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn with_angle(mut self, angle: Angle<f64>) -> Self {
+        self.angle = angle.into_base();
+        self
+    }
+
+    /// The total sweep angle.
+    #[expect(
+        deprecated,
+        reason = "the raw field holds the angle until it is removed"
+    )]
+    #[must_use]
+    pub fn angle(&self) -> Angle<f64> {
+        Angle::from_base(self.angle)
     }
 }
 
@@ -267,10 +304,10 @@ fn build(s: &RevolutionSweep) -> Result<IndexedMesh, PrimitiveError> {
     if s.segments < 3 {
         return Err(PrimitiveError::TooFewSegments(s.segments));
     }
-    if !(s.angle > 0.0 && s.angle <= TAU + 1e-12) {
+    let angle = s.angle().into_base();
+    if !(angle > 0.0 && angle <= TAU + 1e-12) {
         return Err(PrimitiveError::InvalidParam(format!(
-            "angle must be in (0, 2π], got {:.6}",
-            s.angle
+            "angle must be in (0, 2π], got {angle:.6}"
         )));
     }
     let section = section(&s.profile)?;
@@ -278,7 +315,7 @@ fn build(s: &RevolutionSweep) -> Result<IndexedMesh, PrimitiveError> {
     let region = RegionId::new(1);
     let mut mesh = IndexedMesh::new();
     let nm = s.segments;
-    let angle = s.angle.min(TAU);
+    let angle = angle.min(TAU);
     let reach = section.iter().fold(0.0, |most: f64, p| most.max(p.x));
     let is_full = closes_on_itself(&mesh, angle, reach);
     let (section, angle) = if is_full {

@@ -1,3 +1,4 @@
+use aequitas::systems::si::quantities::Angle;
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{
     Antiprism, BiconcaveDisk, Capsule, Cone, Cube, Cuboctahedron, Cylinder, Disk, Dodecahedron,
@@ -101,8 +102,9 @@ pub(crate) fn cases() -> GalleryResult<Vec<MeshCase>> {
         &RevolutionSweep {
             profile: vec![(1.0, 0.0), (2.0, 0.0), (2.0, 0.5), (1.0, 0.5), (1.0, 0.0)],
             segments: 24,
-            angle: std::f64::consts::TAU,
-        },
+            ..RevolutionSweep::default()
+        }
+        .with_angle(Angle::from_base(std::f64::consts::TAU)),
     )?);
     add_default!(
         "octahedron",

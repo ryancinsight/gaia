@@ -2,85 +2,11 @@
 
 ## [Unreleased]
 
-### Breaking
-
-- [major] A GLB file of a mesh in millimetres is 1000 times smaller. glTF defines
-  every distance as metres, and `write_glb` now converts to them from the unit
-  of the mesh; a cube of 10 mm used to open as one of 10 m. Remove any scale of
-  0.001 applied to these files. A mesh in metres that no gaia builder made has
-  to say so with `declare_length_unit`, or it comes out 1000 times too small.
-  See [#281](https://github.com/ryancinsight/gaia/issues/281).
-- [major] `write_openfoam_polymesh` converts `points` to metres in the same way.
-  Leave out the `transformPoints` that did it.
-- [major] `SweepMesher` puts a `ChannelProfile` into the pool in the unit of the
-  pool, millimetres by default. It used to add the profile in metres whatever
-  the path was in, so a channel of 1 mm along a path in millimetres was 1 µm
-  wide. For a path in metres, call `convert_to_length_unit` on the empty pool.
-- [major] The serpentine and Venturi builders return a `BuildError` for
-  parameters without a geometry: a diameter, wavelength or total length that is
-  not above zero, a negative amplitude or section length, a throat wider than
-  its inlet, no periods, or more vertices than a mesh can index. They used to
-  panic or return a mesh, with NaN vertices in some cases.
-  See [#316](https://github.com/ryancinsight/gaia/issues/316).
-- [major] `read_obj` and `read_ply` give the mesh the vertices of the file, in
-  its order. They merged those within 1e-4 of the unit of the file, whichever it
-  was: a channel of 0.1 mm written in metres came back with 24 of its 770
-  vertices, and solids that touch in a point became one in any unit. `read_obj`
-  also keeps vertices that no face names. A file that repeats a vertex for every
-  face, or along creases, used to come back joined and is now read as faces that
-  share no edges; `reconstruct_mesh(mesh.faces.as_slice(), &mesh.vertices)` joins
-  them. An indexed file takes about half the time to read.
-  See [#427](https://github.com/ryancinsight/gaia/issues/427).
-- [major] `boundary_facet_quality` and `tetrahedron_quality` take the
-  `LengthUnit` of their points, which is `mesh.length_unit()` for those of a mesh.
-  `TetrahedralQualityCriteria` takes and returns `max_volume` as an aequitas
-  `Volume`, and so are `TetrahedronQuality::volume` and the values of
-  `TetrahedralQualityReport::volume`. These were bare numbers in the cubed unit of
-  the mesh: write `Volume::from_unit::<CubicMillimeter>(v)` for a limit `v` on
-  a mesh in millimetres.
-  See [#428](https://github.com/ryancinsight/gaia/issues/428).
-
 ### Changed
 
 - The faces of a Boolean in a plane that operands share are new triangles between
   the outlines. Corners inside a flat part, such as the centre of a cap, are gone,
   and the number of faces and vertices differs from before.
-- The error for a mesh with inward faces states its signed volume in mm³, not as
-  a bare number, and the watertightness manifest of the book lists all volumes in
-  mm³.
-- Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
-- `CellQualityReport` has a new field, `folded_face_count`, and is
-  `#[non_exhaustive]`: code outside the crate can no longer build one or match it
-  without `..`, and later fields will not break it. `high_skewness_count` counts
-  faces above `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness
-  is now on; it was 0.85 on another scale.
-- Indexed Booleans no longer copy out-of-band operands to normalize them.
-  Positions are read through the coordinate transform as they are welded into
-  the shared pool, the vertex remap is a flat table instead of a hash map, and
-  a rescaled pool drops its spatial hash for the next weld to rebuild instead
-  of rebuilding it at once. Results are unchanged; operand preparation for two
-  80k-vertex spheres takes 59 ms instead of 77 ms and no longer holds a second
-  copy of each operand. See [#402](https://github.com/ryancinsight/gaia/issues/402).
-- A `Cdt` covers what the segments enclose. The notches of a non-convex outline
-  are no longer meshed, refined and exported: an L-shape of area 3 came out as
-  its hull of area 3.5. `Cdt::try_from_pslg_in` with `CdtDomain::ConvexHull`
-  gives the former domain. Segments that enclose nothing still leave the convex
-  hull. See [#310](https://github.com/ryancinsight/gaia/issues/310).
-- `Cdt::constrained_edges` and `is_constrained` name edges of the mesh only. A
-  segment with vertices on it is present as the edges between them, and one
-  outside the domain not at all.
-- Building a CDT and refining it no longer has quadratic parts. Validation
-  compared all pairs of vertices and of segments, refinement searched all
-  segments for every vertex, and each hole swept all triangles. Vertices go in
-  in randomized rounds, so points on facing curves take expected `O(n log n)`
-  as well. With 100k vertices in a square, a CDT takes 0.3 s instead of 5.5 s.
-- A `RevolutionSweep` is always a closed solid. Its last profile point joins the
-  first, as the caps of a partial turn already assumed, so repeating the first
-  point is optional: `(0.5, 0), (1, 0), (1, 2), (0.5, 2)` is a hollow cylinder
-  with its bore, which used to be missing. A straight wall of two or more points
-  is closed through the axis, which makes the default a cylinder with its end
-  faces. Profiles that cross themselves or enclose no area are an `InvalidParam`
-  that names the points, also where the side back to the first one is at fault.
 
 ### Fixed
 
@@ -119,7 +45,9 @@
   [#404](https://github.com/ryancinsight/gaia/issues/404).
 - A Boolean of solids without any volume in it is an `EmptyBooleanResult`, also where
   the operands have faces in common. It was `NotWatertight` with a count of 0, or a
-  mesh without faces for flat operands.
+  mesh without faces for flat operands. That is left for a result that is not known to
+  be empty: surfaces cross, but the part between them is thinner than the weld
+  distance and was lost.
   See [#408](https://github.com/ryancinsight/gaia/issues/408).
 - The faces that operands have in one plane are resolved by one triangulation of
   their outlines, and a piece belongs to the result if the Boolean fills one side of
@@ -141,6 +69,135 @@
 - A cut that ends inside a face is always an edge of the pieces. Its line was left
   out of the triangulation of the face, and a piece across it was kept or dropped as
   a whole: 4% of the unions of two boxes at arbitrary angles were wrong.
+
+## [0.14.0] - 2026-12-27
+
+`gaia-mesh` 0.14.0 and `gaia-cartesian` 0.6.1. The second only adds
+`AffineGridFrame` and `GridFrame`.
+
+### Breaking
+
+- [major] A GLB file of a mesh in millimetres is 1000 times smaller. glTF defines
+  every distance as metres, and `write_glb` now converts to them from the unit
+  of the mesh; a cube of 10 mm used to open as one of 10 m. Remove any scale of
+  0.001 applied to these files. A mesh in metres that no gaia builder made has
+  to say so with `declare_length_unit`, or it comes out 1000 times too small.
+  See [#281](https://github.com/ryancinsight/gaia/issues/281).
+- [major] `write_openfoam_polymesh` converts `points` to metres in the same way.
+  Leave out the `transformPoints` that did it.
+- [major] `SweepMesher` puts a `ChannelProfile` into the pool in the unit of the
+  pool, millimetres by default. It used to add the profile in metres whatever
+  the path was in, so a channel of 1 mm along a path in millimetres was 1 µm
+  wide. For a path in metres, call `convert_to_length_unit` on the empty pool.
+- [major] The serpentine and Venturi builders return a `BuildError` for
+  parameters without a geometry: a diameter, wavelength or total length that is
+  not above zero, a negative amplitude or section length, a throat wider than
+  its inlet, no periods, or more vertices than a mesh can index. They used to
+  panic or return a mesh, with NaN vertices in some cases.
+  See [#316](https://github.com/ryancinsight/gaia/issues/316).
+- [major] `read_obj` and `read_ply` give the mesh the vertices of the file, in
+  its order. They merged those within 1e-4 of the unit of the file, whichever it
+  was: a channel of 0.1 mm written in metres came back with 24 of its 770
+  vertices, and solids that touch in a point became one in any unit. `read_obj`
+  also keeps vertices that no face names. A file that repeats a vertex for every
+  face, or along creases, used to come back joined and is now read as faces that
+  share no edges; `reconstruct_mesh(mesh.faces.as_slice(), &mesh.vertices)` joins
+  them. An indexed file takes about half the time to read.
+  See [#427](https://github.com/ryancinsight/gaia/issues/427).
+- [major] `boundary_facet_quality` and `tetrahedron_quality` take the
+  `LengthUnit` of their points, which is `mesh.length_unit()` for those of a mesh.
+  `TetrahedralQualityCriteria` takes and returns `max_volume` as an aequitas
+  `Volume`, and so are `TetrahedronQuality::volume` and the values of
+  `TetrahedralQualityReport::volume`. These were bare numbers in the cubed unit of
+  the mesh: write `Volume::from_unit::<CubicMillimeter>(v)` for a limit `v` on
+  a mesh in millimetres.
+  See [#428](https://github.com/ryancinsight/gaia/issues/428).
+- [major] The reports on quality give angles as aequitas `Angle`s:
+  `QualityReport::min_angle`, `FullQualityReport::min_angle_histogram`,
+  `TetrahedronQuality::min_dihedral_angle` and
+  `TetrahedralQualityReport::min_dihedral_angle`, which were in radians, and
+  `CellQualityReport::non_orthogonality`, which was in degrees. Read them with
+  `in_unit::<Degree>()`, or with `into_base()` in radians. Code that takes them for
+  numbers does not compile, with one exception: `{:?}` of
+  `CellQualityReport::non_orthogonality`, or of the whole report, still does and
+  prints radians.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- [major] The field `TessellationOptions::max_angle_deg` is `angular_tolerance`, an
+  `Angle`: write `Angle::from_unit::<Degree>(d)` for a limit `d`. The angle between
+  two normals or tangents is compared in radians instead of being converted to
+  degrees every time. That decides otherwise only for an angle that is the limit
+  to the last bit.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- [major] `CellQualityReport` has a new field, `folded_face_count`, and is
+  `#[non_exhaustive]`: code outside the crate can no longer build one or match it
+  without `..`, and later fields will not break it. `high_skewness_count` counts
+  faces above `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness
+  is now on; it was 0.85 on another scale.
+
+### Changed
+
+- Names that take or return an angle as a number are deprecated for typed ones
+  with the same results. In radians: `triangle::min_angle` and `max_angle`
+  (`min_interior_angle`, `max_interior_angle`), `TetrahedralQualityCriteria::try_new`
+  (`try_new_typed`) and `min_dihedral_angle` (`min_dihedral_angle_quantity`),
+  `DEFAULT_MIN_ANGLE` (`DEFAULT_MIN_INTERIOR_ANGLE`), `TriangleQuality::min_angle_rad`
+  (`min_angle()`), `MetricTensor::anisotropic` (`anisotropic_along`),
+  `normal::angle_weighted_normal` (`normal_weighted_by_angle`),
+  `BranchingMeshBuilder::bifurcation` and `trifurcation` (`bifurcation_typed`,
+  `trifurcation_typed`), `transform::perspective` (`perspective_projection`),
+  `DEFAULT_FOV_Y` (`DEFAULT_FIELD_OF_VIEW`), and of the cameras `fov_y`, `with_fov_y`,
+  `set_fov_y`, `yaw`, `pitch`, `set_angles` and `orbit` (`field_of_view`,
+  `with_field_of_view`, `set_field_of_view`, `azimuth`, `elevation`,
+  `set_orientation`, `orbit_by`). In degrees: `TriangleQuality::min_angle_deg`,
+  `cell_quality::face_non_orthogonality` (`face_non_orthogonality_angle`) and
+  `TessellationOptions::with_max_angle` (`with_angular_tolerance`).
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- The fields `Elbow::bend_angle`, `RevolutionSweep::angle`,
+  `BranchingMeshBuilder::branching_angle` and `QualityThresholds::min_angle` are
+  deprecated and still hold radians. `with_bend_angle`, `with_angle`,
+  `with_branching_angle` and `with_min_angle` set them from an `Angle`, and methods
+  with the names of the fields read them as one.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- The error for a mesh with inward faces states its signed volume in mm³, not as
+  a bare number, and the watertightness manifest of the book lists all volumes in
+  mm³.
+- Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
+- `domain::core::Real` is deprecated. Write `f64`.
+- Indexed Booleans no longer copy out-of-band operands to normalize them.
+  Positions are read through the coordinate transform as they are welded into
+  the shared pool, the vertex remap is a flat table instead of a hash map, and
+  a rescaled pool drops its spatial hash for the next weld to rebuild instead
+  of rebuilding it at once. Results are unchanged; operand preparation for two
+  80k-vertex spheres takes 59 ms instead of 77 ms and no longer holds a second
+  copy of each operand. See [#402](https://github.com/ryancinsight/gaia/issues/402).
+- A `Cdt` covers what the segments enclose. The notches of a non-convex outline
+  are no longer meshed, refined and exported: an L-shape of area 3 came out as
+  its hull of area 3.5. `Cdt::try_from_pslg_in` with `CdtDomain::ConvexHull`
+  gives the former domain. Segments that enclose nothing still leave the convex
+  hull. See [#310](https://github.com/ryancinsight/gaia/issues/310).
+- `Cdt::constrained_edges` and `is_constrained` name edges of the mesh only. A
+  segment with vertices on it is present as the edges between them, and one
+  outside the domain not at all.
+- Building a CDT and refining it no longer has quadratic parts. Validation
+  compared all pairs of vertices and of segments, refinement searched all
+  segments for every vertex, and each hole swept all triangles. Vertices go in
+  in randomized rounds, so points on facing curves take expected `O(n log n)`
+  as well. With 100k vertices in a square, a CDT takes 0.3 s instead of 5.5 s.
+- A `RevolutionSweep` is always a closed solid. Its last profile point joins the
+  first, as the caps of a partial turn already assumed, so repeating the first
+  point is optional: `(0.5, 0), (1, 0), (1, 2), (0.5, 2)` is a hollow cylinder
+  with its bore, which used to be missing. A straight wall of two or more points
+  is closed through the axis, which makes the default a cylinder with its end
+  faces. Profiles that cross themselves or enclose no area are an `InvalidParam`
+  that names the points, also where the side back to the first one is at fault.
+
+### Fixed
+
+- `Histogram::compute` keeps the edges in order for values that are all equal,
+  such as the angles of equilateral triangles. The bins were 1 wide in any unit
+  and the last edge was put back to the largest value, so three values of 1 in
+  four bins had the edges 1, 2, 3, 4, 1. Such bins have no width now, and the
+  values are in the last one instead of the first.
 - `TetrahedralQualityCriteria::assess_boundary` measures the edges of facets in
   the unit of the mesh. It took all coordinates for metres, so with a limit of
   2 mm it rejected every facet of a cube of 1 mm in millimetres and none of the
@@ -278,9 +335,6 @@
   See [#309](https://github.com/ryancinsight/gaia/issues/309).
 - These builders refuse parameters that are not finite, and no longer weld
   vertices, so parts of any size keep their shape.
-- Cartesian face crossing no longer selects a parallel axis when all outgoing
-  ray parameters overflow. The selected outgoing face is returned with an
-  infinite distance.
 - `read_ply` and `read_obj` cut a face with more than three vertices into
   triangles that cover it. They used to emit a strip, which overlapped itself
   and left holes: a hexagon imported with 33% less area and every quad with one
@@ -389,8 +443,11 @@
   leaves 1e-4 of that unit.
   See [#427](https://github.com/ryancinsight/gaia/issues/427).
 - `LengthUnit::volume` states a number of cubes of the unit as an aequitas
-  `Volume`, and `QualityMetric<Q>` holds quantities as well as numbers, which stay
-  its default.
+  `Volume`, and `QualityMetric<Q>` and `Histogram<Q>` hold quantities as well as
+  numbers, which stay their default.
+- `cell_quality::SEVERE_NON_ORTHOGONALITY` is the 70° above which a face counts in
+  `CellQualityReport::high_non_orthogonality_count`, as an `Angle`.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
 - `write_dxf` states the unit of the mesh in the header variable `$INSUNITS`.
 - `ChannelProfile::generate_points_in` gives the points of a profile in any unit.
 - `gaia_cartesian::AffineGridFrame` places a lattice with any invertible
@@ -413,6 +470,21 @@
   `read_stl` uses.
 - `triangle::verdict_aspect_ratio` is the aspect ratio of the Verdict library, 1
   for an equilateral triangle, for limits that other tools state on that scale.
+
+## [0.13.0] - 2026-12-22
+
+`gaia-mesh` 0.13.0 and `gaia-cartesian` 0.6.0.
+
+### Breaking
+
+- [major] Both packages move to Aequitas 0.14, and `gaia-mesh` to Leto 0.56 and Iris
+  0.4, whose types they expose. Upgrade direct dependencies on these together.
+
+### Fixed
+
+- Cartesian face crossing no longer selects a parallel axis when all outgoing
+  ray parameters overflow. The selected outgoing face is returned with an
+  infinite distance.
 
 ## [0.12.0] - 2026-12-21
 
