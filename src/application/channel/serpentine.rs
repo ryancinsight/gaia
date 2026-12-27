@@ -3,7 +3,9 @@
 //! Builds a structured mesh for a sinuous (serpentine) microchannel.
 //! All arithmetic is `f64` â€” fake-generic eliminated per `core_invariants` Â§2.
 
-use crate::application::channel::parameters::{require_not_negative, require_positive, ring_table};
+use crate::application::channel::parameters::{
+    proportion, require_not_negative, require_positive, ring_table,
+};
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
 use crate::domain::core::length_unit::LengthUnit;
@@ -105,8 +107,9 @@ impl SerpentineMeshBuilder {
     ///
     /// Returns [`BuildError`] if the diameter or the wavelength is not finite and
     /// above zero, the amplitude is not finite or below zero, there is no period,
-    /// or the resolution makes more vertices than a mesh can index. An amplitude
-    /// of zero is a straight channel.
+    /// the channel reaches beyond the range of `f64`, or the resolution makes more
+    /// vertices or faces than a mesh can index. An amplitude of zero is a straight
+    /// channel.
     pub fn build_surface(&self) -> Result<IndexedMesh, BuildError> {
         build_serpentine_surface(self)
     }
@@ -131,8 +134,12 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, Bu
         },
     )?;
     let total_len = b.wavelength * f64::from_count(b.num_periods);
-    require_positive("serpentine", &[("length", total_len)])?;
     let r = b.diameter / 2.0;
+    // No coordinate below is larger than these two, so all are finite.
+    require_positive(
+        "serpentine",
+        &[("length", total_len), ("half height", b.amplitude + r)],
+    )?;
 
     let wall_region = RegionId::from_usize(0);
     let inlet_region = RegionId::from_usize(1);
@@ -143,8 +150,8 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, Bu
     let mut mesh = IndexedMesh::with_length_unit(LengthUnit::METRE);
     let spine: Vec<(f64, f64, f64)> = (0..n_ax)
         .map(|i| {
-            let z = total_len * f64::from_count(i) / f64::from_count(n_ax - 1);
-            let y = b.amplitude * (std::f64::consts::TAU * z / b.wavelength).sin();
+            let z = proportion(total_len, f64::from_count(i), f64::from_count(n_ax - 1));
+            let y = b.amplitude * proportion(std::f64::consts::TAU, z, b.wavelength).sin();
             (0.0, y, z)
         })
         .collect();

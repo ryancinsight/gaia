@@ -10,7 +10,9 @@
 //! fake generic (`core_invariants` Â§2): the body unconditionally converts Tâ†’f64
 //! before computation; parametrising T adds no numerical benefit.
 
-use crate::application::channel::parameters::{require_not_negative, require_positive, ring_table};
+use crate::application::channel::parameters::{
+    proportion, require_not_negative, require_positive, ring_table,
+};
 use crate::domain::core::index::RegionId;
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Vector3r};
@@ -155,9 +157,10 @@ impl VenturiMeshBuilder {
     ///
     /// Returns [`BuildError`] if a diameter is not finite and above zero, the
     /// throat is wider than the inlet, the length of a section is not finite or
-    /// below zero, all of them are zero, or the resolution makes more vertices
-    /// than a mesh can index. A throat as wide as the inlet is a straight pipe,
-    /// and a section of zero length is left out.
+    /// below zero, all of them are zero, their sum is beyond the range of `f64`,
+    /// or the resolution makes more vertices or faces than a mesh can index. A
+    /// throat as wide as the inlet is a straight pipe, and a section of zero length
+    /// is left out.
     pub fn build_surface(&self) -> Result<IndexedMesh, BuildError> {
         build_venturi_surface(self)
     }
@@ -216,11 +219,11 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildErr
         if z <= z1 {
             r_in
         } else if z <= z2 {
-            r_in + (r_th - r_in) * (z - z1) / convergent_length
+            r_in + proportion(r_th - r_in, z - z1, convergent_length)
         } else if z <= z3 {
             r_th
         } else if z <= z4 {
-            r_th + (r_in - r_th) * (z - z3) / divergent_length
+            r_th + proportion(r_in - r_th, z - z3, divergent_length)
         } else {
             r_in
         }
@@ -233,7 +236,7 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildErr
     let mut ring_offsets: Vec<usize> = Vec::with_capacity(nx + 1);
     ring_offsets.push(0);
     for i in 0..nx {
-        let z = total_l * f64::from_count(i) / f64::from_count(nx - 1);
+        let z = proportion(total_l, f64::from_count(i), f64::from_count(nx - 1));
         let r = radius_at(z);
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
