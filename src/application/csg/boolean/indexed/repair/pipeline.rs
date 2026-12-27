@@ -41,6 +41,33 @@ fn repair_orientation(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
     }
 }
 
+/// Give solids that touch along an edge an edge of their own each.
+///
+/// Such an edge has the faces of both. If nothing is open the surface is complete,
+/// and only its vertices are shared by too many: the fans of faces around them that
+/// meet in that edge alone get a copy each. This cuts the surface into manifold ones
+/// without moving it (Guéziec et al. 2001, *Cutting and stitching: converting sets
+/// of polygons to manifold surfaces*), where taking faces off the edge opens it.
+fn separate_edge_contacts(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
+    if report.boundary_edge_count > 0 || report.non_manifold_edge_count == 0 {
+        return;
+    }
+    let shared: Vec<FaceData> = mesh.faces.iter().copied().collect();
+    split_figure8_pinch_vertices(mesh);
+    mesh.rebuild_edges();
+    let separate = watertight_report(mesh);
+    if separate.boundary_edge_count == 0 && separate.non_manifold_edge_count == 0 {
+        *report = separate;
+        return;
+    }
+    // The fans at the two ends of an edge pair its faces differently.
+    mesh.faces.clear();
+    for face in shared {
+        mesh.faces.push(face);
+    }
+    mesh.rebuild_edges();
+}
+
 fn seal_small_boundary(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
     if !report.is_watertight
         && report.non_manifold_edge_count == 0
@@ -164,6 +191,7 @@ fn repair_topology(mesh: &mut IndexedMesh) -> MeshResult<()> {
         return Ok(());
     }
 
+    separate_edge_contacts(mesh, &mut report);
     repair_orientation(mesh, &mut report);
     seal_small_boundary(mesh, &mut report);
     stitch_boundary(mesh, &mut report);

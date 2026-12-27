@@ -120,15 +120,11 @@ impl Random {
         (origin, [0; 3].map(|_| 1 + self.below(6)))
     }
 
-    /// Two blocks that overlap or share a part of a face. Blocks that meet along
-    /// an edge are left out: their union has edges with four faces (#406).
+    /// Two blocks that overlap or touch.
     fn pair(&mut self) -> [Block; 2] {
         loop {
             let pair = [self.block(), self.block()];
-            let overlap = overlap(pair[0], pair[1]);
-            if overlap.iter().all(|&length| length >= 0)
-                && overlap.iter().filter(|&&length| length == 0).count() <= 1
-            {
+            if overlap(pair[0], pair[1]).iter().all(|&length| length >= 0) {
                 return pair;
             }
         }
@@ -187,6 +183,23 @@ fn boxes_have_closed_form_volumes_at_every_scale() {
         let mut random = Random(425);
         for _ in 0..12 {
             let [a, b] = random.pair();
+            let meshes = [cube(a, scale, 0.0), cube(b, scale, 0.0)];
+            check(a, b, &meshes, scale.powi(3), &format!("scale {scale}"));
+        }
+    }
+}
+
+/// Blocks with a common part of an edge, a whole edge, or a corner. The union of the
+/// first two, of #406, had volume 1.916667.
+#[test]
+fn boxes_that_touch_keep_their_volumes() {
+    for (a, b) in [
+        (([0, 0, 0], [1, 1, 1]), ([1, 1, 0], [1, 1, 1])),
+        (([0, 0, 0], [2, 3, 5]), ([2, 3, 1], [4, 2, 2])),
+        (([0, 0, 0], [2, 3, 5]), ([2, 3, 3], [4, 2, 4])),
+        (([0, 0, 0], [1, 1, 1]), ([1, 1, 1], [1, 1, 1])),
+    ] {
+        for scale in SCALES {
             let meshes = [cube(a, scale, 0.0), cube(b, scale, 0.0)];
             check(a, b, &meshes, scale.powi(3), &format!("scale {scale}"));
         }

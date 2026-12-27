@@ -66,8 +66,8 @@
 
 - Booleans give the right volume where faces should be coplanar and are so only up
   to the rounding of their corners. Two boxes multiplied by 0.1 could lose 11% of
-  their union, watertight, and of boxes turned by any angle every third union or
-  difference was wrong. The first stage that compares two faces took the exact sign
+  their union, watertight, and of two boxes with a common face, turned by any angle,
+  43% of the unions were wrong or failed. The first stage that compares two faces took the exact sign
   of a rounding error for a gap or a crossing. Whether two faces lie in one plane is
   now decided there, once, and for all later stages: they do if moving the corners
   by 64 units of rounding of the largest coordinate can make it so. Planes farther
@@ -85,12 +85,16 @@
   cube takes 7 ms instead of 85 ms.
   See [#303](https://github.com/ryancinsight/gaia/issues/303) and
   [#420](https://github.com/ryancinsight/gaia/issues/420).
+- Solids that touch along an edge keep their volume in a union, which gives each its
+  own copy of that edge. The repair took two of the four faces off it and closed the
+  hole across a corner, so two unit cubes had a volume of 1.916667.
+  See [#406](https://github.com/ryancinsight/gaia/issues/406).
 - A solid may be cut along its own edges. An edge in the plane of a face was no
   intersection, so an octahedron cut by a cube through its corners came back whole
   and their intersection had no volume.
 - A cut that ends inside a face is always an edge of the pieces. Its line was left
   out of the triangulation of the face, and a piece across it was kept or dropped as
-  a whole: one in twenty unions of two boxes at arbitrary angles was wrong.
+  a whole: 4% of the unions of two boxes at arbitrary angles were wrong.
 - `write_3mf` states the unit of the mesh in the `unit` attribute instead of
   `millimeter` for all. A channel of 1 mm, which is built in metres, came out as
   1 µm.
