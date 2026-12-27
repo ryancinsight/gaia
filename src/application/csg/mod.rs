@@ -9,6 +9,7 @@ pub mod coplanar;
 pub mod corefine;
 pub mod detect_self_intersect;
 pub(crate) mod diagnostics;
+pub(crate) mod input_rounding;
 pub mod intersect;
 pub(crate) mod predicates3d;
 pub mod reconstruct;

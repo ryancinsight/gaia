@@ -1,9 +1,11 @@
 //! Post-Boolean repair pipeline orchestration.
 
 use super::collapse::collapse_degenerate_faces;
+use super::debris::{is_debris, remove_debris};
 use super::edges::{remove_fin_faces, split_non_manifold_edges};
 use super::merge::{merge_coincident_vertices, merge_nearby_boundary_vertices_with_mult};
 use super::vertices::split_figure8_pinch_vertices;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::reconstruct;
 use crate::application::watertight::check::{check_watertight, WatertightReport};
 use crate::domain::core::error::{MeshError, MeshResult};
@@ -39,6 +41,33 @@ fn repair_orientation(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
             *report = watertight_report(mesh);
         }
     }
+}
+
+/// Give solids that touch along an edge an edge of their own each.
+///
+/// Such an edge has the faces of both. If nothing is open the surface is complete,
+/// and only its vertices are shared by too many: the fans of faces around them that
+/// meet in that edge alone get a copy each. This cuts the surface into manifold ones
+/// without moving it (Guéziec et al. 2001, *Cutting and stitching: converting sets
+/// of polygons to manifold surfaces*), where taking faces off the edge opens it.
+fn separate_edge_contacts(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
+    if report.boundary_edge_count > 0 || report.non_manifold_edge_count == 0 {
+        return;
+    }
+    let shared: Vec<FaceData> = mesh.faces.iter().copied().collect();
+    split_figure8_pinch_vertices(mesh);
+    mesh.rebuild_edges();
+    let separate = watertight_report(mesh);
+    if separate.boundary_edge_count == 0 && separate.non_manifold_edge_count == 0 {
+        *report = separate;
+        return;
+    }
+    // The fans at the two ends of an edge pair its faces differently.
+    mesh.faces.clear();
+    for face in shared {
+        mesh.faces.push(face);
+    }
+    mesh.rebuild_edges();
 }
 
 fn seal_small_boundary(mesh: &mut IndexedMesh, report: &mut WatertightReport) {
@@ -157,13 +186,22 @@ fn repair_closed_orientation(
     report
 }
 
-fn repair_topology(mesh: &mut IndexedMesh) -> MeshResult<()> {
+fn repair_topology(mesh: &mut IndexedMesh, rounding: InputRounding) -> MeshResult<()> {
     mesh.rebuild_edges();
     let mut report = watertight_report(mesh);
     if report.is_watertight {
         return Ok(());
     }
 
+    // Repairing a layer without thickness would give it one.
+    if remove_debris(mesh, rounding) > 0 {
+        report = watertight_report(mesh);
+        if report.is_watertight || mesh.faces.is_empty() {
+            return Ok(());
+        }
+    }
+
+    separate_edge_contacts(mesh, &mut report);
     repair_orientation(mesh, &mut report);
     seal_small_boundary(mesh, &mut report);
     stitch_boundary(mesh, &mut report);
@@ -235,8 +273,8 @@ fn remove_fin_artifacts(mesh: &mut IndexedMesh) {
     }
 }
 
-fn cleanup_mesh(mesh: &mut IndexedMesh) {
-    mesh.retain_largest_component();
+fn cleanup_mesh(mesh: &mut IndexedMesh, rounding: InputRounding) {
+    remove_debris(mesh, rounding);
     merge_coincident_vertices(mesh);
     mesh.orient_outward();
 }
@@ -251,27 +289,42 @@ fn cleanup_mesh(mesh: &mut IndexedMesh) {
 ///
 /// Returns [`MeshError::NotWatertight`] when a non-coplanar result cannot be
 /// repaired into a watertight mesh.
-pub(super) fn repair_boolean_mesh(mesh: &mut IndexedMesh, is_coplanar: bool) -> MeshResult<()> {
+pub(super) fn repair_boolean_mesh(
+    mesh: &mut IndexedMesh,
+    rounding: InputRounding,
+    is_coplanar: bool,
+) -> MeshResult<()> {
     if !is_coplanar {
-        repair_topology(mesh)?;
+        repair_topology(mesh, rounding)?;
+        if mesh.faces.is_empty() {
+            return Ok(());
+        }
         remove_fin_artifacts(mesh);
-        cleanup_mesh(mesh);
     }
 
     // Coplanar paths also accumulate dead vertices during operand remapping.
-    cleanup_mesh(mesh);
+    cleanup_mesh(mesh, rounding);
     Ok(())
 }
 
+/// Make a mesh of the faces of a Boolean, or `None` if no solid is left of them.
 pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     result_faces: &[FaceData],
     combined: &VertexPool,
+    rounding: InputRounding,
     is_coplanar: bool,
-) -> MeshResult<IndexedMesh> {
+) -> MeshResult<Option<IndexedMesh>> {
     let mut mesh = reconstruct::reconstruct_mesh(result_faces, combined);
 
+    if mesh.faces.is_empty() {
+        return Ok(None);
+    }
+
     mesh.recompute_normals();
-    repair_boolean_mesh(&mut mesh, is_coplanar)?;
+    repair_boolean_mesh(&mut mesh, rounding, is_coplanar)?;
+    if mesh.faces.is_empty() {
+        return Ok(None);
+    }
 
     // Iterate collapse → split cycles until stable.  Splitting a pinch vertex
     // can produce degenerate slivers whose collapse re-pinches the mesh;
@@ -289,7 +342,20 @@ pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     // can invalidate winding order established by repair_boolean_mesh.
     mesh.orient_outward();
     mesh.rebuild_edges();
-    Ok(mesh)
+
+    // Nothing moves a vertex after this, so what holds here holds for the result.
+    if is_debris(&mesh, rounding, is_coplanar) {
+        return Ok(None);
+    }
+    if !is_coplanar {
+        let report = watertight_report(&mesh);
+        if !report.is_watertight {
+            return Err(MeshError::NotWatertight {
+                count: report.boundary_edge_count + report.non_manifold_edge_count,
+            });
+        }
+    }
+    Ok(Some(mesh))
 }
 
 #[cfg(test)]

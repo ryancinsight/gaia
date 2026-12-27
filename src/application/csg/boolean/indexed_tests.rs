@@ -348,7 +348,7 @@ fn cube_cylinder_coplanar_intersection_is_watertight() {
     assert_3d_watertight(result);
 }
 
-// ── disk × disk (coplanar — 2-D Sutherland-Hodgman pipeline) ───────────────
+// ── disk × disk (coplanar — 2-D overlay) ──────────────────────────────────
 // Disk operands are open surfaces; the coplanar path produces an open
 // surface result.  Only assert the operation completes without error.
 
@@ -569,34 +569,47 @@ fn cylinder_difference_normals_check() {
         "orient_outward must eliminate inward faces"
     );
 
-    // Single connected component — retain_largest_component must have
-    // stripped the 2 × 8-face phantom islands from the trunk difference.
+    // The faceted branches leave two slivers of the trunk where they meet, at the
+    // top and the bottom of it. manifold3d gives the same three bodies.
     {
         use crate::domain::topology::connectivity::connected_components;
         use crate::domain::topology::AdjacencyGraph;
         result.rebuild_edges();
         let edges = result.edges_ref().unwrap();
         let adj = AdjacencyGraph::build(&result.faces, edges);
-        let comps = connected_components(&result.faces, &adj);
-        assert_eq!(
-            comps.len(),
-            1,
-            "trunk difference must be a single connected component; \
-                 got {} (phantom islands not removed)",
-            comps.len(),
-        );
+        let mut volumes: Vec<f64> = connected_components(&result.faces, &adj)
+            .iter()
+            .map(|body| {
+                let six_fold: f64 = body
+                    .iter()
+                    .map(|&face| {
+                        let [a, b, c] = result
+                            .faces
+                            .get(face)
+                            .vertices
+                            .map(|vertex| result.vertices.position(vertex).coords());
+                        a.dot(b.cross(*c))
+                    })
+                    .sum();
+                six_fold / 6.0
+            })
+            .collect();
+        volumes.sort_by(f64::total_cmp);
+        let expected = [1.201_977_673e-6, 1.201_977_673e-6, 2.204_339_176_311_5];
+        assert_eq!(volumes.len(), expected.len(), "bodies {volumes:?}");
+        for (volume, expected) in volumes.into_iter().zip(expected) {
+            assert!(
+                (volume - expected).abs() < 1e-12,
+                "volume {volume}, not {expected}"
+            );
+        }
     }
-    // Euler characteristic χ = 2 for a single genus-0 closed body.
+    // Euler characteristic χ = 2 for each genus-0 closed body.
     {
         use crate::application::watertight::check::check_watertight;
         result.rebuild_edges();
         let rpt = check_watertight(&result.vertices, &result.faces, result.edges_ref().unwrap());
-        assert_eq!(
-            rpt.euler_characteristic,
-            Some(2),
-            "trunk difference must have Euler χ = 2; got {:?}",
-            rpt.euler_characteristic,
-        );
+        assert_eq!(rpt.euler_characteristic, Some(6));
     }
 }
 
@@ -737,7 +750,7 @@ fn csg_boolean_nary_single_mesh_returns_clone() {
 #[test]
 fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() {
     let stable = Cube::unit().build().expect("stable cube");
-    let stable_transform = normalization_transform([&stable]);
+    let (stable_transform, _) = normalization_transform([&stable]);
     for (_, vertex) in stable.vertices.iter() {
         assert_eq!(stable_transform.apply(vertex.position), vertex.position);
     }
@@ -750,7 +763,7 @@ fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() 
     }
     .build()
     .expect("scaled cube");
-    let scaled_transform = normalization_transform([&scaled]);
+    let (scaled_transform, _) = normalization_transform([&scaled]);
     let mut bb = crate::domain::geometry::aabb::Aabb::empty();
     for (_, vertex) in scaled.vertices.iter() {
         bb.expand(&scaled_transform.apply(vertex.position));

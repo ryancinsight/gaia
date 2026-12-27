@@ -5,6 +5,7 @@
 //! read through the transform as they are welded into the Boolean pool, and
 //! only the reconstructed result is mapped back.
 
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Point3r;
@@ -70,7 +71,7 @@ impl CoordinateTransform {
 /// axis-aligned solids instead of replacing it with a rounded irrational scale.
 /// Operands are never copied: the Boolean remap reads each position through
 /// [`CoordinateTransform::apply`] as it welds into the shared pool.
-pub(super) fn normalization_transform<'a, I>(meshes: I) -> CoordinateTransform
+pub(super) fn normalization_transform<'a, I>(meshes: I) -> (CoordinateTransform, InputRounding)
 where
     I: IntoIterator<Item = &'a IndexedMesh>,
 {
@@ -82,19 +83,21 @@ where
     let extent = combined_bb.max - combined_bb.min;
     let diagonal = extent.norm();
     if !diagonal.is_finite() || diagonal <= 0.0 {
-        return CoordinateTransform::identity();
+        return (CoordinateTransform::identity(), InputRounding::NONE);
     }
+    let rounding = InputRounding::within(&combined_bb);
 
     let stable_diagonal_min = 0.5;
     let stable_diagonal_max = 10.0;
     if (stable_diagonal_min..=stable_diagonal_max).contains(&diagonal) {
-        return CoordinateTransform::identity();
+        return (CoordinateTransform::identity(), rounding);
     }
 
-    CoordinateTransform {
+    let transform = CoordinateTransform {
         origin: combined_bb.min,
         scale: 1.0 / diagonal,
-    }
+    };
+    (transform, rounding.scaled(transform.scale))
 }
 
 /// Map a result back to the coordinates of the operands, which are in `unit`.

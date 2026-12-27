@@ -5,6 +5,7 @@ use crate::application::csg::boolean::normalization::{
     denormalize_result, normalization_transform, CoordinateTransform,
 };
 use crate::application::csg::boolean::BooleanOp;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::VertexId;
 use crate::domain::mesh::IndexedMesh;
@@ -40,9 +41,11 @@ use std::borrow::Cow;
 ///
 /// # Errors
 ///
-/// Returns [`MeshError::EmptyBooleanResult`] if no surface survives the
-/// Boolean selection, or propagates repair/validation failures such as
-/// [`MeshError::NotWatertight`] from the arrangement postprocessing stage.
+/// Returns [`MeshError::EmptyBooleanResult`] if the result has no volume, or no area
+/// for flat operands, and [`MeshError::NotWatertight`] if it has faces that cannot be
+/// made watertight. That error has a count of 0 if no face is left although the
+/// surfaces cross: the result has a part, but it is thinner than the distance of 1e-4
+/// of the size of the operands within which corners are welded.
 pub fn csg_boolean(
     op: BooleanOp,
     mesh_a: &IndexedMesh,
@@ -57,19 +60,22 @@ pub fn csg_boolean(
         return Ok(union);
     }
 
-    let transform = normalization_transform([mesh_a, mesh_b]);
+    let (transform, rounding) = normalization_transform([mesh_a, mesh_b]);
     let mut combined = VertexPool::for_csg_with_scale(1.0);
-    let faces_a = remap_face_soup(mesh_a, transform, &mut combined);
-    let faces_b = remap_face_soup(mesh_b, transform, &mut combined);
-    let is_coplanar = crate::application::csg::coplanar::detect_flat_plane(&faces_a, &combined)
-        .is_some()
-        && crate::application::csg::coplanar::detect_flat_plane(&faces_b, &combined).is_some();
-    let result_faces = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
+    let mut moved = false;
+    let mut remap =
+        |mesh: &IndexedMesh| remap_face_soup(mesh, transform, rounding, &mut combined, &mut moved);
+    let (faces_a, faces_b) = (remap(mesh_a), remap(mesh_b));
+    let is_coplanar =
+        is_flat(&faces_a, &combined, rounding) && is_flat(&faces_b, &combined, rounding);
+    let arranged = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
         op,
         &[faces_a, faces_b],
         &mut combined,
-    )?;
-    postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
+        rounding,
+    );
+    postprocess_boolean_mesh(&arranged.faces, &combined, rounding, is_coplanar)
+        .and_then(|mesh| mesh.ok_or_else(|| arranged.if_empty.error(op, moved)))
         .map(|mesh| denormalize_result(mesh, transform, unit))
 }
 
@@ -129,7 +135,7 @@ pub fn csg_boolean(
 /// - Orientation repair (BFS + `orient_outward`).
 /// - Boundary sealing, sliver gap closure, and non-manifold edge
 ///   resolution through an escalating repair cascade.
-/// - Fin artifact removal and largest-component retention.
+/// - Fin artifact removal, and removal of pieces within the rounding of the operands.
 ///
 /// # Correctness Properties
 ///
@@ -167,8 +173,11 @@ pub fn csg_boolean(
 ///
 /// # Errors
 ///
-/// Returns [`MeshError::EmptyBooleanResult`] if `meshes` is empty, or
-/// [`MeshError::NotWatertight`] if the result cannot be made watertight.
+/// Returns [`MeshError::EmptyBooleanResult`] if `meshes` is empty or the result has no
+/// volume, or no area for flat operands, and [`MeshError::NotWatertight`] if it has
+/// faces that cannot be made watertight. That error has a count of 0 if no face is left
+/// although surfaces cross: then the result may have a part, thinner than the distance
+/// of 1e-4 of the size of the operands within which corners are welded.
 pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<IndexedMesh> {
     if meshes.is_empty() {
         return Err(MeshError::EmptyBooleanResult {
@@ -185,22 +194,30 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         .iter()
         .map(|mesh| mesh.in_length_unit(unit))
         .collect();
-    let transform = normalization_transform(meshes.iter().map(|mesh| &**mesh));
+    let (transform, rounding) = normalization_transform(meshes.iter().map(|mesh| &**mesh));
     let mut combined = VertexPool::for_csg_with_scale(1.0);
+    let mut moved = false;
     let face_soups: Vec<Vec<FaceData>> = meshes
         .iter()
-        .map(|mesh| remap_face_soup(mesh, transform, &mut combined))
+        .map(|mesh| remap_face_soup(mesh, transform, rounding, &mut combined, &mut moved))
         .collect();
-    let is_coplanar = face_soups.iter().all(|faces| {
-        crate::application::csg::coplanar::detect_flat_plane(faces, &combined).is_some()
-    });
-    let result_faces = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
+    let is_coplanar = face_soups
+        .iter()
+        .all(|faces| is_flat(faces, &combined, rounding));
+    let arranged = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
         op,
         &face_soups,
         &mut combined,
-    )?;
-    postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
+        rounding,
+    );
+    postprocess_boolean_mesh(&arranged.faces, &combined, rounding, is_coplanar)
+        .and_then(|mesh| mesh.ok_or_else(|| arranged.if_empty.error(op, moved)))
         .map(|mesh| denormalize_result(mesh, transform, unit))
+}
+
+/// Whether the faces of an operand lie in one plane.
+fn is_flat(faces: &[FaceData], pool: &VertexPool, rounding: InputRounding) -> bool {
+    crate::application::csg::coplanar::detect_flat_plane(faces.iter(), pool, rounding).is_some()
 }
 
 /// Weld one operand's vertices into the shared Boolean pool, in the
@@ -215,15 +232,25 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
 ///
 /// Source ids are dense (`0..len`), so the remap is a flat table rather than a
 /// hash map: one allocation and an indexed load per face corner.
+///
+/// `moved` is set if a vertex is welded to one further away than the rounding.
 fn remap_face_soup(
     mesh: &IndexedMesh,
     transform: CoordinateTransform,
+    rounding: InputRounding,
     combined: &mut VertexPool,
+    moved: &mut bool,
 ) -> Vec<FaceData> {
+    let apart_sq = (2.0 * rounding.distance()).powi(2);
     let remap: Vec<VertexId> = mesh
         .vertices
         .iter()
-        .map(|(_, vertex)| combined.insert_or_weld(transform.apply(vertex.position), vertex.normal))
+        .map(|(_, vertex)| {
+            let position = transform.apply(vertex.position);
+            let id = combined.insert_or_weld(position, vertex.normal);
+            *moved |= (combined.position(id) - position).norm_squared() > apart_sq;
+            id
+        })
         .collect();
 
     mesh.faces

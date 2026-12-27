@@ -1,7 +1,7 @@
 //! Tests for the canonical [`boolean_csg`](super::boolean_csg) arrangement pipeline.
 
 use super::boolean_csg::{csg_boolean, BooleanOp};
-use crate::application::csg::boolean::containment::{containment, Containment};
+use crate::domain::core::error::MeshError;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -96,7 +96,6 @@ fn binary_disjoint_union_uses_concat_semantics() {
     let mut pool = VertexPool::for_csg();
     let left = make_cube(&mut pool, Point3r::new(-5.0, 0.0, 0.0), 1.0);
     let right = make_cube(&mut pool, Point3r::new(5.0, 0.0, 0.0), 1.0);
-    assert_eq!(containment(&left, &right, &pool), Containment::Disjoint);
 
     let result = csg_boolean(BooleanOp::Union, &[left.clone(), right.clone()], &mut pool)
         .expect("disjoint union should succeed");
@@ -108,9 +107,47 @@ fn binary_contained_intersection_returns_inner_faces() {
     let mut pool = VertexPool::for_csg();
     let outer = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 2.0);
     let inner = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 0.5);
-    assert_eq!(containment(&outer, &inner, &pool), Containment::BInsideA);
 
     let result = csg_boolean(BooleanOp::Intersection, &[outer, inner.clone()], &mut pool)
         .expect("contained intersection should succeed");
     assert_eq!(result, inner);
+}
+
+/// One box in the bounds of the other says nothing about solids of several shells:
+/// each shell is in or out by itself. The second operand is around the origin and
+/// around (4, 0, 0), and only the first of these is in the first operand.
+#[test]
+fn shells_are_kept_or_dropped_one_by_one() {
+    let mut pool = VertexPool::for_csg();
+    let around_origin = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 2.0);
+    let beyond = make_cube(&mut pool, Point3r::new(8.0, 0.0, 0.0), 1.0);
+    let hidden = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 0.5);
+    let apart = make_cube(&mut pool, Point3r::new(4.0, 0.0, 0.0), 0.5);
+    let a = [around_origin.clone(), beyond.clone()].concat();
+    let b = [hidden.clone(), apart.clone()].concat();
+
+    let mut boolean = |op| csg_boolean(op, &[a.clone(), b.clone()], &mut pool).expect("a solid");
+    assert_eq!(boolean(BooleanOp::Union), [a.clone(), apart].concat());
+    assert_eq!(boolean(BooleanOp::Intersection), hidden);
+    let cavity = hidden.iter().map(|face| {
+        let [a, b, c] = face.vertices;
+        FaceData::new(a, c, b, face.region)
+    });
+    let hollow: Vec<FaceData> = a.iter().copied().chain(cavity).collect();
+    assert_eq!(boolean(BooleanOp::Difference), hollow);
+}
+
+/// Nothing is left of a cube inside another, also where they have faces in common.
+#[test]
+fn a_difference_with_a_larger_solid_is_empty() {
+    for offset in [0.0, 1.0] {
+        let mut pool = VertexPool::for_csg();
+        let small = make_cube(&mut pool, Point3r::new(offset, 0.0, 0.0), 1.0);
+        let large = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 2.0);
+        let result = csg_boolean(BooleanOp::Difference, &[small, large], &mut pool);
+        assert!(
+            matches!(result, Err(MeshError::EmptyBooleanResult { .. })),
+            "offset {offset}: {result:?}"
+        );
+    }
 }

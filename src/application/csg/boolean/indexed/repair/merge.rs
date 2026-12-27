@@ -9,6 +9,12 @@ use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
 use eunomia::FloatElement;
 
+/// Weld distance of the pool that a Boolean is arranged in,
+/// [`VertexPool::for_csg_with_scale`] of one.
+///
+/// [`VertexPool::for_csg_with_scale`]: crate::infrastructure::storage::vertex_pool::VertexPool::for_csg_with_scale
+const WELD_DISTANCE: f64 = 1e-4;
+
 /// Boundary-merge attempt outcome for the current candidate pair.
 enum BoundaryMergeOutcome {
     /// The candidate merge preserved topology and was applied.
@@ -474,6 +480,9 @@ pub(super) fn merge_coincident_vertices(mesh: &mut IndexedMesh) {
     // computations while never fusing distinct geometry.  Using a
     // relative epsilon (instead of absolute 1e-6) makes the function
     // scale-invariant for micro- and macro-scale meshes.
+    //
+    // It is no more than the weld distance of the arrangement. Long edges would join the two sides of a layer that
+    // the arrangement has kept apart.
     let mean_edge = {
         let mut sum = 0.0_f64;
         let mut cnt = 0usize;
@@ -490,7 +499,7 @@ pub(super) fn merge_coincident_vertices(mesh: &mut IndexedMesh) {
         }
         sum / f64::from_count(cnt)
     };
-    let eps = (mean_edge * 1e-4).max(1e-15);
+    let eps = (mean_edge * 1e-4).clamp(1e-15, WELD_DISTANCE);
     let eps_sq = eps * eps;
     let inv_eps = 1.0 / eps;
     let positions: Vec<leto::geometry::Point3<f64>> = (0..n)

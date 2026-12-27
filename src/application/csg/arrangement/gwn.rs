@@ -187,6 +187,12 @@ pub(super) fn vertex_offsets(
     Some((va, vb, vc))
 }
 
+/// Whether a point that is not on the surface lies inside a closed mesh.
+#[must_use]
+pub(crate) fn winding_number_inside(query: &Point3r, faces: &[PreparedFace]) -> bool {
+    gwn_prepared(query, faces).abs() > 0.5
+}
+
 /// GWN against precomputed `PreparedFace` geometry (f64-only hot path).
 ///
 /// Semantically equivalent to `gwn::<f64>` but avoids pool lookups.

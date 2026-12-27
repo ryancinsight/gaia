@@ -2,6 +2,82 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The faces of a Boolean in a plane that operands share are new triangles between
+  the outlines. Corners inside a flat part, such as the centre of a cap, are gone,
+  and the number of faces and vertices differs from before.
+
+### Fixed
+
+- Booleans give the right volume where faces should be coplanar and are so only up
+  to the rounding of their corners. Two boxes multiplied by 0.1 could lose 11% of
+  their union, watertight, and of two boxes with a common face, turned by any angle,
+  43% of the unions were wrong or failed. The first stage that compares two faces
+  took the exact sign of a rounding error for a gap or a crossing. Whether two faces
+  lie in one plane is now decided there, once, and for all later stages: they do if
+  moving the corners by 64 units of rounding of the largest coordinate, 14 fm at
+  1 m, can make it so. Where that holds for some faces of two planes and not for
+  others, all of them get one answer, and a chain of such planes is one plane. The
+  decision is the same in every unit of length, and flat operands follow the same
+  bound. Corners closer than the weld distance are still welded.
+  See [#425](https://github.com/ryancinsight/gaia/issues/425).
+- Two planes further apart than that, but closer than the weld distance, no longer
+  lose or double the piece between them: 1% of the Booleans of boxes with a gap of
+  1e-13 to 1e-8 of their size were wrong. A piece is inside or outside by a point of
+  the face it was cut from, and not by its welded corners, which may lie on the other
+  plane. A face and its reverse cancel.
+- Layers thicker than the weld distance, 1e-4 in units of operands with a diagonal of
+  0.5 to 10, keep their volume. Corners that were kept apart at first were joined
+  later: within twice that distance, within 1e-4 of the mean edge length, or for being
+  within a milliradian of an edge. The tool of 2⁻¹³ in the issue keeps what it has in
+  common with the block and what sticks out of it. Thinner layers are still lost.
+  See [#407](https://github.com/ryancinsight/gaia/issues/407).
+- A Boolean never returns a mesh that is open or has no volume. It was checked before
+  the last steps that move vertices, and is now checked after them.
+- An operand counts as lying inside another only if no two of their faces cut or
+  overlap, and one point on each of its shells then decides. That was decided before
+  the faces were compared, by the bounding boxes and the centre of the inner one: the
+  intersection of a sphere with a cube whose corners stick out of it was the whole
+  cube, and the difference an error.
+  See [#292](https://github.com/ryancinsight/gaia/issues/292) and
+  [#405](https://github.com/ryancinsight/gaia/issues/405).
+- A Boolean keeps every piece of its result. Pieces with fewer than 4 faces, or a
+  twentieth of those of the largest, were dropped without a word, so a cube next to a
+  sphere of 960 faces disappeared, a sphere cut out of a cube gave the sphere, and a
+  plate without its middle lost its ends. Only a piece that moving its boundary by the
+  rounding of the operands can make empty is removed now, with a warning. Faceted
+  solids can leave real slivers, so some results have more shells than before.
+  `retain_largest_component` still goes by the number of faces, and its documentation
+  says so. See [#296](https://github.com/ryancinsight/gaia/issues/296) and
+  [#404](https://github.com/ryancinsight/gaia/issues/404).
+- A Boolean of solids without any volume in it is an `EmptyBooleanResult`, also where
+  the operands have faces in common. It was `NotWatertight` with a count of 0, or a
+  mesh without faces for flat operands. That is left for a result that is not known to
+  be empty: surfaces cross, but the part between them is thinner than the weld
+  distance and was lost.
+  See [#408](https://github.com/ryancinsight/gaia/issues/408).
+- The faces that operands have in one plane are resolved by one triangulation of
+  their outlines, and a piece belongs to the result if the Boolean fills one side of
+  it and not the other. Pieces of a shared plane inside a third operand are gone:
+  the union of three overlapping boxes was wrong in two cases of three at any scale.
+  Triangles may leave a concave region between corners inside it, and overlapping
+  disks no longer lose up to 45% of their union. The pieces meet along whole edges,
+  so flush parts need no repair: subtracting a flush cylinder of 256 sides from a
+  cube takes 7 ms instead of 85 ms.
+  See [#303](https://github.com/ryancinsight/gaia/issues/303) and
+  [#420](https://github.com/ryancinsight/gaia/issues/420).
+- Solids that touch along an edge keep their volume in a union, which gives each its
+  own copy of that edge. The repair took two of the four faces off it and closed the
+  hole across a corner, so two unit cubes had a volume of 1.916667.
+  See [#406](https://github.com/ryancinsight/gaia/issues/406).
+- A solid may be cut along its own edges. An edge in the plane of a face was no
+  intersection, so an octahedron cut by a cube through its corners came back whole
+  and their intersection had no volume.
+- A cut that ends inside a face is always an edge of the pieces. Its line was left
+  out of the triangulation of the face, and a piece across it was kept or dropped as
+  a whole: 4% of the unions of two boxes at arbitrary angles were wrong.
+
 ## [0.14.0] - 2026-12-27
 
 `gaia-mesh` 0.14.0 and `gaia-cartesian` 0.6.1. The second only adds

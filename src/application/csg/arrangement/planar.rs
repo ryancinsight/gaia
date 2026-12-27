@@ -168,22 +168,20 @@ impl PlanarPointGridIndex {
             t_delta_y = cell_size / dy.abs();
         }
 
+        // An axis that has reached the last cell is done. The rounded parameters
+        // alone can step past that cell, and would never come back to it.
         while cx != tx || cy != ty {
-            if t_max_x < t_max_y {
-                cx += step_x;
-                t_max_x += t_delta_x;
-            } else if t_max_y < t_max_x {
-                cy += step_y;
-                t_max_y += t_delta_y;
-            } else {
-                if step_x != 0 {
-                    cx += step_x;
-                    t_max_x += t_delta_x;
-                }
-                if step_y != 0 {
+            let (left_x, left_y) = (cx != tx, cy != ty);
+            if left_x && (!left_y || t_max_x <= t_max_y) {
+                if left_y && t_max_x >= t_max_y {
                     cy += step_y;
                     t_max_y += t_delta_y;
                 }
+                cx += step_x;
+                t_max_x += t_delta_x;
+            } else {
+                cy += step_y;
+                t_max_y += t_delta_y;
             }
             visit(cx, cy);
         }

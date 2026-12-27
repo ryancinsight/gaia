@@ -1,6 +1,7 @@
 //! Repair phases for reconstructed Boolean meshes.
 
 mod collapse;
+mod debris;
 mod edges;
 mod merge;
 mod pipeline;

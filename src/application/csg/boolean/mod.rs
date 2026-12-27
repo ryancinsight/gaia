@@ -7,8 +7,8 @@
 //! [`csg_boolean`] operates on `Vec<FaceData>` + a shared `VertexPool`.
 //! It preserves the historical API shape but now dispatches across:
 //! - coplanar 2-D Boolean handling for flat meshes,
-//! - containment fast-paths for nested/disjoint solids,
-//! - arrangement/corefine reconstruction for intersecting meshes.
+//! - arrangement/corefine reconstruction for intersecting meshes,
+//! - whole shells for solids whose surfaces do not meet.
 //!
 //! ## High-level `IndexedMesh` API (new in Phase 8)
 //!

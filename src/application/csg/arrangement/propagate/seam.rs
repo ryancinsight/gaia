@@ -9,7 +9,8 @@ use hashbrown::HashMap;
 
 use super::adjacency::AdjacentFaces;
 use super::tolerances::{
-    COINCIDENT_LEN_SQ, COLLINEAR_TOL_SQ, DEGENERATE_LEN_SQ, PARAM_DEDUP_TOL, PARAM_MARGIN,
+    is_on_line, COINCIDENT_LEN_SQ, DEGENERATE_LEN_SQ, PARAM_DEDUP_TOL, PARAM_MARGIN,
+    SPLIT_DISTANCE_SQ,
 };
 
 /// Smallest usable 2-D determinant for the axis-pair solve, in **length²**.
@@ -50,8 +51,10 @@ fn collect_edge_split_points(
 
     t_params.clear();
     for seg in snap_segs {
+        let mut ends_on_line = 0;
         for &p in &[seg.start, seg.end] {
             if let Some(t_exact) = point_on_segment_exact(&pa, &pb, &p) {
+                ends_on_line += 1;
                 if t_exact > PARAM_MARGIN && t_exact < 1.0 - PARAM_MARGIN {
                     t_params.push(t_exact);
                 }
@@ -61,15 +64,21 @@ fn collect_edge_split_points(
             let sp: leto::geometry::Vector3<f64> = p - pa;
             let sp_len_sq = sp.norm_squared();
             if sp_len_sq < COINCIDENT_LEN_SQ {
+                ends_on_line += 1;
                 continue;
             }
-            let cross_v = edge_vec.cross(sp);
-            if cross_v.norm_squared() <= COLLINEAR_TOL_SQ * edge_len_sq * sp_len_sq {
+            if is_on_line(edge_vec, sp) {
+                ends_on_line += 1;
                 let t = sp.dot(edge_vec) / edge_len_sq;
                 if t > PARAM_MARGIN && t < 1.0 - PARAM_MARGIN {
                     t_params.push(t);
                 }
             }
+        }
+        // A segment along the edge does not cross it. Where the two lines cross says
+        // nothing then: only the rounding of the ends keeps them apart.
+        if ends_on_line == 2 {
+            continue;
         }
 
         let sv = seg.end - seg.start;
@@ -104,7 +113,7 @@ fn collect_edge_split_points(
         }
         let x_edge = pa + edge_vec * best_t;
         let x_seg = seg.start + sv * best_s;
-        if x_edge.distance_squared(x_seg) > 1e-6 * edge_len_sq {
+        if x_edge.distance_squared(x_seg) > (1e-6 * edge_len_sq).min(SPLIT_DISTANCE_SQ) {
             continue;
         }
         t_params.push(best_t);
@@ -154,7 +163,7 @@ fn collect_edge_split_points(
 /// ## Collinearity threshold
 ///
 /// A point P is considered to lie on edge [Va, Vb] if:
-/// - `|(Vb−Va) × (P−Va)|² / |Vb−Va|² < COLLINEAR_TOL_SQ` (1e-6; sub-millimetre)
+/// - it is on the line through them, as `is_on_line` has it
 /// - parameter `t = (P−Va)·(Vb−Va) / |Vb−Va|² ∈ (PARAM_MARGIN, 1−PARAM_MARGIN)`
 pub fn propagate_seam_vertices(
     faces: &[FaceData],

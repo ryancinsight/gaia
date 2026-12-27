@@ -107,3 +107,38 @@ fn corefine_face_steiner_guard_triggers_midpoint_fallback() {
         "midpoint fallback must produce at least one triangle"
     );
 }
+
+/// The cut `from` … `to` ends inside the face at both ends, where the cuts of
+/// other faces go on. Two more cuts have ends closer to its middle than its own are,
+/// so that a Delaunay triangulation of the points alone joins these ends across it.
+#[test]
+fn a_cut_that_ends_inside_a_face_is_an_edge_of_the_pieces() {
+    use crate::application::csg::intersect::SnapSegment;
+
+    let mut pool = VertexPool::for_csg();
+    let up = Vector3r::new(0.0, 0.0, 1.0);
+    let corners = [p(0.0, 0.0, 0.0), p(8.0, 0.0, 0.0), p(0.0, 8.0, 0.0)];
+    let [a, b, c] = corners.map(|corner| pool.insert_or_weld(corner, up));
+    let (from, to) = (p(1.0, 2.0, 0.0), p(3.0, 2.0, 0.0));
+    let cuts = [
+        (from, to),
+        (p(2.0, 2.2, 0.0), p(2.0, 2.6, 0.0)),
+        (p(2.0, 1.8, 0.0), p(2.0, 1.4, 0.0)),
+    ]
+    .map(|(start, end)| SnapSegment { start, end });
+
+    let pieces = corefine_face(
+        &FaceData::untagged(a, b, c),
+        &cuts,
+        &mut pool,
+        &SeamVertexMap::new(),
+        &mut CorefinerScratch::new(),
+    );
+
+    let [from, to] = [from, to].map(|end| pool.insert_or_weld(end, up));
+    let sharing = pieces
+        .iter()
+        .filter(|piece| piece.vertices.contains(&from) && piece.vertices.contains(&to))
+        .count();
+    assert_eq!(sharing, 2, "one piece on each side of the cut");
+}

@@ -6,8 +6,8 @@
 //! the generalized winding number is discontinuous on the shared plane.
 //!
 //! This module detects groups of coplanar faces across operands, resolves
-//! each group via 2D polygon Boolean operations (delegated to
-//! [`resolve_oriented_coplanar_group`]), and injects the resulting seam
+//! each group in its plane (delegated to
+//! [`boolean_in_plane`]), and injects the resulting seam
 //! vertices into adjacent non-coplanar ("barrel") faces so the downstream
 //! CDT co-refinement can stitch everything into a watertight surface.
 //!
@@ -18,8 +18,8 @@
 //!    one geometric plane.
 //!
 //! 2. **Resolve each group** — For each connected component, project faces
-//!    onto the shared plane and compute 2D polygon Booleans (union /
-//!    intersection / difference) via [`resolve_oriented_coplanar_group`].
+//!    onto the shared plane, with the segments along which other faces cut them,
+//!    and evaluate the Boolean on both sides of it via [`boolean_in_plane`].
 //!
 //! 3. **Inject seam vertices** — Boundary vertices of the resolved 2D result
 //!    are injected as Steiner points into adjacent barrel faces via
@@ -47,9 +47,11 @@
 use hashbrown::{HashMap, HashSet};
 
 use super::super::boolean::BooleanOp;
+use super::super::coplanar::basis::PlaneBasis;
+use super::super::coplanar::{basis_of_largest, boolean_in_plane, Sheets};
 use super::super::intersect::SnapSegment;
-use super::coplanar_resolution::resolve_oriented_coplanar_group;
 use super::dsu::DisjointSet;
+use super::propagate::inject_cap_seam_into_barrels;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
@@ -64,9 +66,6 @@ pub(crate) struct CoplanarDispatchResult {
     /// Per-mesh set of face indices that were handled by coplanar resolution
     /// and should be skipped during 3D co-refinement.
     pub(crate) skipped_faces_by_mesh: Vec<HashSet<usize>>,
-    /// One representative face per coplanar group, used to detect and skip
-    /// fragments that lie on an already-resolved coplanar plane.
-    pub(crate) representative_faces: Vec<FaceData>,
     /// Resolved 2D Boolean result faces, already in 3D coordinates.
     pub(crate) result_faces: Vec<FaceData>,
 }
@@ -74,7 +73,7 @@ pub(crate) struct CoplanarDispatchResult {
 /// Dispatch coplanar face groups for 2D polygon Boolean resolution.
 ///
 /// Groups coplanar face pairs via DSU, resolves each group through
-/// [`resolve_oriented_coplanar_group`], and injects boundary seam
+/// [`boolean_in_plane`], and injects boundary seam
 /// vertices into adjacent barrel faces.
 ///
 /// ## Complexity
@@ -94,12 +93,12 @@ pub(crate) fn dispatch_boolean_coplanar(
     coplanar_pairs: &[(usize, usize, usize, usize)],
     pool: &mut VertexPool,
     segs: &mut [Vec<Vec<SnapSegment>>],
+    inside: impl Fn(usize, &Point3r) -> bool,
 ) -> CoplanarDispatchResult {
     let mut skipped_faces_by_mesh = vec![HashSet::new(); n_meshes];
     if coplanar_pairs.is_empty() {
         return CoplanarDispatchResult {
             skipped_faces_by_mesh,
-            representative_faces: Vec::new(),
             result_faces: Vec::new(),
         };
     }
@@ -137,63 +136,86 @@ pub(crate) fn dispatch_boolean_coplanar(
     // key before representative and seam result construction.
     groups.sort_unstable_by_key(|(root, _)| *root);
 
-    let mut representative_faces = Vec::new();
-    let mut result = Vec::new();
+    let cut_count = |group: &[(usize, usize)], segs: &[Vec<Vec<SnapSegment>>]| -> usize {
+        group.iter().map(|&(mid, fid)| segs[mid][fid].len()).sum()
+    };
+    let resolve = |group: &[(usize, usize)],
+                   basis: &PlaneBasis,
+                   segs: &[Vec<Vec<SnapSegment>>],
+                   pool: &mut VertexPool| {
+        let mut cuts = Vec::with_capacity(cut_count(group, segs));
+        let sheets: Vec<Sheets> = (0..n_meshes)
+            .map(|mid| {
+                let of_mesh = group.iter().filter(|&&(m, _)| m == mid);
+                let faces = of_mesh.map(|&(_, fid)| {
+                    cuts.extend_from_slice(&segs[mid][fid]);
+                    meshes[mid][fid]
+                });
+                Sheets::of_solid(faces, basis, pool)
+            })
+            .collect();
+        boolean_in_plane(op, &sheets, &cuts, basis, pool, &inside)
+    };
+
+    let mut resolved = Vec::with_capacity(groups.len());
     for (_, group) in groups {
-        // Collect all faces to find a plane basis
-        let all_faces: Vec<FaceData> = group.iter().map(|&(m, f)| meshes[m][f]).collect();
-        if let Some(basis) = crate::application::csg::coplanar::detect_flat_plane(&all_faces, pool)
-        {
-            // Valid plane group!
-            let mut faces_by_mesh: Vec<Vec<FaceData>> = vec![Vec::new(); n_meshes];
-            representative_faces.push(all_faces[0]);
+        // The faces of a group share a plane by the decision that paired them.
+        // The largest of them is the least tilted by the rounding of its corners.
+        let faces = group.iter().map(|&(m, f)| meshes[m][f]);
+        let Some(basis) = basis_of_largest(faces, pool) else {
+            continue;
+        };
+        let cuts = cut_count(&group, segs);
+        let Some(res) = resolve(&group, &basis, segs, pool) else {
+            continue;
+        };
+        for &(mid, fid) in &group {
+            skipped_faces_by_mesh[mid].insert(fid);
+        }
 
-            for &(mid, fid) in &group {
-                faces_by_mesh[mid].push(meshes[mid][fid]);
-                skipped_faces_by_mesh[mid].insert(fid);
-            }
-            let res = resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, pool);
-
-            if !res.is_empty() {
-                let mut seam_vids_sorted = boundary_vertex_ids(&res);
-                seam_vids_sorted.sort_unstable();
-                let seam_positions: Vec<Point3r> = seam_vids_sorted
+        let mut seam_vids_sorted = boundary_vertex_ids(&res);
+        seam_vids_sorted.sort_unstable();
+        let seam_positions: Vec<Point3r> = seam_vids_sorted
+            .iter()
+            .map(|&vid| *pool.position(vid))
+            .collect();
+        if !seam_positions.is_empty() {
+            for mid in 0..n_meshes {
+                let used_in_mesh: HashSet<usize> = group
                     .iter()
-                    .map(|&vid| *pool.position(vid))
+                    .filter(|&&(m, _)| m == mid)
+                    .map(|&(_, f)| f)
                     .collect();
-
-                if !seam_positions.is_empty() {
-                    for mid in 0..n_meshes {
-                        if !skipped_faces_by_mesh[mid].is_empty() {
-                            let used_in_mesh: HashSet<usize> = group
-                                .iter()
-                                .filter(|&&(m, _)| m == mid)
-                                .map(|&(_, f)| f)
-                                .collect();
-                            if used_in_mesh.is_empty() {
-                                continue;
-                            }
-                            crate::application::csg::arrangement::propagate::inject_cap_seam_into_barrels(
-                                &meshes[mid],
-                                &used_in_mesh,
-                                &basis.origin,
-                                &basis.normal,
-                                &seam_positions,
-                                &mut segs[mid],
-                                pool,
-                            );
-                        }
-                    }
+                if used_in_mesh.is_empty() {
+                    continue;
                 }
-
-                result.extend(res);
+                inject_cap_seam_into_barrels(
+                    &meshes[mid],
+                    &used_in_mesh,
+                    &basis.origin,
+                    &basis.normal,
+                    &seam_positions,
+                    &mut segs[mid],
+                    pool,
+                );
             }
+        }
+        resolved.push((group, basis, cuts, res));
+    }
+
+    // A plane may have put corners on the edge that it shares with a plane resolved
+    // before it. That one is triangulated again, with these corners.
+    let mut result = Vec::new();
+    for (group, basis, cuts, res) in resolved {
+        if cut_count(&group, segs) == cuts {
+            result.extend(res);
+        } else {
+            result.extend(resolve(&group, &basis, segs, pool).unwrap_or(res));
         }
     }
 
     CoplanarDispatchResult {
         skipped_faces_by_mesh,
-        representative_faces,
         result_faces: result,
     }
 }

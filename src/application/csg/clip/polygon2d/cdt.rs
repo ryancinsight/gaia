@@ -90,14 +90,14 @@ impl EdgeAabb2d {
 /// For each axis, `|p_i-q_i| <= ||p-q||_2 < h`. Dividing by `h` and taking
 /// floor indices implies cell index difference in `{-1,0,1}`. Cartesian product
 /// over two axes gives exactly the 3x3 neighborhood. ∎
-struct SpatialHashWeld2d {
+pub(crate) struct SpatialHashWeld2d {
     inv_cell: f64,
     tol_sq: f64,
     bins: HashMap<GridCell2d, Vec<usize>>,
 }
 
 impl SpatialHashWeld2d {
-    fn new(tol: f64) -> Self {
+    pub(crate) fn new(tol: f64) -> Self {
         Self {
             inv_cell: 1.0 / tol,
             tol_sq: tol * tol,
@@ -110,7 +110,9 @@ impl SpatialHashWeld2d {
         GridCell2d::from_point(&p, self.inv_cell)
     }
 
-    fn insert_or_weld(&mut self, p: [f64; 2], unique: &mut Vec<[f64; 2]>) -> usize {
+    /// Slot in `unique` of a point within the tolerance of `p`, or of `p` itself,
+    /// which is appended if there is none.
+    pub(crate) fn insert_or_weld(&mut self, p: [f64; 2], unique: &mut Vec<[f64; 2]>) -> usize {
         let cell = self.cell_of(p);
 
         for nb_cell in cell.neighborhood_9() {

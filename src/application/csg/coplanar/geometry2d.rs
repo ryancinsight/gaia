@@ -1,8 +1,5 @@
 //! 2-D point and AABB helpers.
 
-#[cfg(test)]
-use eunomia::NumericElement;
-
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 
@@ -66,22 +63,6 @@ pub(crate) fn point_in_tri_2d_exact<T: Scalar>(
     !(neg && pos)
 }
 
-/// Test whether 2-D point is inside the union of selected triangles.
-///
-/// `indices` refers into `tris`; duplicates are tolerated and behave as a set.
-#[inline]
-pub(crate) fn point_in_union_2d_exact_indexed<T: Scalar>(
-    px: T,
-    py: T,
-    tris: &[[T; 6]],
-    indices: &[usize],
-) -> bool {
-    indices.iter().any(|&i| {
-        let t = tris[i];
-        point_in_tri_2d_exact(px, py, t[0], t[1], t[2], t[3], t[4], t[5])
-    })
-}
-
 /// 2-D AABB of a triangle: `[min_u, min_v, max_u, max_v]`.
 #[inline]
 pub(crate) fn aabb2<T: Scalar>(ax: T, ay: T, bx: T, by: T, cx: T, cy: T) -> [T; 4] {
@@ -97,22 +78,6 @@ pub(crate) fn aabb2<T: Scalar>(ax: T, ay: T, bx: T, by: T, cx: T, cy: T) -> [T; 
 #[inline]
 pub(crate) fn aabb_overlaps<T: Scalar>(a: &[T; 4], b: &[T; 4]) -> bool {
     a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
-}
-
-/// Unsigned area of a 2-D polygon via the shoelace formula.
-#[cfg(test)]
-#[inline]
-pub(crate) fn polygon_area_2d<T: Scalar + std::ops::Neg<Output = T>>(poly: &[[T; 2]]) -> T {
-    let n = poly.len();
-    if n < 3 {
-        return <T as NumericElement>::ZERO;
-    }
-    let mut sum = <T as NumericElement>::ZERO;
-    for i in 0..n {
-        let j = (i + 1) % n;
-        sum += poly[i][0] * poly[j][1] - poly[j][0] * poly[i][1];
-    }
-    <T as NumericElement>::abs(sum) * <T as Scalar>::from_f64(0.5)
 }
 
 #[cfg(test)]

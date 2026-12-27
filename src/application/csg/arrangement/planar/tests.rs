@@ -34,6 +34,18 @@ fn indexed_segment_collection_finds_all_collinear_points() {
     assert!(slots.contains(&4));
 }
 
+/// The walk over the cells of this segment stepped past its last cell, because of
+/// the rounding of the parameters where the segment goes through cell corners, and
+/// went on forever.
+#[test]
+fn a_segment_through_cell_corners_ends_at_its_last_cell() {
+    let points = [[0.2, -0.1], [0.0, 0.1], [0.1, 0.0], [0.5, 0.5], [0.9, 0.1]];
+    let index = PlanarPointGridIndex::new(&points, 0.1);
+    let mut candidates = Vec::new();
+    index.collect_segment_corridor_candidates(points[0], points[1], 1e-6, &mut candidates);
+    assert_eq!(candidates, [0, 1, 2]);
+}
+
 proptest! {
     #[test]
     fn segment_corridor_candidates_cover_exact_accepts(
