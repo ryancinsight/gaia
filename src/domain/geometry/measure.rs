@@ -46,6 +46,17 @@ pub fn total_surface_area<'a, T: Scalar + 'a>(
         .fold(<T as eunomia::NumericElement>::ZERO, |acc, v| acc + v)
 }
 
+/// [`total_surface_area`] added in `f64`, and not rounded to `T`.
+///
+/// Each area is computed in `T`. For `f64` the sum is the same to the bit.
+pub(crate) fn wide_surface_area<'a, T: Scalar + 'a>(
+    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
+) -> f64 {
+    triangles.fold(0.0, |sum, (a, b, c)| {
+        sum + <T as eunomia::NumericElement>::to_f64(triangle_area(a, b, c))
+    })
+}
+
 /// Total signed volume from an iterator of triangle vertex triples.
 ///
 /// Positive for outward-oriented closed meshes. By the divergence theorem the
@@ -58,10 +69,17 @@ pub fn total_surface_area<'a, T: Scalar + 'a>(
 /// A surface with a boundary encloses nothing. Its sum is the volume of the
 /// cone over it from that first corner.
 pub fn total_signed_volume<'a, T: Scalar + 'a>(
-    mut triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
+    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
 ) -> T {
+    <T as Scalar>::from_f64(wide_signed_volume(triangles))
+}
+
+/// [`total_signed_volume`] before it is rounded to `T`.
+pub(crate) fn wide_signed_volume<'a, T: Scalar + 'a>(
+    mut triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
+) -> f64 {
     let Some((apex, b, c)) = triangles.next() else {
-        return <T as eunomia::NumericElement>::ZERO;
+        return 0.0;
     };
     // The first term is zero, unless a corner is not finite.
     let first = six_signed_volume(apex, apex, b, c);
@@ -71,5 +89,5 @@ pub fn total_signed_volume<'a, T: Scalar + 'a>(
             <T as eunomia::NumericElement>::to_f64(first),
             |sum, term| sum + <T as eunomia::NumericElement>::to_f64(term),
         );
-    <T as Scalar>::from_f64(six_volumes / 6.0)
+    six_volumes / 6.0
 }
