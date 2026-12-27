@@ -4,6 +4,8 @@
 //! tests and the near-plane clipping test, so they live here rather than being
 //! repeated in each.
 
+use aequitas::systems::si::quantities::Angle;
+
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::indexed::IndexedMesh;
 
@@ -65,7 +67,7 @@ pub(super) fn quad_facing_camera(mesh: &mut IndexedMesh<f64>, x: f64) {
 /// from a corner.
 pub(super) fn camera_facing_cube() -> OrbitCamera {
     let mut cam = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 8.0);
-    cam.orbit(0.6, 0.4);
+    cam.orbit_by(Angle::from_base(0.6), Angle::from_base(0.4));
     cam.set_clip_planes(0.1, 100.0);
     cam
 }

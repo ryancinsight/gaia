@@ -1,7 +1,7 @@
 //! An orbit camera: the model stays put, the camera swings around it.
 //!
 //! This is the interaction model a mesh viewer needs — drag to rotate, drag to
-//! pan, scroll to dolly — expressed as *semantic* operations (`orbit`, `pan`,
+//! pan, scroll to dolly — expressed as *semantic* operations (`orbit_by`, `pan`,
 //! `dolly`, `fit`) rather than as event handling. Mapping a host's mouse and
 //! keyboard events onto those operations belongs to the host, so this type
 //! never sees a window, a pixel coordinate space, or an event enum.
@@ -9,24 +9,30 @@
 //! ## Frame
 //!
 //! The world is z-up, matching the CFD and millifluidic meshes this crate
-//! produces. `yaw` rotates about the world z axis and `pitch` raises the eye
-//! above or below the target plane. The eye sits at
+//! produces. The azimuth `a` (yaw) turns about the world z axis and the elevation
+//! `e` (pitch) raises the eye above or below the target plane. The eye sits at
 //!
 //! ```text
-//! eye = target + distance * (cos(pitch)cos(yaw), cos(pitch)sin(yaw), sin(pitch))
+//! eye = target + distance * (cos(e)cos(a), cos(e)sin(a), sin(e))
 //! ```
 //!
-//! `pitch` is clamped just short of ±90°: at exactly vertical the view
+//! The elevation is clamped just short of ±90°: at exactly vertical the view
 //! direction is parallel to the world up vector, the camera's right vector
 //! vanishes, and the view matrix is undefined.
+
+use aequitas::systems::si::quantities::Angle;
 
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::aabb::Aabb;
 
-use super::transform::{look_at, perspective, Mat4};
+use super::transform::{look_at, perspective_projection, Mat4};
 
 /// Default vertical field of view, 45°.
-pub const DEFAULT_FOV_Y: f64 = core::f64::consts::FRAC_PI_4;
+pub const DEFAULT_FIELD_OF_VIEW: Angle<f64> = Angle::from_base(core::f64::consts::FRAC_PI_4);
+
+/// Default vertical field of view in radians.
+#[deprecated(since = "0.14.0", note = "use DEFAULT_FIELD_OF_VIEW")]
+pub const DEFAULT_FOV_Y: f64 = *DEFAULT_FIELD_OF_VIEW.as_base();
 
 /// Pitch is clamped this far short of vertical.
 const PITCH_LIMIT: f64 = core::f64::consts::FRAC_PI_2 - 1.0e-3;
@@ -45,6 +51,7 @@ const DOLLY_STEP: f64 = 0.9;
 pub struct OrbitCamera {
     target: Point3r,
     distance: f64,
+    // Radians: every use is a trigonometric kernel.
     yaw: f64,
     pitch: f64,
     fov_y: f64,
@@ -66,27 +73,56 @@ impl OrbitCamera {
             distance: clamp_distance(distance),
             yaw: 0.0,
             pitch: 0.0,
-            fov_y: DEFAULT_FOV_Y,
+            fov_y: DEFAULT_FIELD_OF_VIEW.into_base(),
             near: 1.0e-3,
             far: 1.0e6,
         }
     }
 
-    /// Set the vertical field of view in radians.
+    /// Set the vertical field of view.
     ///
-    /// A value outside `(0, pi)` is rejected and the previous field of view is
+    /// An angle outside `(0, pi)` is rejected and the previous field of view is
     /// kept, because a degenerate frustum has no projection to render with.
-    pub fn set_fov_y(&mut self, fov_y: f64) {
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use aequitas::systems::si::{quantities::Angle, units::Degree};
+    /// use gaia::application::render::OrbitCamera;
+    /// use gaia::domain::core::scalar::Point3r;
+    ///
+    /// let mut camera = OrbitCamera::new(Point3r::new(0.0, 0.0, 0.0), 10.0);
+    /// camera.set_field_of_view(Angle::from_unit::<Degree>(60.0));
+    /// assert_eq!(camera.field_of_view(), Angle::from_base(60.0_f64.to_radians()));
+    /// ```
+    pub fn set_field_of_view(&mut self, field_of_view: Angle<f64>) {
+        let fov_y = field_of_view.into_base();
         if fov_y > 0.0 && fov_y < core::f64::consts::PI {
             self.fov_y = fov_y;
         }
     }
 
-    /// Builder form of [`Self::set_fov_y`].
+    /// Builder form of [`Self::set_field_of_view`].
     #[must_use]
-    pub fn with_fov_y(mut self, fov_y: f64) -> Self {
-        self.set_fov_y(fov_y);
+    pub fn with_field_of_view(mut self, field_of_view: Angle<f64>) -> Self {
+        self.set_field_of_view(field_of_view);
         self
+    }
+
+    /// [`Self::set_field_of_view`] in radians.
+    #[deprecated(since = "0.14.0", note = "use set_field_of_view, which takes an Angle")]
+    pub fn set_fov_y(&mut self, fov_y: f64) {
+        self.set_field_of_view(Angle::from_base(fov_y));
+    }
+
+    /// [`Self::with_field_of_view`] in radians.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_field_of_view, which takes an Angle"
+    )]
+    #[must_use]
+    pub fn with_fov_y(self, fov_y: f64) -> Self {
+        self.with_field_of_view(Angle::from_base(fov_y))
     }
 
     /// Set the near and far clip planes.
@@ -119,19 +155,42 @@ impl OrbitCamera {
         self.distance
     }
 
-    /// The azimuthal angle in radians.
+    /// The angle of the eye about the world z axis, from +x towards +y (yaw), in
+    /// `(-pi, pi]`.
+    #[must_use]
+    pub const fn azimuth(&self) -> Angle<f64> {
+        Angle::from_base(self.yaw)
+    }
+
+    /// The angle of the eye above the target plane (pitch), clamped just short of
+    /// vertical.
+    #[must_use]
+    pub const fn elevation(&self) -> Angle<f64> {
+        Angle::from_base(self.pitch)
+    }
+
+    /// The vertical field of view.
+    #[must_use]
+    pub const fn field_of_view(&self) -> Angle<f64> {
+        Angle::from_base(self.fov_y)
+    }
+
+    /// [`Self::azimuth`] in radians.
+    #[deprecated(since = "0.14.0", note = "use azimuth, which returns an Angle")]
     #[must_use]
     pub const fn yaw(&self) -> f64 {
         self.yaw
     }
 
-    /// The elevation angle in radians, clamped just short of vertical.
+    /// [`Self::elevation`] in radians.
+    #[deprecated(since = "0.14.0", note = "use elevation, which returns an Angle")]
     #[must_use]
     pub const fn pitch(&self) -> f64 {
         self.pitch
     }
 
-    /// The vertical field of view in radians.
+    /// [`Self::field_of_view`] in radians.
+    #[deprecated(since = "0.14.0", note = "use field_of_view, which returns an Angle")]
     #[must_use]
     pub const fn fov_y(&self) -> f64 {
         self.fov_y
@@ -195,7 +254,7 @@ impl OrbitCamera {
     /// The projection matrix for the given `aspect` (`width / height`).
     #[must_use]
     pub fn projection(&self, aspect: f64) -> Option<Mat4> {
-        perspective(self.fov_y, aspect, self.near, self.far)
+        perspective_projection(self.field_of_view(), aspect, self.near, self.far)
     }
 
     /// The combined view-projection matrix for the given `aspect`.
@@ -208,15 +267,22 @@ impl OrbitCamera {
         Some(self.projection(aspect)? * self.view()?)
     }
 
-    /// Wrap and set the camera azimuth (`yaw`) and clamped elevation (`pitch`)
-    /// in radians. Non-finite inputs leave the angles unchanged.
-    pub fn set_angles(&mut self, yaw: f64, pitch: f64) {
+    /// Set the azimuth, wrapped, and the elevation, clamped. An angle that is not
+    /// finite leaves its old value.
+    pub fn set_orientation(&mut self, azimuth: Angle<f64>, elevation: Angle<f64>) {
+        let (yaw, pitch) = (azimuth.into_base(), elevation.into_base());
         if yaw.is_finite() {
             self.yaw = wrap_angle(yaw);
         }
         if pitch.is_finite() {
             self.pitch = pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
         }
+    }
+
+    /// [`Self::set_orientation`] in radians.
+    #[deprecated(since = "0.14.0", note = "use set_orientation, which takes two Angles")]
+    pub fn set_angles(&mut self, yaw: f64, pitch: f64) {
+        self.set_orientation(Angle::from_base(yaw), Angle::from_base(pitch));
     }
 
     /// Set the point the camera looks at. Non-finite coordinates are ignored.
@@ -270,17 +336,24 @@ impl OrbitCamera {
         Some((self.eye(), dir))
     }
 
-    /// Rotate the eye about the target.
+    /// Rotate the eye about the target by a change of azimuth and of elevation.
     ///
-    /// `delta_yaw` and `delta_pitch` are in radians. `pitch` is clamped; `yaw`
-    /// wraps, and is kept in `(-pi, pi]` so a long drag cannot drift into
-    /// accumulating rounding error.
-    pub fn orbit(&mut self, delta_yaw: f64, delta_pitch: f64) {
+    /// The elevation is clamped; the azimuth wraps, and is kept in `(-pi, pi]` so
+    /// a long drag cannot drift into accumulating rounding error. A change that is
+    /// not finite is ignored.
+    pub fn orbit_by(&mut self, azimuth: Angle<f64>, elevation: Angle<f64>) {
+        let (delta_yaw, delta_pitch) = (azimuth.into_base(), elevation.into_base());
         if !delta_yaw.is_finite() || !delta_pitch.is_finite() {
             return;
         }
         self.yaw = wrap_angle(self.yaw + delta_yaw);
         self.pitch = (self.pitch + delta_pitch).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    }
+
+    /// [`Self::orbit_by`] in radians.
+    #[deprecated(since = "0.14.0", note = "use orbit_by, which takes two Angles")]
+    pub fn orbit(&mut self, delta_yaw: f64, delta_pitch: f64) {
+        self.orbit_by(Angle::from_base(delta_yaw), Angle::from_base(delta_pitch));
     }
 
     /// Translate the target within the camera's image plane.

@@ -2,8 +2,8 @@
 //!
 //! Matrices are [`leto::FixedMatrix`] values and vectors are
 //! [`leto::FixedVector`] values: this module adds no linear-algebra type of its
-//! own, only the two constructions a renderer needs (`perspective`, `look_at`)
-//! and the conventions that go with them.
+//! own, only the two constructions a renderer needs (`perspective_projection`,
+//! `look_at`) and the conventions that go with them.
 //!
 //! ## Conventions
 //!
@@ -16,6 +16,7 @@
 //! - Clip space is the OpenGL convention: `x`, `y` and `z` in `[-w, w]`, and a
 //!   point is in front of the camera exactly when `w > 0`.
 
+use aequitas::systems::si::quantities::Angle;
 use leto::{FixedMatrix, FixedVector};
 
 use crate::domain::core::scalar::{Point3r, Vector3r};
@@ -50,7 +51,7 @@ pub fn transform_direction(m: &Mat4, d: &Vector3r) -> Vector3r {
 
 /// Build a perspective projection matrix.
 ///
-/// `fov_y` is the full vertical field of view in radians, `aspect` is
+/// `field_of_view` is the full vertical field of view, `aspect` is
 /// `width / height`, and `near`/`far` are positive eye-space distances. Points
 /// at eye-space depth `d` land at `w = d`, so a nearer point has a larger `1/w`.
 ///
@@ -60,7 +61,13 @@ pub fn transform_direction(m: &Mat4, d: &Vector3r) -> Vector3r {
 /// are reachable values, not programmer errors, and a caller that receives
 /// `None` should keep the previous camera rather than render garbage.
 #[must_use]
-pub fn perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Option<Mat4> {
+pub fn perspective_projection(
+    field_of_view: Angle<f64>,
+    aspect: f64,
+    near: f64,
+    far: f64,
+) -> Option<Mat4> {
+    let fov_y = field_of_view.into_base();
     // Each guard names its rejection positively and tests `is_nan` explicitly.
     // A negated comparison would read shorter but is *also* false for `NaN`,
     // which would silently admit a `NaN` field of view.
@@ -92,6 +99,16 @@ pub fn perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Option<Mat4>
         [0.0, 0.0, depth_scale, depth_offset],
         [0.0, 0.0, -1.0, 0.0],
     ]))
+}
+
+/// [`perspective_projection`] with the field of view in radians.
+#[deprecated(
+    since = "0.14.0",
+    note = "use perspective_projection, which takes the field of view as an Angle"
+)]
+#[must_use]
+pub fn perspective(fov_y: f64, aspect: f64, near: f64, far: f64) -> Option<Mat4> {
+    perspective_projection(Angle::from_base(fov_y), aspect, near, far)
 }
 
 /// Recover only collapsed depth coefficients, retaining ordinary result bits.
@@ -212,7 +229,13 @@ mod tests {
     /// silently inverts and nothing else in the test suite would notice.
     #[test]
     fn perspective_w_is_eye_space_depth() {
-        let m = perspective(core::f64::consts::FRAC_PI_2, 1.0, 0.1, 100.0).expect("valid frustum");
+        let m = perspective_projection(
+            Angle::from_base(core::f64::consts::FRAC_PI_2),
+            1.0,
+            0.1,
+            100.0,
+        )
+        .expect("valid frustum");
         for depth in [0.5_f64, 1.0, 7.5, 99.0] {
             let clip = transform(&m, &to_homogeneous(&Point3r::new(0.0, 0.0, -depth)));
             assert!(
@@ -225,15 +248,30 @@ mod tests {
 
     #[test]
     fn perspective_rejects_degenerate_frusta() {
-        let ok = core::f64::consts::FRAC_PI_2;
-        assert!(perspective(ok, 1.0, 0.1, 100.0).is_some());
-        assert!(perspective(0.0, 1.0, 0.1, 100.0).is_none(), "empty fov");
-        assert!(perspective(ok, 0.0, 0.1, 100.0).is_none(), "zero aspect");
-        assert!(perspective(ok, 1.0, 0.0, 100.0).is_none(), "zero near");
-        assert!(perspective(ok, 1.0, 0.1, 0.1).is_none(), "far == near");
-        assert!(perspective(ok, 1.0, 0.1, 0.05).is_none(), "far < near");
+        let ok = Angle::from_base(core::f64::consts::FRAC_PI_2);
+        assert!(perspective_projection(ok, 1.0, 0.1, 100.0).is_some());
         assert!(
-            perspective(ok, 1.0, 0.1, f64::INFINITY).is_none(),
+            perspective_projection(Angle::from_base(0.0), 1.0, 0.1, 100.0).is_none(),
+            "empty fov"
+        );
+        assert!(
+            perspective_projection(ok, 0.0, 0.1, 100.0).is_none(),
+            "zero aspect"
+        );
+        assert!(
+            perspective_projection(ok, 1.0, 0.0, 100.0).is_none(),
+            "zero near"
+        );
+        assert!(
+            perspective_projection(ok, 1.0, 0.1, 0.1).is_none(),
+            "far == near"
+        );
+        assert!(
+            perspective_projection(ok, 1.0, 0.1, 0.05).is_none(),
+            "far < near"
+        );
+        assert!(
+            perspective_projection(ok, 1.0, 0.1, f64::INFINITY).is_none(),
             "infinite far"
         );
     }

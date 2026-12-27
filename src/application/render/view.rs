@@ -18,15 +18,17 @@
 //! The renderer clips against `w >= near` and uses `1/w` as its depth key, so
 //! it relies on clip-space `w` being the eye-space distance in front of the
 //! eye. Both cameras build their projection with
-//! [`transform::perspective`](super::transform::perspective), which guarantees
-//! that. An outside implementation with any other projection would silently
-//! invert depth or clip the wrong geometry, so the trait cannot be implemented
-//! outside this crate.
+//! [`transform::perspective_projection`](super::transform::perspective_projection),
+//! which guarantees that. An outside implementation with any other projection
+//! would silently invert depth or clip the wrong geometry, so the trait cannot be
+//! implemented outside this crate.
+
+use aequitas::systems::si::quantities::Angle;
 
 use crate::domain::core::scalar::{Point3r, Vector3r};
 
-use super::camera::{OrbitCamera, DEFAULT_FOV_Y};
-use super::transform::{look_at, perspective, Mat4};
+use super::camera::{OrbitCamera, DEFAULT_FIELD_OF_VIEW};
+use super::transform::{look_at, perspective_projection, Mat4};
 
 mod sealed {
     /// Seals [`super::RenderView`]; see the module documentation.
@@ -90,7 +92,7 @@ pub struct LookAtCamera {
 impl LookAtCamera {
     /// A camera at `eye` looking at `target`, with `up` resolving the roll.
     ///
-    /// The field of view starts at [`DEFAULT_FOV_Y`] and the clip planes at
+    /// The field of view starts at [`DEFAULT_FIELD_OF_VIEW`] and the clip planes at
     /// `[1e-3, 1e6]`, the same defaults as [`OrbitCamera::new`]. A degenerate
     /// basis (eye on the target, or `up` parallel to the view direction) is not
     /// rejected here; [`RenderView::view_projection`] reports it as `None`, and
@@ -101,17 +103,19 @@ impl LookAtCamera {
             eye,
             target,
             up,
-            fov_y: DEFAULT_FOV_Y,
+            fov_y: DEFAULT_FIELD_OF_VIEW.into_base(),
             near: 1.0e-3,
             far: 1.0e6,
         }
     }
 
-    /// Builder form of the vertical field of view in radians.
+    /// Builder form of the vertical field of view.
     ///
-    /// A value outside `(0, pi)` is ignored, as in [`OrbitCamera::set_fov_y`].
+    /// An angle outside `(0, pi)` is ignored, as in
+    /// [`OrbitCamera::set_field_of_view`].
     #[must_use]
-    pub fn with_fov_y(mut self, fov_y: f64) -> Self {
+    pub fn with_field_of_view(mut self, field_of_view: Angle<f64>) -> Self {
+        let fov_y = field_of_view.into_base();
         if fov_y > 0.0 && fov_y < core::f64::consts::PI {
             self.fov_y = fov_y;
         }
@@ -143,7 +147,24 @@ impl LookAtCamera {
         self.up
     }
 
-    /// The vertical field of view in radians.
+    /// The vertical field of view.
+    #[must_use]
+    pub const fn field_of_view(&self) -> Angle<f64> {
+        Angle::from_base(self.fov_y)
+    }
+
+    /// [`Self::with_field_of_view`] in radians.
+    #[deprecated(
+        since = "0.14.0",
+        note = "use with_field_of_view, which takes an Angle"
+    )]
+    #[must_use]
+    pub fn with_fov_y(self, fov_y: f64) -> Self {
+        self.with_field_of_view(Angle::from_base(fov_y))
+    }
+
+    /// [`Self::field_of_view`] in radians.
+    #[deprecated(since = "0.14.0", note = "use field_of_view, which returns an Angle")]
     #[must_use]
     pub const fn fov_y(&self) -> f64 {
         self.fov_y
@@ -173,7 +194,7 @@ impl RenderView for LookAtCamera {
 
     fn view_projection(&self, aspect: f64) -> Option<Mat4> {
         Some(
-            perspective(self.fov_y, aspect, self.near, self.far)?
+            perspective_projection(self.field_of_view(), aspect, self.near, self.far)?
                 * look_at(&self.eye, &self.target, &self.up)?,
         )
     }
@@ -189,7 +210,7 @@ mod tests {
     #[test]
     fn look_at_camera_matches_the_orbit_camera_it_imitates() {
         let mut orbit = OrbitCamera::new(Point3r::new(0.5, -0.25, 0.75), 7.0);
-        orbit.orbit(0.8, -0.3);
+        orbit.orbit_by(Angle::from_base(0.8), Angle::from_base(-0.3));
         orbit.set_clip_planes(0.05, 50.0);
         let look = LookAtCamera::new(orbit.eye(), orbit.target(), Vector3r::new(0.0, 0.0, 1.0))
             .with_clip_planes(0.05, 50.0);
@@ -233,9 +254,9 @@ mod tests {
             Point3r::new(0.0, 0.0, 0.0),
             Vector3r::new(0.0, 0.0, 1.0),
         )
-        .with_fov_y(-1.0)
+        .with_field_of_view(Angle::from_base(-1.0))
         .with_clip_planes(2.0, 1.0);
-        assert_eq!(cam.fov_y(), DEFAULT_FOV_Y);
+        assert_eq!(cam.field_of_view(), DEFAULT_FIELD_OF_VIEW);
         assert_eq!(RenderView::near(&cam), 1.0e-3);
         assert_eq!(cam.far(), 1.0e6);
     }

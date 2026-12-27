@@ -487,7 +487,7 @@ pub fn unpack_padded_rgba_to_argb(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gaia::application::render::transform::perspective;
+    use gaia::application::render::{transform::perspective_projection, DEFAULT_FIELD_OF_VIEW};
 
     fn read_f32_le(bytes: &[u8], offset: usize) -> f32 {
         let mut arr = [0_u8; 4];
@@ -500,8 +500,7 @@ mod tests {
         let near = 2.0_f64;
         let far = 200.0_f64;
         let aspect = 4.0_f64 / 3.0_f64;
-        let fov = std::f64::consts::FRAC_PI_4;
-        let Some(p_gl) = perspective(fov, aspect, near, far) else {
+        let Some(p_gl) = perspective_projection(DEFAULT_FIELD_OF_VIEW, aspect, near, far) else {
             panic!("valid perspective matrix");
         };
         let m = gl_to_wgpu_view_projection(&p_gl);
