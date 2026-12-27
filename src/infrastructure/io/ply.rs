@@ -391,7 +391,7 @@ impl FaceLoops {
         for &index in indices {
             let id = parse::vertex_id(index, mesh.vertex_count(), "PLY face vertex")?;
             self.ids.push(id);
-            self.positions.push(*mesh.vertices.position(id));
+            self.positions.push(mesh.vertices.position(id));
         }
         for triangle in self.triangulator.triangulate(&self.positions) {
             let [a, b, c] = triangle.map(|corner| self.ids[corner]);

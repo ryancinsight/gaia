@@ -89,7 +89,7 @@ pub fn reconstruct_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
             let new_id = if let Some(&id) = id_map.get(&vid) {
                 id
             } else {
-                let pos = *pool.position(vid);
+                let pos = pool.position(vid);
                 let nrm = *pool.normal(vid);
                 let new_id = mesh.add_vertex(pos, nrm);
                 id_map.insert(vid, new_id);

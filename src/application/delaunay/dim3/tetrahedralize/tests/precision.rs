@@ -81,9 +81,9 @@ mod tests {
         assert_eq!(mesh.vertex_count(), source.len());
         assert_eq!(mesh.cell_count(), tets.len());
 
-        let at = |q: &Point3<f32>| [q.x, q.y, q.z];
+        let at = |q: Point3<f32>| [q.x, q.y, q.z];
         for cell in &mesh.cells {
-            let mut corners: Vec<&Point3<f32>> = cell
+            let mut corners: Vec<Point3<f32>> = cell
                 .vertex_ids
                 .iter()
                 .map(|&i| mesh.vertices.position(VertexId::from_usize(i)))

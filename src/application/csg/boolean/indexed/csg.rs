@@ -245,8 +245,8 @@ fn remap_face_soup(
     let remap: Vec<VertexId> = mesh
         .vertices
         .iter()
-        .map(|(_, vertex)| {
-            let position = transform.apply(vertex.position);
+        .map(|(vertex_id, vertex)| {
+            let position = transform.apply(mesh.vertices.position(vertex_id));
             let id = combined.insert_or_weld(position, vertex.normal);
             *moved |= (combined.position(id) - position).norm_squared() > apart_sq;
             id

@@ -233,8 +233,8 @@ fn propagate_seam_vertices_impl(
         for i in 0..3_usize {
             let va_id = v[i];
             let vb_id = v[(i + 1) % 3];
-            let pa = *pool.position(va_id);
-            let pb = *pool.position(vb_id);
+            let pa = pool.position(va_id);
+            let pb = pool.position(vb_id);
 
             let edge_key = if va_id < vb_id {
                 (va_id, vb_id)

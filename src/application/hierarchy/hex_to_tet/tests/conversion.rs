@@ -26,10 +26,10 @@ mod tests {
             "Converted tetrahedron must have 4 unique vertices"
         );
 
-        let p0 = *mesh.vertices.position(vertices[0]).coords();
-        let p1 = *mesh.vertices.position(vertices[1]).coords();
-        let p2 = *mesh.vertices.position(vertices[2]).coords();
-        let p3 = *mesh.vertices.position(vertices[3]).coords();
+        let p0 = mesh.vertices.position(vertices[0]);
+        let p1 = mesh.vertices.position(vertices[1]);
+        let p2 = mesh.vertices.position(vertices[2]);
+        let p3 = mesh.vertices.position(vertices[3]);
         (p1 - p0).cross(p2 - p0).dot(p3 - p0).abs()
     }
 
@@ -90,7 +90,7 @@ mod tests {
                         .find(|corner| !vertices.contains(corner))
                         .expect("a tetrahedron has a corner off each face");
                     let [a, b, c] = vertices.map(|vertex| tet_mesh.vertices.position(vertex));
-                    let side = orient_3d_pts(a, b, c, tet_mesh.vertices.position(behind));
+                    let side = orient_3d_pts(&a, &b, &c, &tet_mesh.vertices.position(behind));
                     assert_eq!(side, Orientation::Negative, "{cells} cells, face {face:?}");
                 }
             }

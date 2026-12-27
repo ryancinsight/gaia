@@ -52,9 +52,9 @@ fn valid_fragment(
     coplanar_plane_infos: &[CoplanarPlaneInfo],
     component_roots: &[usize],
 ) -> Option<ValidFrag> {
-    let p0 = *pool.position(frag.face.vertices[0]);
-    let p1 = *pool.position(frag.face.vertices[1]);
-    let p2 = *pool.position(frag.face.vertices[2]);
+    let p0 = pool.position(frag.face.vertices[0]);
+    let p1 = pool.position(frag.face.vertices[1]);
+    let p2 = pool.position(frag.face.vertices[2]);
 
     for cp in coplanar_plane_infos {
         if !cp.valid_plane {
@@ -200,9 +200,9 @@ pub(crate) fn classify_kept_fragments(
     let coplanar_plane_infos: Vec<CoplanarPlaneInfo> = coplanar_groups
         .iter()
         .map(|(_, rep_face)| {
-            let r0 = *pool.position(rep_face.vertices[0]);
-            let r1 = *pool.position(rep_face.vertices[1]);
-            let r2 = *pool.position(rep_face.vertices[2]);
+            let r0 = pool.position(rep_face.vertices[0]);
+            let r1 = pool.position(rep_face.vertices[1]);
+            let r2 = pool.position(rep_face.vertices[2]);
             CoplanarPlaneInfo {
                 a: r0,
                 b: r1,

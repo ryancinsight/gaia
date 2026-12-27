@@ -192,7 +192,7 @@ pub(super) fn remove_fin_faces(mesh: &mut IndexedMesh) {
             let a = mesh.vertices.position(f.vertices[0]);
             let b = mesh.vertices.position(f.vertices[1]);
             let c = mesh.vertices.position(f.vertices[2]);
-            triangle_normal(a, b, c)
+            triangle_normal(&a, &b, &c)
         })
         .collect();
 

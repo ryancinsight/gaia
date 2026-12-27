@@ -68,9 +68,9 @@ pub struct CandidatePair {
 #[must_use]
 #[inline]
 pub fn triangle_aabb(face: &FaceData, pool: &VertexPool) -> Aabb {
-    let a = *pool.position(face.vertices[0]);
-    let b = *pool.position(face.vertices[1]);
-    let c = *pool.position(face.vertices[2]);
+    let a = pool.position(face.vertices[0]);
+    let b = pool.position(face.vertices[1]);
+    let c = pool.position(face.vertices[2]);
 
     let mut aabb = Aabb::empty();
     aabb.expand(&a);
@@ -290,11 +290,11 @@ mod tests {
 
         let mut map_b1 = [crate::domain::core::index::VertexId::default(); 3];
         for (k, &vid) in fb1.vertices.iter().enumerate() {
-            map_b1[k] = combined_b.insert_or_weld(*pb1.position(vid), n);
+            map_b1[k] = combined_b.insert_or_weld(pb1.position(vid), n);
         }
         let mut map_b2 = [crate::domain::core::index::VertexId::default(); 3];
         for (k, &vid) in fb2.vertices.iter().enumerate() {
-            map_b2[k] = combined_b.insert_or_weld(*pb2.position(vid), n);
+            map_b2[k] = combined_b.insert_or_weld(pb2.position(vid), n);
         }
         let faces_b = vec![
             FaceData::untagged(map_b1[0], map_b1[1], map_b1[2]),

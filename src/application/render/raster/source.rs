@@ -62,9 +62,9 @@ impl TriangleSource for IndexedMesh<f64> {
             visit(&SourceTriangle {
                 vertices: [a.as_usize(), b.as_usize(), c.as_usize()],
                 positions: [
-                    *self.vertices.position(a),
-                    *self.vertices.position(b),
-                    *self.vertices.position(c),
+                    self.vertices.position(a),
+                    self.vertices.position(b),
+                    self.vertices.position(c),
                 ],
                 normals: WITH_NORMALS.then(|| {
                     [

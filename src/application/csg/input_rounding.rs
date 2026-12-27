@@ -76,7 +76,7 @@ impl InputRounding {
         let mut bounds = Aabb::empty();
         for face in meshes.iter().flatten() {
             for &vertex in &face.vertices {
-                bounds.expand(pool.position(vertex));
+                bounds.expand(&pool.position(vertex));
             }
         }
         if bounds.min.x > bounds.max.x {

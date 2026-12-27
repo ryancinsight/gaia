@@ -37,7 +37,7 @@ impl UnitSphereDirectionSet {
         let directions = mesh
             .vertices
             .positions()
-            .map(unit_direction)
+            .map(|point| unit_direction(&point))
             .collect::<Vec<_>>()
             .into_boxed_slice();
 

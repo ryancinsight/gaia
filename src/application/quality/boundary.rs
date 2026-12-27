@@ -505,7 +505,7 @@ fn face_quality<T: Scalar>(
     {
         return None;
     }
-    let points = face.vertices.map(|vertex| *mesh.vertices.position(vertex));
+    let points = face.vertices.map(|vertex| mesh.vertices.position(vertex));
     boundary_facet_quality(points, mesh.length_unit())
 }
 

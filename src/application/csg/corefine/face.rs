@@ -70,9 +70,9 @@ pub(crate) fn corefine_face(
 ) -> Vec<FaceData> {
     scratch.clear();
 
-    let a = *pool.position(face.vertices[0]);
-    let b = *pool.position(face.vertices[1]);
-    let c = *pool.position(face.vertices[2]);
+    let a = pool.position(face.vertices[0]);
+    let b = pool.position(face.vertices[1]);
+    let c = pool.position(face.vertices[2]);
 
     let face_n = (b - a).cross(c - a);
     // Scale-relative degeneracy: ‖n‖² vs ‖edge₁‖²·‖edge₂‖² (see constants.rs).

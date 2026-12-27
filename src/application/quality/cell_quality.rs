@@ -106,7 +106,7 @@ impl<T: Scalar> InternalFace<T> {
             .faces
             .get(face)
             .vertices
-            .map(|vertex| *mesh.vertices.position(vertex));
+            .map(|vertex| mesh.vertices.position(vertex));
         let [a, b, c] = corners;
         let centre = triangle_centre(&corners);
         let area = (b - a).cross(c - a);

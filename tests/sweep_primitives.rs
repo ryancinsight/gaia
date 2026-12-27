@@ -37,7 +37,7 @@ struct Solid {
 
 /// Check that `mesh` is a closed oriented 2-manifold, and measure it.
 fn audit(mesh: &IndexedMesh, what: &str) -> Solid {
-    let place: Vec<Point3<f64>> = mesh.vertices.positions().copied().collect();
+    let place: Vec<Point3<f64>> = mesh.vertices.positions().collect();
     assert!(
         place.iter().all(|p| p.coords().norm().is_finite()),
         "{what}: a vertex is not finite"
@@ -240,7 +240,7 @@ fn check_prism(profile: &[(f64, f64)], height: f64, what: &str) {
     let exact = 2.0 * area + perimeter * height;
     assert_close(solid.area, exact, 1e-9, what);
     for face in mesh.faces.iter() {
-        let [a, b, c] = face.vertices.map(|v| *mesh.vertices.position(v));
+        let [a, b, c] = face.vertices.map(|v| mesh.vertices.position(v));
         if a.y.to_bits() == b.y.to_bits() && b.y.to_bits() == c.y.to_bits() {
             let up = (b - a).cross(c - a).y > 0.0;
             assert_eq!(up, a.y > 0.0, "{what}: a cap faces into the solid");

@@ -27,13 +27,13 @@ fn boolean_raw(op: BooleanOp, mesh_a: &IndexedMesh, mesh_b: &IndexedMesh) -> Ind
     let mut combined = VertexPool::default_millifluidic();
     let mut remap_a: HashMap<VertexId, VertexId> = HashMap::new();
     for (old_id, _) in mesh_a.vertices.iter() {
-        let pos = *mesh_a.vertices.position(old_id);
+        let pos = mesh_a.vertices.position(old_id);
         let nrm = *mesh_a.vertices.normal(old_id);
         remap_a.insert(old_id, combined.insert_or_weld(pos, nrm));
     }
     let mut remap_b: HashMap<VertexId, VertexId> = HashMap::new();
     for (old_id, _) in mesh_b.vertices.iter() {
-        let pos = *mesh_b.vertices.position(old_id);
+        let pos = mesh_b.vertices.position(old_id);
         let nrm = *mesh_b.vertices.normal(old_id);
         remap_b.insert(old_id, combined.insert_or_weld(pos, nrm));
     }
@@ -459,8 +459,8 @@ fn parallel_cylinder_union_is_watertight() {
         let mut boundary_positions: Vec<(Point3r, Point3r, f64)> = Vec::new();
         for edge in edges.iter() {
             if edge.valence() == 1 {
-                let pa = *result.vertices.position(edge.vertices.0);
-                let pb = *result.vertices.position(edge.vertices.1);
+                let pa = result.vertices.position(edge.vertices.0);
+                let pb = result.vertices.position(edge.vertices.1);
                 let mid_z = f64::midpoint(pa.z, pb.z);
                 boundary_positions.push((pa, pb, mid_z));
             }
@@ -487,8 +487,8 @@ fn parallel_cylinder_union_is_watertight() {
         let edges = result.edges_ref().unwrap();
         for edge in edges.iter() {
             if edge.valence() > 2 {
-                let pa = *result.vertices.position(edge.vertices.0);
-                let pb = *result.vertices.position(edge.vertices.1);
+                let pa = result.vertices.position(edge.vertices.0);
+                let pb = result.vertices.position(edge.vertices.1);
                 tracing::info!(
                     "NM_EDGE val={}: ({:.6},{:.6},{:.6})->({:.6},{:.6},{:.6})",
                     edge.valence(),
@@ -600,8 +600,8 @@ fn asymmetric_cylinder_union_is_watertight() {
         let mut boundary_positions: Vec<(Point3r, Point3r)> = Vec::new();
         for edge in edges.iter() {
             if edge.valence() == 1 {
-                let pa = *result.vertices.position(edge.vertices.0);
-                let pb = *result.vertices.position(edge.vertices.1);
+                let pa = result.vertices.position(edge.vertices.0);
+                let pb = result.vertices.position(edge.vertices.1);
                 boundary_positions.push((pa, pb));
             }
         }
@@ -808,8 +808,8 @@ fn v_shape_right_branch_is_watertight() {
         for edge in edges.iter() {
             if edge.valence() == 1 {
                 boundary_positions.push((
-                    *result.vertices.position(edge.vertices.0),
-                    *result.vertices.position(edge.vertices.1),
+                    result.vertices.position(edge.vertices.0),
+                    result.vertices.position(edge.vertices.1),
                 ));
             }
         }
@@ -943,8 +943,8 @@ fn elbow_cylinder_union_is_watertight() {
         for edge in edges.iter() {
             if edge.valence() == 1 {
                 boundary_positions.push((
-                    *result.vertices.position(edge.vertices.0),
-                    *result.vertices.position(edge.vertices.1),
+                    result.vertices.position(edge.vertices.0),
+                    result.vertices.position(edge.vertices.1),
                 ));
             }
         }

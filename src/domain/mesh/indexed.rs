@@ -461,7 +461,7 @@ impl<T: Scalar> IndexedMesh<T> {
                     new_vid
                 } else {
                     let inserted_vid = b_mesh.add_vertex_unique_deferred(
-                        *self.vertices.position(old_vid),
+                        self.vertices.position(old_vid),
                         Vector3::zeros(),
                     );
                     old_to_new_vid[old_idx] = Some(inserted_vid);

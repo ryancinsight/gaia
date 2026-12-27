@@ -40,8 +40,8 @@ fn propagate_seam_vertices_injects_crossing_split_into_adjacent_face() {
     propagate_seam_vertices(&faces, &mut segs, &pool);
 
     let injected = &segs[1];
-    let pa = *pool.position(a);
-    let pb = *pool.position(b);
+    let pa = pool.position(a);
+    let pb = pool.position(b);
     assert!(
         injected.len() >= 2,
         "crossing split should create at least two sub-segments on shared edge"

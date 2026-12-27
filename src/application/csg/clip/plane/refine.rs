@@ -40,7 +40,7 @@ pub fn refine_faces_with_plane(
         for &vid in &face.vertices {
             vertex_signs
                 .entry(vid)
-                .or_insert_with(|| plane.classify(pool.position(vid)));
+                .or_insert_with(|| plane.classify(&pool.position(vid)));
         }
     }
 

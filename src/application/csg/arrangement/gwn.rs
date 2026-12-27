@@ -76,9 +76,9 @@ pub fn prepare_classification_faces(
     {
         use moirai::ParallelSlice;
         faces.par().map_collect(|face| {
-            let a = *pool.position(face.vertices[0]);
-            let b = *pool.position(face.vertices[1]);
-            let c = *pool.position(face.vertices[2]);
+            let a = pool.position(face.vertices[0]);
+            let b = pool.position(face.vertices[1]);
+            let c = pool.position(face.vertices[2]);
             let ab = b - a;
             let ac = c - a;
             let normal = ab.cross(ac);

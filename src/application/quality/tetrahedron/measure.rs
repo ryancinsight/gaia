@@ -41,8 +41,7 @@ pub(crate) fn cell_tetrahedron_quality<T: Scalar>(
         return None;
     }
     let points = vertex_ids.map(|id| {
-        *mesh
-            .vertices
+        mesh.vertices
             .position(crate::domain::core::index::VertexId::from_usize(id))
     });
     tetrahedron_quality(points, mesh.length_unit())

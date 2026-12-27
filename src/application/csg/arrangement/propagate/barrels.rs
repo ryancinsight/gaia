@@ -27,9 +27,9 @@ fn find_rim_faces(
         if coplanar_used.contains(&face_idx) {
             continue;
         }
-        let v0 = *pool.position(face.vertices[0]);
-        let v1 = *pool.position(face.vertices[1]);
-        let v2 = *pool.position(face.vertices[2]);
+        let v0 = pool.position(face.vertices[0]);
+        let v1 = pool.position(face.vertices[1]);
+        let v2 = pool.position(face.vertices[2]);
         let d0 = (v0 - plane_pt).dot(*plane_n);
         let d1 = (v1 - plane_pt).dot(*plane_n);
         let d2 = (v2 - plane_pt).dot(*plane_n);

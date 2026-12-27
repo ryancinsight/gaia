@@ -68,8 +68,8 @@ impl<'a> SharedPlanes<'a> {
                     meshes[mesh][face].vertices.map(|v| pool.position(v))
                 };
                 wide.are_coplanar(
-                    corners(pair.mesh_a, pair.face_a),
-                    corners(pair.mesh_b, pair.face_b),
+                    corners(pair.mesh_a, pair.face_a).each_ref(),
+                    corners(pair.mesh_b, pair.face_b).each_ref(),
                 )
             })
             .collect();

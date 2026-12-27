@@ -38,7 +38,7 @@ pub fn write_ascii_stl<W: Write, T: Scalar>(
         let b = vertex_pool.position(face.vertices[1]);
         let c = vertex_pool.position(face.vertices[2]);
 
-        let normal = crate::domain::geometry::normal::triangle_normal(a, b, c)
+        let normal = crate::domain::geometry::normal::triangle_normal(&a, &b, &c)
             .unwrap_or_else(leto::geometry::Vector3::zeros);
 
         writeln!(
@@ -93,7 +93,7 @@ pub fn write_binary_stl<W: Write, T: Scalar>(
         let b = vertex_pool.position(face.vertices[1]);
         let c = vertex_pool.position(face.vertices[2]);
 
-        let normal = crate::domain::geometry::normal::triangle_normal(a, b, c)
+        let normal = crate::domain::geometry::normal::triangle_normal(&a, &b, &c)
             .unwrap_or_else(leto::geometry::Vector3::zeros);
 
         // Normal (3 × f32) — eunomia's to_f32() is the explicit precision-reduction path

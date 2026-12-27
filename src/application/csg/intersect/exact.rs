@@ -96,6 +96,7 @@ pub(crate) fn meet_placed(
 ) -> FaceContact {
     let t1 = fa.vertices.map(|vertex| pool_a.position(vertex));
     let t2 = fb.vertices.map(|vertex| pool_b.position(vertex));
+    let (t1, t2) = (t1.each_ref(), t2.each_ref());
     let sides = |plane: [&Point3r; 3], triangle: [&Point3r; 3], placed: [Placement; 3]| {
         let mut sides = rounding.sides(plane, triangle);
         if placed != [Placement::Rounded; 3] {

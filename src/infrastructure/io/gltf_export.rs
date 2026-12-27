@@ -62,7 +62,7 @@ fn encode_vertex_buffers(mesh: &IndexedMesh) -> MeshResult<VertexBuffers> {
         if !position.iter().all(|component| component.is_finite()) {
             return Err(MeshError::InvalidCoordinate {
                 vertex: vid,
-                point: vdata.position,
+                point: mesh.vertices.position(vid),
             });
         }
         for axis in 0..3 {

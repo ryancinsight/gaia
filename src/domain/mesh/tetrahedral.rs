@@ -100,7 +100,7 @@ pub(crate) fn positively_oriented<T: Scalar>(
     vertices: [VertexId; 4],
 ) -> Option<[VertexId; 4]> {
     let [a, b, c, d] = vertices.map(|vertex| mesh.vertices.position(vertex));
-    match orient_3d_pts(a, b, c, d) {
+    match orient_3d_pts(&a, &b, &c, &d) {
         Orientation::Positive => Some(vertices),
         Orientation::Negative => Some([vertices[0], vertices[2], vertices[1], vertices[3]]),
         Orientation::Degenerate => None,
@@ -196,7 +196,7 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
         let cell_index = self.mesh.cell_count();
         validate_vertex_ids(cell_index, vertices, self.mesh.vertex_count())?;
 
-        let points = vertices.map(|vertex| *self.mesh.vertices.position(vertex));
+        let points = vertices.map(|vertex| self.mesh.vertices.position(vertex));
         if points.iter().any(|point| {
             !<T as eunomia::NumericElement>::is_finite(point.x)
                 || !<T as eunomia::NumericElement>::is_finite(point.y)

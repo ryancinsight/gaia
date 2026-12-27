@@ -67,7 +67,7 @@ fn sample<S>(frame: &OrthonormalGridFrame<f64, 3>, f: impl Fn([f64; 3]) -> S) ->
     values
 }
 
-fn to_f64<R: Scalar>(p: &Point3<R>) -> [f64; 3] {
+fn to_f64<R: Scalar, D>(p: &Point3<R, D>) -> [f64; 3] {
     [p.x.to_f64(), p.y.to_f64(), p.z.to_f64()]
 }
 
@@ -98,7 +98,7 @@ fn norm(a: [f64; 3]) -> f64 {
 pub(super) fn face_points<R: Scalar>(mesh: &IndexedMesh<R>) -> Vec<[[f64; 3]; 3]> {
     mesh.faces
         .iter()
-        .map(|f| f.vertices.map(|v| to_f64(mesh.vertices.position(v))))
+        .map(|f| f.vertices.map(|v| to_f64(&mesh.vertices.position(v))))
         .collect()
 }
 
@@ -173,7 +173,7 @@ fn oblique_direction_places_vertices_exactly() {
     let field = SampledField::x_fastest(&data, f).expect("layout");
     let mesh = marching_cubes::<f32, f64>(&field, &IsoSurfaceOptions::new(0.5)).expect("extract");
     assert_eq!(mesh.face_count(), 1);
-    let got: Vec<[f64; 3]> = mesh.vertices.positions().map(to_f64).collect();
+    let got: Vec<[f64; 3]> = mesh.vertices.positions().map(|p| to_f64(&p)).collect();
     for want in [[10.6, 20.8, 30.0], [8.8, 20.9, 30.0], [10.0, 20.0, 32.0]] {
         assert!(
             got.iter()
@@ -189,7 +189,7 @@ fn identity_direction_is_bit_identical_to_origin_plus_scaled_index() {
     let f = frame([2, 2, 2], [10.0, 20.0, 30.0], [2.0, 3.0, 4.0], IDENTITY);
     let field = SampledField::x_fastest(&data, f).expect("layout");
     let mesh = marching_cubes::<f32, f64>(&field, &IsoSurfaceOptions::new(0.5)).expect("extract");
-    let mut got: Vec<[f64; 3]> = mesh.vertices.positions().map(to_f64).collect();
+    let mut got: Vec<[f64; 3]> = mesh.vertices.positions().map(|p| to_f64(&p)).collect();
     got.sort_by(|p, q| p.partial_cmp(q).expect("finite"));
     let mut want = vec![
         [10.0 + 0.5 * 2.0, 20.0, 30.0],
@@ -287,7 +287,7 @@ impl Ball {
         let bound = self.radial_bound() + slack;
         let mut worst = 0.0_f64;
         for p in mesh.vertices.positions() {
-            worst = worst.max((norm(sub(to_f64(p), self.centre)) - self.radius).abs());
+            worst = worst.max((norm(sub(to_f64(&p), self.centre)) - self.radius).abs());
         }
         assert!(worst <= bound, "radial error {worst} exceeds bound {bound}");
 

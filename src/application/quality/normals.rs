@@ -157,7 +157,7 @@ pub fn analyze_normals(mesh: &IndexedMesh) -> NormalAnalysis {
         let a = mesh.vertices.position(face.vertices[0]);
         let b = mesh.vertices.position(face.vertices[1]);
         let c = mesh.vertices.position(face.vertices[2]);
-        face_normals.push(triangle_normal(a, b, c));
+        face_normals.push(triangle_normal(&a, &b, &c));
     }
 
     // Faces without area have no normal to point anywhere.

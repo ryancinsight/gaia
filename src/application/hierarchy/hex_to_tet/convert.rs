@@ -167,8 +167,8 @@ impl HexToTetConverter {
         let mut max_dist_sq = <T as eunomia::NumericElement>::ZERO;
         for i in 0..vertices.len() {
             for j in (i + 1)..vertices.len() {
-                let pi = *mesh.vertices.position(vertices[i]).coords();
-                let pj = *mesh.vertices.position(vertices[j]).coords();
+                let pi = mesh.vertices.position(vertices[i]);
+                let pj = mesh.vertices.position(vertices[j]);
                 let dist_sq = (pj - pi).norm_squared();
                 if dist_sq > max_dist_sq {
                     max_dist_sq = dist_sq;
@@ -179,10 +179,10 @@ impl HexToTetConverter {
     }
 
     pub(super) fn tet_six_volume<T: Scalar>(mesh: &IndexedMesh<T>, nodes: [VertexId; 4]) -> T {
-        let p0 = *mesh.vertices.position(nodes[0]).coords();
-        let p1 = *mesh.vertices.position(nodes[1]).coords();
-        let p2 = *mesh.vertices.position(nodes[2]).coords();
-        let p3 = *mesh.vertices.position(nodes[3]).coords();
+        let p0 = mesh.vertices.position(nodes[0]);
+        let p1 = mesh.vertices.position(nodes[1]);
+        let p2 = mesh.vertices.position(nodes[2]);
+        let p3 = mesh.vertices.position(nodes[3]);
         eunomia::NumericElement::abs((p1 - p0).cross(p2 - p0).dot(p3 - p0))
     }
 

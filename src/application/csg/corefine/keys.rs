@@ -95,9 +95,9 @@ pub fn build_seam_vertex_map(
         }
 
         let pts: [Point3r; 3] = [
-            *pool.position(face.vertices[0]),
-            *pool.position(face.vertices[1]),
-            *pool.position(face.vertices[2]),
+            pool.position(face.vertices[0]),
+            pool.position(face.vertices[1]),
+            pool.position(face.vertices[2]),
         ];
         let face_n = (pts[1] - pts[0]).cross(pts[2] - pts[0]);
         let edge1_sq = (pts[1] - pts[0]).norm_squared();

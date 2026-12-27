@@ -26,7 +26,7 @@ fn combine_meshes(meshes: &[IndexedMesh]) -> IndexedMesh {
     for m in meshes {
         let mut remap = HashMap::with_capacity(m.vertices.len());
         for (old_vid, _) in m.vertices.iter() {
-            let pos = *m.vertices.position(old_vid);
+            let pos = m.vertices.position(old_vid);
             let nrm = *m.vertices.normal(old_vid);
             let new_vid = combined.add_vertex(pos, nrm);
             remap.insert(old_vid, new_vid);

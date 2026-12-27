@@ -183,9 +183,9 @@ pub(crate) fn resolve_multi_mesh_fragments(
     let mut result_faces = Vec::with_capacity(frags.len() + coplanar_result_faces.len());
 
     for (frag_index, frag) in frags.iter().enumerate() {
-        let p0 = *pool.position(frag.face.vertices[0]);
-        let p1 = *pool.position(frag.face.vertices[1]);
-        let p2 = *pool.position(frag.face.vertices[2]);
+        let p0 = pool.position(frag.face.vertices[0]);
+        let p1 = pool.position(frag.face.vertices[1]);
+        let p2 = pool.position(frag.face.vertices[2]);
 
         let tri = [p0, p1, p2];
         let normal = tri_normal(&tri);
@@ -196,7 +196,10 @@ pub(crate) fn resolve_multi_mesh_fragments(
         // Welding may have moved the corners of the fragment onto a surface close to
         // its own. A point of the face that it is part of is on the right side.
         let parent = meshes[frag.mesh_idx][frag.parent_idx].vertices;
-        let centroid = onto_plane(centroid(&tri), parent.map(|vertex| pool.position(vertex)));
+        let centroid = onto_plane(
+            centroid(&tri),
+            parent.map(|vertex| pool.position(vertex)).each_ref(),
+        );
         let mut survive = true;
         for (other_idx, prepared_faces) in prepared_meshes.iter().enumerate() {
             if other_idx == frag.mesh_idx {
@@ -338,7 +341,7 @@ fn consolidate_cross_mesh_vertices(frags: &mut Vec<BooleanFragmentRecord>, pool:
     }
 
     let mut grid: HashMap<GridCell, Vec<usize>> = HashMap::with_capacity(all_vids.len());
-    let positions: Vec<Point3r> = all_vids.iter().map(|&vid| *pool.position(vid)).collect();
+    let positions: Vec<Point3r> = all_vids.iter().map(|&vid| pool.position(vid)).collect();
 
     for (index, position) in positions.iter().enumerate() {
         grid.entry(GridCell::from_point(position, inv_cell))

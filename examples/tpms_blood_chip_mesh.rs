@@ -56,7 +56,7 @@ use gaia::IndexedMesh;
 fn merge_into(target: &mut IndexedMesh, source: &IndexedMesh) {
     let mut remap: HashMap<VertexId, VertexId> = HashMap::new();
     for (old_id, _) in source.vertices.iter() {
-        let pos = *source.vertices.position(old_id);
+        let pos = source.vertices.position(old_id);
         let nrm = *source.vertices.normal(old_id);
         let new_id = target.add_vertex(pos, nrm);
         remap.insert(old_id, new_id);

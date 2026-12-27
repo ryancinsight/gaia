@@ -24,14 +24,14 @@ fn csg_boolean_unchecked(
 
     let mut remap_a: HashMap<VertexId, VertexId> = HashMap::new();
     for (old_id, _) in mesh_a.vertices.iter() {
-        let pos = *mesh_a.vertices.position(old_id);
+        let pos = mesh_a.vertices.position(old_id);
         let nrm = *mesh_a.vertices.normal(old_id);
         remap_a.insert(old_id, combined.insert_or_weld(pos, nrm));
     }
 
     let mut remap_b: HashMap<VertexId, VertexId> = HashMap::new();
     for (old_id, _) in mesh_b.vertices.iter() {
-        let pos = *mesh_b.vertices.position(old_id);
+        let pos = mesh_b.vertices.position(old_id);
         let nrm = *mesh_b.vertices.normal(old_id);
         remap_b.insert(old_id, combined.insert_or_weld(pos, nrm));
     }

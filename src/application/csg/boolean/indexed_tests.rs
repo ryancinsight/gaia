@@ -587,8 +587,8 @@ fn cylinder_difference_normals_check() {
                             .faces
                             .get(face)
                             .vertices
-                            .map(|vertex| result.vertices.position(vertex).coords());
-                        a.dot(b.cross(*c))
+                            .map(|vertex| *result.vertices.position(vertex).coords());
+                        a.dot(b.cross(c))
                     })
                     .sum();
                 six_fold / 6.0
@@ -751,8 +751,8 @@ fn csg_boolean_nary_single_mesh_returns_clone() {
 fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() {
     let stable = Cube::unit().build().expect("stable cube");
     let (stable_transform, _) = normalization_transform([&stable]);
-    for (_, vertex) in stable.vertices.iter() {
-        assert_eq!(stable_transform.apply(vertex.position), vertex.position);
+    for position in stable.vertices.positions() {
+        assert_eq!(stable_transform.apply(position), position);
     }
 
     let scaled = Cube {
@@ -765,8 +765,8 @@ fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() 
     .expect("scaled cube");
     let (scaled_transform, _) = normalization_transform([&scaled]);
     let mut bb = crate::domain::geometry::aabb::Aabb::empty();
-    for (_, vertex) in scaled.vertices.iter() {
-        bb.expand(&scaled_transform.apply(vertex.position));
+    for position in scaled.vertices.positions() {
+        bb.expand(&scaled_transform.apply(position));
     }
     assert!(((bb.max - bb.min).norm() - 1.0).abs() < 1e-12);
     assert!(bb.min.coords().norm() < 1e-12);
@@ -796,8 +796,8 @@ fn scaled_binary_union_matches_caller_frame() {
     let union = csg_boolean(BooleanOp::Union, &a, &b).expect("scaled union");
     assert_eq!(a.vertices.len(), a_vertices, "operand left untouched");
     let mut bb = crate::domain::geometry::aabb::Aabb::empty();
-    for (_, vertex) in union.vertices.iter() {
-        bb.expand(&vertex.position);
+    for position in union.vertices.positions() {
+        bb.expand(&position);
     }
     assert!((bb.min - Point3r::new(0.0, 0.0, 0.0)).norm() < 1e-9);
     assert!((bb.max - Point3r::new(150.0, 150.0, 150.0)).norm() < 1e-9);

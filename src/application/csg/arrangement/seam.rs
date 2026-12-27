@@ -55,7 +55,7 @@ fn build_mutual_nearest_merge_map(
 
     let mut grid: HashMap<GridCell, Vec<VertexId>> = HashMap::new();
     for &vid in bnd_verts {
-        grid.entry(cell_key(pool.position(vid), inv_cell))
+        grid.entry(cell_key(&pool.position(vid), inv_cell))
             .or_default()
             .push(vid);
     }
@@ -65,7 +65,7 @@ fn build_mutual_nearest_merge_map(
         let pi = pool.position(vi);
         let mut best_d = max_dist_sq;
         let mut best_v: Option<VertexId> = None;
-        for nb_cell in cell_key(pi, inv_cell).neighborhood_27() {
+        for nb_cell in cell_key(&pi, inv_cell).neighborhood_27() {
             let Some(cands) = grid.get(&nb_cell) else {
                 continue;
             };
@@ -135,7 +135,7 @@ fn build_greedy_nearest_merge_map(
 
     let mut grid: HashMap<GridCell, Vec<VertexId>> = HashMap::new();
     for &vid in bnd_verts {
-        grid.entry(cell_key(pool.position(vid), inv_cell))
+        grid.entry(cell_key(&pool.position(vid), inv_cell))
             .or_default()
             .push(vid);
     }
@@ -153,7 +153,7 @@ fn build_greedy_nearest_merge_map(
         let mut best_d = max_dist_sq;
         let mut best_j: Option<VertexId> = None;
 
-        for nb_cell in cell_key(pi, inv_cell).neighborhood_27() {
+        for nb_cell in cell_key(&pi, inv_cell).neighborhood_27() {
             let Some(cands) = grid.get(&nb_cell) else {
                 continue;
             };

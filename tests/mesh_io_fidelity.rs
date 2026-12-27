@@ -51,7 +51,7 @@ fn assert_rejected(result: Result<IndexedMesh, String>, fragment: &str) {
 fn corners(mesh: &IndexedMesh) -> Vec<[Point3r; 3]> {
     mesh.faces
         .iter()
-        .map(|face| face.vertices.map(|id| *mesh.vertices.position(id)))
+        .map(|face| face.vertices.map(|id| mesh.vertices.position(id)))
         .collect()
 }
 
@@ -397,7 +397,7 @@ fn coordinates_beyond_the_weld_grid_are_kept_apart() {
     let ids: Vec<_> = read
         .vertices
         .positions()
-        .map(|&position| mesh.add_vertex_pos(position).as_usize())
+        .map(|position| mesh.add_vertex_pos(position).as_usize())
         .collect();
     assert_eq!(ids, [0, 1, 2, 0]);
     let xs: Vec<_> = mesh.vertices.positions().map(|p| p.x).collect();

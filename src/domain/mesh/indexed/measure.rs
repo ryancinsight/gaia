@@ -13,7 +13,11 @@ impl<T: Scalar> IndexedMesh<T> {
 
     /// Axis-aligned bounding box.
     pub fn bounding_box(&self) -> Aabb<T> {
-        Aabb::from_points(self.vertices.positions())
+        let mut bounds = Aabb::empty();
+        for point in self.vertices.positions() {
+            bounds.expand(&point);
+        }
+        bounds
     }
 
     /// The corners of every face.

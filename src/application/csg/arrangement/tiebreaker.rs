@@ -60,7 +60,7 @@ pub(super) fn coplanarity_tiebreak_pool(
         let pa = pool.position(oface.vertices[0]);
         let pb = pool.position(oface.vertices[1]);
         let pc = pool.position(oface.vertices[2]);
-        if orient3d(pa, pb, pc, centroid) != Sign::Zero {
+        if orient3d(&pa, &pb, &pc, centroid) != Sign::Zero {
             continue;
         }
         let n_face = Vector3r::new(pb.x - pa.x, pb.y - pa.y, pb.z - pa.z).cross(Vector3r::new(

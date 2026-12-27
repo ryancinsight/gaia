@@ -303,7 +303,7 @@ fn taubin_preserves_volume_where_laplacian_shrinks() {
     // Deterministic radial noise of ±0.15 mm.
     let ids: Vec<VertexId> = noisy.vertices.iter().map(|(id, _)| id).collect();
     for (n, id) in ids.into_iter().enumerate() {
-        let p = *noisy.vertices.position(id);
+        let p = noisy.vertices.position(id);
         let radial = Vector3::new(p.x - centre[0], p.y - centre[1], p.z - centre[2]);
         let offset = 0.15
             * if (n * 2_654_435_761) % 7 < 3 {

@@ -62,8 +62,8 @@ impl QualityAnalyzer for StandardQualityAnalyzer {
             let b = mesh.vertices.position(face.vertices[1]);
             let c = mesh.vertices.position(face.vertices[2]);
 
-            let ar = triangle::aspect_ratio(a, b, c);
-            let ma = triangle::min_interior_angle(a, b, c);
+            let ar = triangle::aspect_ratio(&a, &b, &c);
+            let ma = triangle::min_interior_angle(&a, &b, &c);
             let el_ab = (b - a).norm();
             let el_bc = (c - b).norm();
             let el_ca = (a - c).norm();

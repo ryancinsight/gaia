@@ -19,8 +19,8 @@ use super::super::model::{BuildBlocker, GalleryResult, MeshCase};
 fn face_soup_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
     let mut mesh = IndexedMesh::with_capacity(pool.len(), faces.len(), 0);
     mesh.convert_to_length_unit(pool.length_unit());
-    for (_, vertex) in pool.iter() {
-        mesh.add_vertex_unique(vertex.position, vertex.normal);
+    for (id, vertex) in pool.iter() {
+        mesh.add_vertex_unique(pool.position(id), vertex.normal);
     }
     for face in faces {
         mesh.add_face_with_region(

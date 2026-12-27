@@ -122,7 +122,7 @@ pub fn detect_self_intersections(faces: &[FaceData], pool: &VertexPool) -> Vec<(
 
             let fi = &faces[i];
             let [a0, a1, a2] = fi.vertices;
-            let ta = [*pool.position(a0), *pool.position(a1), *pool.position(a2)];
+            let ta = [pool.position(a0), pool.position(a1), pool.position(a2)];
 
             for &j in &hits {
                 // Enumerate each unordered pair once.
@@ -150,7 +150,7 @@ pub fn detect_self_intersections(faces: &[FaceData], pool: &VertexPool) -> Vec<(
                     continue;
                 }
 
-                let tb = [*pool.position(b0), *pool.position(b1), *pool.position(b2)];
+                let tb = [pool.position(b0), pool.position(b1), pool.position(b2)];
 
                 if tri_tri_intersects(&ta, &tb) {
                     result.push((i, j));

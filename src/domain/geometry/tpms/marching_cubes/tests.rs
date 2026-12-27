@@ -53,7 +53,7 @@ fn closed_and_oriented(mesh: &IndexedMesh) -> bool {
 fn winding_vs_normals(mesh: &IndexedMesh) -> (usize, usize) {
     let (mut agree, mut disagree) = (0, 0);
     for face in mesh.faces.iter() {
-        let [p0, p1, p2] = face.vertices.map(|v| *mesh.vertices.position(v));
+        let [p0, p1, p2] = face.vertices.map(|v| mesh.vertices.position(v));
         let face_normal = (p1 - p0).cross(p2 - p0);
         let stored = face
             .vertices

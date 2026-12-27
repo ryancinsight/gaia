@@ -158,7 +158,7 @@ fn transform_mesh(mesh: &IndexedMesh, iso: &Isometry3<f64>) -> IndexedMesh {
             let new_id = if let Some(id) = remap[idx] {
                 id
             } else {
-                let pos = iso * *mesh.vertices.position(vid);
+                let pos = iso * mesh.vertices.position(vid);
                 let nrm = iso.rotation * *mesh.vertices.normal(vid);
                 let id = new_mesh.add_vertex_unique_deferred(pos, nrm);
                 remap[idx] = Some(id);

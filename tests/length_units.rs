@@ -479,7 +479,7 @@ fn a_cube_has_one_quality_in_every_unit() {
             .build()
             .unwrap();
         for face in mesh.faces.iter() {
-            let corners = face.vertices.map(|id| *mesh.vertices.position(id));
+            let corners = face.vertices.map(|id| mesh.vertices.position(id));
             let quality = boundary_facet_quality(corners, unit).unwrap();
             assert_near(
                 quality.max_edge_length.in_unit::<Millimeter>(),

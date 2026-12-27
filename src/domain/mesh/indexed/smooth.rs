@@ -247,7 +247,7 @@ impl<T: Scalar> IndexedMesh<T> {
                     .collect()
             })
             .collect();
-        let mut current: Vec<Point3<T>> = self.vertices.positions().copied().collect();
+        let mut current: Vec<Point3<T>> = self.vertices.positions().collect();
         let mut next = current.clone();
         for _ in 0..iterations {
             for weight in &weights {
@@ -349,7 +349,7 @@ impl SmoothingAdjacency {
             mesh.faces
                 .iter()
                 .map(|face| {
-                    let [a, b, c] = face.vertices.map(|v| *mesh.vertices.position(v));
+                    let [a, b, c] = face.vertices.map(|v| mesh.vertices.position(v));
                     crate::domain::geometry::normal::triangle_normal(&a, &b, &c)
                 })
                 .collect()
@@ -441,8 +441,8 @@ impl SmoothingAdjacency {
             if crease_degree[v] != 2 || offsets[v + 1] - offsets[v] != 2 {
                 continue;
             }
-            let at = |raw: u32| *mesh.vertices.position(VertexId::new(raw));
-            let p = *mesh.vertices.position(VertexId::from_usize(v));
+            let at = |raw: u32| mesh.vertices.position(VertexId::new(raw));
+            let p = mesh.vertices.position(VertexId::from_usize(v));
             let incoming = p - at(neighbours[offsets[v]]);
             let outgoing = at(neighbours[offsets[v] + 1]) - p;
             let scale = incoming.norm() * outgoing.norm();

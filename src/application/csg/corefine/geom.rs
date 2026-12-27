@@ -164,7 +164,7 @@ pub(super) fn midpoint_subdivide(
 
     // Fan triangulate from poly[0] to cover all sub-cells.
     let v0 = poly[0];
-    let p0 = *pool.position(v0);
+    let p0 = pool.position(v0);
     let mut result = Vec::with_capacity(poly.len() - 2);
 
     for i in 1..poly.len() - 1 {
@@ -173,8 +173,8 @@ pub(super) fn midpoint_subdivide(
         if va == v0 || vb == v0 || va == vb {
             continue;
         }
-        let pa = *pool.position(va);
-        let pb = *pool.position(vb);
+        let pa = pool.position(va);
+        let pb = pool.position(vb);
         let tri_n = (pa - p0).cross(pb - p0);
         // Scale-relative degenerate check.
         let e1s = (pa - p0).norm_squared();

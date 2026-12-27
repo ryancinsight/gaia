@@ -177,7 +177,7 @@ pub(crate) fn dispatch_boolean_coplanar(
         seam_vids_sorted.sort_unstable();
         let seam_positions: Vec<Point3r> = seam_vids_sorted
             .iter()
-            .map(|&vid| *pool.position(vid))
+            .map(|&vid| pool.position(vid))
             .collect();
         if !seam_positions.is_empty() {
             for mid in 0..n_meshes {

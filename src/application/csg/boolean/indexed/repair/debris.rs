@@ -24,7 +24,7 @@ impl Piece {
     fn add(&mut self, mesh: &IndexedMesh, face: &FaceData, corner: &Point3r) {
         let [a, b, c]: [Vector3r; 3] = face
             .vertices
-            .map(|vertex| *mesh.vertices.position(vertex) - *corner);
+            .map(|vertex| mesh.vertices.position(vertex) - *corner);
         self.volume += a.dot(b.cross(c));
         self.area += (b - a).cross(c - a).norm();
     }
@@ -48,7 +48,7 @@ pub(super) fn is_debris(mesh: &IndexedMesh, rounding: InputRounding, sheet: bool
     let Some(first) = mesh.faces.iter().next() else {
         return true;
     };
-    let origin = *mesh.vertices.position(first.vertices[0]);
+    let origin = mesh.vertices.position(first.vertices[0]);
     let mut whole = Piece::default();
     for face in mesh.faces.iter() {
         whole.add(mesh, face, &origin);
@@ -75,7 +75,7 @@ pub(super) fn remove_debris(mesh: &mut IndexedMesh, rounding: InputRounding) -> 
     let mut pieces = Vec::with_capacity(components.len());
     for component in &components {
         let mut piece = Piece::default();
-        let origin = *mesh
+        let origin = mesh
             .vertices
             .position(mesh.faces.get(component[0]).vertices[0]);
         for &face in component {

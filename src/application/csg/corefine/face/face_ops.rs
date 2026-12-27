@@ -98,7 +98,7 @@ pub(super) fn collect_edge_steiners(
                 let vid = if use_seam_map {
                     let mut best: Option<VertexId> = None;
                     for &(_, sv) in &buffers.edge_steiners[ei] {
-                        let sp = *pool.position(sv);
+                        let sp = pool.position(sv);
                         if (p3d - sp).norm_squared() < WELD_TOL_SQ * 4.0 {
                             best = Some(sv);
                             break;
@@ -296,8 +296,8 @@ pub(super) fn boundary_polygon_is_sliver(
     let mut area2 = 0.0_f64;
     let mut perim_sq = 0.0_f64;
     for i in 0..boundary_vids.len() {
-        let pa = *pool.position(boundary_vids[i]);
-        let pb = *pool.position(boundary_vids[(i + 1) % boundary_vids.len()]);
+        let pa = pool.position(boundary_vids[i]);
+        let pb = pool.position(boundary_vids[(i + 1) % boundary_vids.len()]);
         let (pu, pv) = project_2d(pa, axis_u, axis_v);
         let (qu, qv) = project_2d(pb, axis_u, axis_v);
         area2 += pu * qv - qu * pv;
@@ -321,7 +321,7 @@ pub(super) fn register_pslg_vertex(
         return pid;
     }
 
-    let pos3d = *pool.position(vid);
+    let pos3d = pool.position(vid);
     let (u, v) = project_2d(pos3d, axis_u, axis_v);
     let pid = pslg.add_vertex(u, v);
     vid_to_pslg.insert(vid, pid);
@@ -474,9 +474,9 @@ pub(super) fn assemble_cdt_faces(
             continue;
         }
 
-        let p0 = *pool.position(v0);
-        let p1 = *pool.position(v1);
-        let p2 = *pool.position(v2);
+        let p0 = pool.position(v0);
+        let p1 = pool.position(v1);
+        let p2 = pool.position(v2);
         let tri_n = (p1 - p0).cross(p2 - p0);
         let e1sq = (p1 - p0).norm_squared();
         let e2sq = (p2 - p0).norm_squared();

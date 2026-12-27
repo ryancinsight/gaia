@@ -66,7 +66,7 @@ impl PlaneEquation {
         let pa = pool.position(face.vertices[0]);
         let pb = pool.position(face.vertices[1]);
         let pc = pool.position(face.vertices[2]);
-        Self::from_points(pa, pb, pc)
+        Self::from_points(&pa, &pb, &pc)
     }
 
     /// Exact orientation classification of a point against this plane.

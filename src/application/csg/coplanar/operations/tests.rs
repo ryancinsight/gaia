@@ -16,7 +16,7 @@ fn area(mesh: &IndexedMesh) -> f64 {
     mesh.faces
         .iter()
         .map(|face| {
-            let [a, b, c] = face.vertices.map(|vertex| *mesh.vertices.position(vertex));
+            let [a, b, c] = face.vertices.map(|vertex| mesh.vertices.position(vertex));
             0.5 * (b - a).cross(c - a).norm()
         })
         .sum()
@@ -59,7 +59,7 @@ fn soup_area(faces: &[FaceData], pool: &VertexPool) -> f64 {
     faces
         .iter()
         .map(|face| {
-            let [a, b, c] = face.vertices.map(|vertex| *pool.position(vertex));
+            let [a, b, c] = face.vertices.map(|vertex| pool.position(vertex));
             0.5 * (b - a).cross(c - a).norm()
         })
         .sum()
@@ -78,7 +78,7 @@ fn assert_conforming(faces: &[FaceData], pool: &VertexPool) {
                 assert!(
                     corner == from
                         || corner == to
-                        || point_on_segment_exact(start, end, point).is_none(),
+                        || point_on_segment_exact(&start, &end, &point).is_none(),
                     "corner {point:?} lies on the side {start:?} to {end:?}"
                 );
             }
@@ -161,7 +161,7 @@ fn overlapping_disks_have_the_areas_of_their_polygons() {
         let segments = 96;
         let ring = |x: f64, z: f64| -> Vec<[f64; 2]> {
             let mesh = disk(x, z, segments);
-            let rim: Vec<Point3r> = mesh.vertices.positions().copied().collect();
+            let rim: Vec<Point3r> = mesh.vertices.positions().collect();
             let mut rim: Vec<[f64; 2]> = rim
                 .iter()
                 .filter(|p| (p.x - x).hypot(p.z - z) > 0.5)
@@ -274,7 +274,7 @@ fn sheets_that_face_each_other_cancel() {
     let result = boolean_in_plane(BooleanOp::Union, &sheets, &[], &basis, &mut pool, outside)
         .expect("arranged");
     let (front, back): (Vec<FaceData>, Vec<FaceData>) = result.iter().partition(|face| {
-        let [a, b, c] = face.vertices.map(|vertex| *pool.position(vertex));
+        let [a, b, c] = face.vertices.map(|vertex| pool.position(vertex));
         (b - a).cross(c - a).dot(basis.normal) > 0.0
     });
     assert!((soup_area(&front, &pool) - 1.0).abs() < 1e-15);

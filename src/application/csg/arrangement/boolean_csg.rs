@@ -268,9 +268,9 @@ fn build_expanded_mesh_aabbs(
     for m in meshes {
         let mut bb = Aabb::empty();
         for f in m {
-            bb.expand(pool.position(f.vertices[0]));
-            bb.expand(pool.position(f.vertices[1]));
-            bb.expand(pool.position(f.vertices[2]));
+            bb.expand(&pool.position(f.vertices[0]));
+            bb.expand(&pool.position(f.vertices[1]));
+            bb.expand(&pool.position(f.vertices[2]));
         }
         let diag = (bb.max - bb.min).norm().max(1e-30);
         let eps = crate::domain::core::constants::AABB_RELATIVE_EXPANSION * diag;
@@ -292,7 +292,7 @@ fn candidate_pairs(
     let face_aabb = |face: &FaceData| {
         let mut aabb = Aabb::empty();
         for &vertex in &face.vertices {
-            aabb.expand(pool.position(vertex));
+            aabb.expand(&pool.position(vertex));
         }
         reach.grow(aabb)
     };

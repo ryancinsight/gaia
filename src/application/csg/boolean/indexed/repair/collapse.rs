@@ -416,13 +416,13 @@ fn sliver_collapse_is_safe(
         if !face.vertices.contains(&candidate.remove) {
             continue;
         }
-        let before = face.vertices.map(|vertex| *mesh.vertices.position(vertex));
+        let before = face.vertices.map(|vertex| mesh.vertices.position(vertex));
         let previous_normal = triangle_normal(&before[0], &before[1], &before[2]);
         let vertices = remap_vertex(face.vertices, candidate.remove, candidate.keep);
         if has_repeated_vertices(vertices) {
             continue;
         }
-        let after = vertices.map(|vertex| *mesh.vertices.position(vertex));
+        let after = vertices.map(|vertex| mesh.vertices.position(vertex));
         let next_normal = triangle_normal(&after[0], &after[1], &after[2]);
         if let (Some(previous), Some(next)) = (previous_normal, next_normal)
             && previous.dot(next) < 0.0

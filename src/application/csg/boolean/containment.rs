@@ -99,7 +99,7 @@ pub(crate) fn boolean_of_separate_surfaces(
         // to if there are any: the others may be touched there.
         let mut samples = vec![(false, -1.0, Point3r::origin()); count];
         for (face, (&shell, &near)) in faces.iter().zip(shell_of.iter().zip(&near[index])) {
-            let [a, b, c] = face.vertices.map(|vertex| *pool.position(vertex));
+            let [a, b, c] = face.vertices.map(|vertex| pool.position(vertex));
             let size = (b - a).cross(c - a).norm_squared();
             let (clear, largest, _) = samples[shell];
             if (!near, size) > (clear, largest) {

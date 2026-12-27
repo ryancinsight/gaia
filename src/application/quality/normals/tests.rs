@@ -151,17 +151,17 @@ fn analyze_normals_two_disjoint_cubes() {
     for fi in 0..cube1.face_count() {
         let fid = crate::domain::core::index::FaceId::from_usize(fi);
         let face = cube1.faces.get(fid);
-        let a = combined.add_vertex_pos(*cube1.vertices.position(face.vertices[0]));
-        let b = combined.add_vertex_pos(*cube1.vertices.position(face.vertices[1]));
-        let c = combined.add_vertex_pos(*cube1.vertices.position(face.vertices[2]));
+        let a = combined.add_vertex_pos(cube1.vertices.position(face.vertices[0]));
+        let b = combined.add_vertex_pos(cube1.vertices.position(face.vertices[1]));
+        let c = combined.add_vertex_pos(cube1.vertices.position(face.vertices[2]));
         combined.add_face(a, b, c);
     }
     for fi in 0..cube2.face_count() {
         let fid = crate::domain::core::index::FaceId::from_usize(fi);
         let face = cube2.faces.get(fid);
-        let a = combined.add_vertex_pos(*cube2.vertices.position(face.vertices[0]));
-        let b = combined.add_vertex_pos(*cube2.vertices.position(face.vertices[1]));
-        let c = combined.add_vertex_pos(*cube2.vertices.position(face.vertices[2]));
+        let a = combined.add_vertex_pos(cube2.vertices.position(face.vertices[0]));
+        let b = combined.add_vertex_pos(cube2.vertices.position(face.vertices[1]));
+        let c = combined.add_vertex_pos(cube2.vertices.position(face.vertices[2]));
         combined.add_face(a, b, c);
     }
 

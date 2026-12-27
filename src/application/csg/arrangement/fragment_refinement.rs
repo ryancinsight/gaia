@@ -101,8 +101,8 @@ fn build_cross_mesh_merge_map(
     let inv_cell = 1.0 / tol;
     let grid_on_a = pure_a.len() <= pure_b.len();
 
-    let a_positions: Vec<_> = pure_a.iter().map(|&vid| *pool.position(vid)).collect();
-    let b_positions: Vec<_> = pure_b.iter().map(|&vid| *pool.position(vid)).collect();
+    let a_positions: Vec<_> = pure_a.iter().map(|&vid| pool.position(vid)).collect();
+    let b_positions: Vec<_> = pure_b.iter().map(|&vid| pool.position(vid)).collect();
 
     let mut grid: HashMap<GridCell, Vec<usize>> =
         HashMap::with_capacity(usize::min(a_positions.len(), b_positions.len()));

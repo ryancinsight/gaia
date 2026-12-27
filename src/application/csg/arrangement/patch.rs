@@ -134,12 +134,12 @@ fn is_collinear_loop(poly: &[VertexId], pool: &VertexPool) -> bool {
     if n < 3 {
         return true;
     }
-    let p0 = *pool.position(poly[0]);
+    let p0 = pool.position(poly[0]);
     let mut exact_collinear = true;
     'exact: for i in 1..n {
-        let pi = *pool.position(poly[i]);
+        let pi = pool.position(poly[i]);
         for &vj in poly.iter().take(n).skip(i + 1) {
-            let pj = *pool.position(vj);
+            let pj = pool.position(vj);
             if !triangle_is_degenerate_exact(&p0, &pi, &pj) {
                 exact_collinear = false;
                 break 'exact;

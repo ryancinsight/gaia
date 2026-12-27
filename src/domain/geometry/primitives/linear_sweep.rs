@@ -227,7 +227,7 @@ fn build(s: &LinearSweep) -> Result<IndexedMesh, PrimitiveError> {
     // −Y, which is outward at the bottom. At the top it is turned over.
     let outline: Vec<Point3r> = rails
         .iter()
-        .map(|&[bottom, _]| *mesh.vertices.position(bottom))
+        .map(|&[bottom, _]| mesh.vertices.position(bottom))
         .collect();
     let mut triangulator = PolygonTriangulator::default();
     let cap = triangulator.triangulate(&outline);

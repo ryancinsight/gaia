@@ -232,11 +232,11 @@ mod tests {
         let a = pool.position(face.vertices[0]);
         let b = pool.position(face.vertices[1]);
         let c = pool.position(face.vertices[2]);
-        let q = triangle_centroid(a, b, c);
-        let normal = triangle_area_normal::<f64>(a, b, c);
+        let q = triangle_centroid(&a, &b, &c);
+        let normal = triangle_area_normal::<f64>(&a, &b, &c);
         let reversed_normal = Vector3r::new(-normal.x, -normal.y, -normal.z);
 
-        assert_eq!(orient3d(a, b, c, &q), Sign::Zero);
+        assert_eq!(orient3d(&a, &b, &c, &q), Sign::Zero);
         assert!(normal.z > 0.0, "fixture face normal must point outward");
 
         let prepared = prepare_classification_faces(&faces, &pool);

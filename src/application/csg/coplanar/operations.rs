@@ -75,7 +75,7 @@ impl Sheets {
     ) -> Self {
         let (front, back) = faces.into_iter().partition(|face| {
             let [a, b, c] = face.vertices.map(|vertex| pool.position(vertex));
-            triangle_area_normal(a, b, c).dot(basis.normal) > 0.0
+            triangle_area_normal(&a, &b, &c).dot(basis.normal) > 0.0
         });
         Self { front, back }
     }
@@ -125,7 +125,7 @@ pub(crate) fn outlines_cross(
     }
     let ends = sides.iter().flat_map(|&(from, to, _)| [from, to]);
     let points: Vec<[f64; 2]> = ends
-        .map(|vertex| basis.project(pool.position(vertex)))
+        .map(|vertex| basis.project(&pool.position(vertex)))
         .collect();
     let segments: Vec<PlanarEdgeKey> = (0..sides.len()).map(|i| (2 * i, 2 * i + 1)).collect();
     !crossings(&segments, &points, 2.0 * rounding.distance()).is_empty()
@@ -302,7 +302,7 @@ fn arrange(
     let mut corners: Vec<VertexId> = Vec::with_capacity(sides.len());
     let mut welder = SpatialHashWeld2d::new(snap);
     let mut slot_of = |vertex: VertexId, points: &mut Vec<[f64; 2]>| {
-        let slot = welder.insert_or_weld(basis.project(pool.position(vertex)), points);
+        let slot = welder.insert_or_weld(basis.project(&pool.position(vertex)), points);
         if slot == corners.len() {
             corners.push(vertex);
         }
@@ -435,7 +435,7 @@ impl SheetIndex {
             .map(|face| {
                 let [[au, av], [bu, bv], [cu, cv]] = face
                     .vertices
-                    .map(|vertex| basis.project(pool.position(vertex)));
+                    .map(|vertex| basis.project(&pool.position(vertex)));
                 let bounds = aabb2(au, av, bu, bv, cu, cv);
                 (bounds, [au, av, bu, bv, cu, cv], face.region)
             })

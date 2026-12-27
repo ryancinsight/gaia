@@ -17,9 +17,9 @@ pub fn classify_face(
     plane: &PlaneEquation,
 ) -> (FacePlaneClass, [Orientation; 3]) {
     let signs = [
-        plane.classify(pool.position(face.vertices[0])),
-        plane.classify(pool.position(face.vertices[1])),
-        plane.classify(pool.position(face.vertices[2])),
+        plane.classify(&pool.position(face.vertices[0])),
+        plane.classify(&pool.position(face.vertices[1])),
+        plane.classify(&pool.position(face.vertices[2])),
     ];
 
     let any_pos = signs.contains(&Orientation::Positive);
@@ -59,9 +59,9 @@ pub fn clip_face_by_plane(
         FacePlaneClass::Straddling => {
             let vids = face.vertices;
             let positions = [
-                *pool.position(vids[0]),
-                *pool.position(vids[1]),
-                *pool.position(vids[2]),
+                pool.position(vids[0]),
+                pool.position(vids[1]),
+                pool.position(vids[2]),
             ];
             let plane_n = plane.normal_vec();
 
@@ -102,9 +102,9 @@ pub(super) fn split_straddling_face(
 ) -> (Vec<FaceData>, Vec<FaceData>) {
     let vids = face.vertices;
     let positions = [
-        *pool.position(vids[0]),
-        *pool.position(vids[1]),
-        *pool.position(vids[2]),
+        pool.position(vids[0]),
+        pool.position(vids[1]),
+        pool.position(vids[2]),
     ];
     let plane_n = plane.normal_vec();
 

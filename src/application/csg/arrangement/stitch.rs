@@ -252,7 +252,7 @@ pub(crate) fn cdt_fill_loop(
 
     // Project the loop onto its plane via the shared `PlaneBasis` (Newell
     // normal + Gram-Schmidt frame, centred on the loop centroid).
-    let positions: Vec<Point3r> = poly.iter().map(|&v| *pool.position(v)).collect();
+    let positions: Vec<Point3r> = poly.iter().map(|&v| pool.position(v)).collect();
     let Some(basis) = PlaneBasis::from_points_centroid(&positions) else {
         return 0;
     };
@@ -342,7 +342,7 @@ pub(crate) fn ear_clip_fill(
     }
 
     // Project the loop onto its plane via the shared `PlaneBasis`.
-    let positions: Vec<Point3r> = poly.iter().map(|&v| *pool.position(v)).collect();
+    let positions: Vec<Point3r> = poly.iter().map(|&v| pool.position(v)).collect();
     let Some(basis) = PlaneBasis::from_points_centroid(&positions) else {
         return 0; // Degenerate (collinear) polygon — cannot triangulate.
     };

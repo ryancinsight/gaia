@@ -210,7 +210,7 @@ fn collect_split_candidates(
             let mut exact_hit = false;
             let t;
             let dist_metric;
-            if let Some(t_exact) = point_on_segment_exact(pa, pb, pv) {
+            if let Some(t_exact) = point_on_segment_exact(&pa, &pb, &pv) {
                 if t_exact <= SNAP_EDGE_PARAM_EPS || t_exact >= 1.0 - SNAP_EDGE_PARAM_EPS {
                     continue;
                 }
@@ -255,7 +255,7 @@ fn collect_split_candidates(
                 let b = face.vertices[(edge_idx + 1) % 3];
                 let pa = pool.position(a);
                 let pb = pool.position(b);
-                let Some(t_exact) = point_on_segment_exact(pa, pb, pv) else {
+                let Some(t_exact) = point_on_segment_exact(&pa, &pb, &pv) else {
                     continue;
                 };
                 if t_exact <= SNAP_EDGE_PARAM_EPS || t_exact >= 1.0 - SNAP_EDGE_PARAM_EPS {

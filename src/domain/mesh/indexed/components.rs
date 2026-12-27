@@ -107,7 +107,7 @@ impl<T: Scalar> IndexedMesh<T> {
                     let idx = vid.as_usize();
                     nv[k] = if vertex_remap[idx] == unmapped {
                         let new_vid = new_mesh
-                            .add_vertex(*self.vertices.position(vid), *self.vertices.normal(vid));
+                            .add_vertex(self.vertices.position(vid), *self.vertices.normal(vid));
                         vertex_remap[idx] = new_vid.raw();
                         new_vid
                     } else {

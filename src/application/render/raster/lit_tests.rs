@@ -381,7 +381,7 @@ fn a_triangle_soup_matches_the_indexed_mesh_and_frames_can_draw_over() {
     for face in sphere.faces.as_slice() {
         let base = u32::try_from(positions.len()).expect("fits");
         for v in face.vertices {
-            positions.push(*sphere.vertices.position(v));
+            positions.push(sphere.vertices.position(v));
             normals.push(*sphere.vertices.normal(v));
         }
         triangles.push([base, base + 1, base + 2]);

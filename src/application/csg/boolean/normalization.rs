@@ -117,7 +117,7 @@ pub(super) fn denormalize_result(
     let vertex_count = mesh.vertices.len();
     for index in 0..vertex_count {
         let vertex_id = VertexId::from_usize(index);
-        let position = *mesh.vertices.position(vertex_id);
+        let position = mesh.vertices.position(vertex_id);
         mesh.vertices
             .set_position(vertex_id, transform.inverse(position));
     }

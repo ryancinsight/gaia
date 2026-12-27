@@ -40,7 +40,7 @@ pub(super) fn survey<T: Scalar>(
     buffers: &mut Buffers,
     mut outward: impl FnMut(usize, bool),
 ) -> Option<Point3<T>> {
-    let position = |&vertex: &VertexId| *mesh.vertices.position(vertex);
+    let position = |&vertex: &VertexId| mesh.vertices.position(vertex);
     if let [a, b, c, d] = cell.vertex_ids[..] {
         let corners = [a, b, c, d].map(VertexId::from_usize);
         return mean(corners.iter().map(position));

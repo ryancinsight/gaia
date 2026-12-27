@@ -89,20 +89,20 @@ fn per_cell<T: Scalar>(cell_size: T) -> PerMeshLength<T> {
 /// Data stored per vertex — position + surface normal.
 #[derive(Clone, Debug)]
 pub struct VertexData<T: Scalar = f64> {
-    /// Position in 3-D space.
-    pub position: Point3<T>,
+    /// Position in 3-D space, counted in the unit of the pool.
+    pub position: MeshPoint3<T>,
     /// Surface normal (may be zero for interior vertices).
     pub normal: Vector3<T>,
 }
 
 impl<T: Scalar> VertexData<T> {
     /// Create a vertex with explicit position and normal.
-    pub fn new(position: Point3<T>, normal: Vector3<T>) -> Self {
+    pub fn new(position: MeshPoint3<T>, normal: Vector3<T>) -> Self {
         Self { position, normal }
     }
 
     /// Create a vertex with position only (zero normal).
-    pub fn from_position(position: Point3<T>) -> Self {
+    pub fn from_position(position: MeshPoint3<T>) -> Self {
         Self {
             position,
             normal: Vector3::zeros(),
@@ -115,7 +115,7 @@ impl<T: Scalar> VertexData<T> {
     #[must_use = "interpolation returns a new vertex value"]
     pub fn lerp(&self, other: &Self, t: T) -> Self {
         let one_minus_t = <T as eunomia::NumericElement>::ONE - t;
-        let position = Point3::from_coords(
+        let position = MeshPoint3::from_coords(
             *self.position.coords() * one_minus_t + *other.position.coords() * t,
         );
         let n = self.normal * one_minus_t + other.normal * t;
@@ -491,8 +491,7 @@ impl<T: Scalar> VertexPool<T> {
             return;
         }
         for vertex in &mut self.vertices {
-            vertex.position =
-                untyped_point(current.convert_point(mesh_point(&vertex.position), unit));
+            vertex.position = current.convert_point(vertex.position, unit);
         }
         self.rescale_spatial_hash(<T as Scalar>::from_f64(current.convert(1.0, unit)));
     }
@@ -521,8 +520,8 @@ impl<T: Scalar> VertexPool<T> {
     /// distance-squared is ≤ `tol_sq`. If none found, inserts a new vertex.
     pub fn insert_or_weld(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         self.sync_spatial_hash();
-        let point = mesh_point(&position);
-        let key = CellKey::from_point(point, self.inv_cell_size);
+        let position = mesh_point(&position);
+        let key = CellKey::from_point(position, self.inv_cell_size);
 
         if let Some(tol_sq) = self.tolerance_sq {
             // Tolerance-based mode: search 27-neighbour cells.
@@ -542,7 +541,7 @@ impl<T: Scalar> VertexPool<T> {
                         if let Some(indices) = self.spatial_hash.get(&nk) {
                             for &idx in indices {
                                 let v = &self.vertices[idx as usize];
-                                let d = mesh_point(&v.position).distance_squared(point);
+                                let d = v.position.distance_squared(position);
                                 if d <= best_dist_sq {
                                     best_dist_sq = d;
                                     best_id = Some(idx);
@@ -577,7 +576,8 @@ impl<T: Scalar> VertexPool<T> {
     /// queues behind them (see [`Self::insert_unique_deferred`]).
     pub fn insert_unique(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         let idx = VertexId::raw_from_usize(self.vertices.len());
-        let key = CellKey::from_point(mesh_point(&position), self.inv_cell_size);
+        let position = mesh_point(&position);
+        let key = CellKey::from_point(position, self.inv_cell_size);
         self.vertices.push(VertexData::new(position, normal));
         if self.hashed + 1 == self.vertices.len() {
             self.hash_vertex(key, idx);
@@ -597,7 +597,8 @@ impl<T: Scalar> VertexPool<T> {
     /// vertex exactly as eager hashing would have placed it.
     pub fn insert_unique_deferred(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         let idx = VertexId::raw_from_usize(self.vertices.len());
-        self.vertices.push(VertexData::new(position, normal));
+        self.vertices
+            .push(VertexData::new(mesh_point(&position), normal));
         VertexId::new(idx)
     }
 
@@ -620,8 +621,7 @@ impl<T: Scalar> VertexPool<T> {
             self.spatial_hash.reserve(len - self.hashed);
         }
         for index in self.hashed..len {
-            let position = mesh_point(&self.vertices[index].position);
-            let key = CellKey::from_point(position, self.inv_cell_size);
+            let key = CellKey::from_point(self.vertices[index].position, self.inv_cell_size);
             self.hash_vertex(key, VertexId::raw_from_usize(index));
         }
         self.hashed = len;
@@ -651,8 +651,8 @@ impl<T: Scalar> VertexPool<T> {
     /// [`Self::mesh_position`] is the same position as a length on each axis.
     #[must_use]
     #[inline]
-    pub fn position(&self, id: VertexId) -> &Point3<T> {
-        &self.vertices[id.as_usize()].position
+    pub fn position(&self, id: VertexId) -> Point3<T> {
+        untyped_point(self.mesh_position(id))
     }
 
     /// Get vertex position by ID, in the [unit of the pool](Self::length_unit).
@@ -673,7 +673,7 @@ impl<T: Scalar> VertexPool<T> {
     #[must_use]
     #[inline]
     pub fn mesh_position(&self, id: VertexId) -> MeshPoint3<T> {
-        mesh_point(&self.vertices[id.as_usize()].position)
+        self.vertices[id.as_usize()].position
     }
 
     /// Get vertex normal by ID.
@@ -707,13 +707,13 @@ impl<T: Scalar> VertexPool<T> {
     /// Iterate over all vertex positions, in the [unit of the pool](Self::length_unit).
     #[inline]
     pub fn mesh_positions(&self) -> impl Iterator<Item = MeshPoint3<T>> + '_ {
-        self.vertices.iter().map(|v| mesh_point(&v.position))
+        self.vertices.iter().map(|v| v.position)
     }
 
     /// Iterate over all vertex positions, as bare numbers.
     #[inline]
-    pub fn positions(&self) -> impl Iterator<Item = &Point3<T>> {
-        self.vertices.iter().map(|v| &v.position)
+    pub fn positions(&self) -> impl Iterator<Item = Point3<T>> + '_ {
+        self.vertices.iter().map(|v| untyped_point(v.position))
     }
 
     /// Return the exact weld grid cell size.
@@ -733,7 +733,7 @@ impl<T: Scalar> VertexPool<T> {
     /// Exclusively intended for post-processing topological relaxation (e.g., Laplacian
     /// surface smoothing) where the spatial hash coherence is no longer required.
     pub fn set_position(&mut self, id: VertexId, new_pos: Point3<T>) {
-        self.vertices[id.as_usize()].position = new_pos;
+        self.vertices[id.as_usize()].position = mesh_point(&new_pos);
     }
 
     /// Rescale the spatial index when every stored position is multiplied by

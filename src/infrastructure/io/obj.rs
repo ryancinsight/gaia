@@ -185,7 +185,7 @@ pub fn read_obj_in<R: Read>(reader: R, unit: LengthUnit) -> MeshResult<IndexedMe
                         mesh.vertices.set_normal(id, normal);
                     }
                     ids.push(id);
-                    face_positions.push(*mesh.vertices.position(id));
+                    face_positions.push(mesh.vertices.position(id));
                 }
                 if ids.len() < 3 {
                     return Err(MeshError::Other(format!(

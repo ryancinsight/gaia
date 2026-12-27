@@ -103,13 +103,13 @@ fn find_best_boundary_to_interior_pair(
         }
         let ip = mesh.vertices.position(ivid);
         igrid
-            .entry(GridCell::from_point(ip, inv_pvt))
+            .entry(GridCell::from_point(&ip, inv_pvt))
             .or_default()
             .push(ivid);
     }
     for &bvid in bv {
         let bp = mesh.vertices.position(bvid);
-        let cell = GridCell::from_point(bp, inv_pvt);
+        let cell = GridCell::from_point(&bp, inv_pvt);
         for nb_cell in cell.neighborhood_27() {
             let Some(cell_verts) = igrid.get(&nb_cell) else {
                 continue;
@@ -165,7 +165,7 @@ fn select_best_boundary_merge_candidate(
     let mut bv: Vec<VertexId> = boundary_verts.iter().copied().collect();
     bv.sort_unstable();
     let bv_pos: Vec<leto::geometry::Point3<f64>> =
-        bv.iter().map(|&v| *mesh.vertices.position(v)).collect();
+        bv.iter().map(|&v| mesh.vertices.position(v)).collect();
 
     let mut best = find_best_boundary_pair(&bv, &bv_pos, tol, skip_pairs);
     if best.is_none() {
@@ -421,7 +421,7 @@ fn assemble_merged_mesh(mesh: &mut IndexedMesh, dedup: &[u32]) {
     let mut new_pool = mesh.vertices.empty_clone();
     for &old_id in &referenced_ids {
         let vertex_id = VertexId(old_id);
-        let position = *mesh.vertices.position(vertex_id);
+        let position = mesh.vertices.position(vertex_id);
         let normal = *mesh.vertices.normal(vertex_id);
         let new_id = new_pool.insert_unique(position, normal);
         old_to_new[usize::try_from(old_id).expect("vertex id fits in usize")] = new_id.0;
@@ -503,7 +503,7 @@ pub(super) fn merge_coincident_vertices(mesh: &mut IndexedMesh) {
     let eps_sq = eps * eps;
     let inv_eps = 1.0 / eps;
     let positions: Vec<leto::geometry::Point3<f64>> = (0..n)
-        .map(|i| *mesh.vertices.position(VertexId::from_usize(i)))
+        .map(|i| mesh.vertices.position(VertexId::from_usize(i)))
         .collect();
     let dedup = find_coincident_vertex_classes(&positions, eps_sq, inv_eps);
     assemble_merged_mesh(mesh, &dedup);

@@ -144,7 +144,7 @@ pub(super) fn split_figure8_pinch_vertices(mesh: &mut IndexedMesh) -> usize {
         }
 
         // Split: duplicate vertex for each additional component.
-        let pos = *mesh.vertices.position(v);
+        let pos = mesh.vertices.position(v);
         let normal = *mesh.vertices.normal(v);
         for component in components.iter().skip(1) {
             let new_v = mesh.add_vertex_unique(pos, normal);
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(mesh.faces.get(FaceId::from_usize(0)).vertices[0], v);
         let split_v = mesh.faces.get(FaceId::from_usize(1)).vertices[0];
         assert_ne!(split_v, v);
-        assert_eq!(*mesh.vertices.position(split_v), *mesh.vertices.position(v));
+        assert_eq!(mesh.vertices.position(split_v), mesh.vertices.position(v));
     }
 
     /// A single connected fan never splits: the link has one component and

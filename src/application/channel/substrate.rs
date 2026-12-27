@@ -140,8 +140,8 @@ impl SubstrateBuilder {
         // VertexPool assigns sequential IDs 0..N in insertion order.
         // IndexedMesh::add_vertex also assigns sequential IDs — so face vertex
         // references from the pool are valid in the new mesh.
-        for (_, vdata) in pool.iter() {
-            mesh.add_vertex(vdata.position, vdata.normal);
+        for (id, vdata) in pool.iter() {
+            mesh.add_vertex(pool.position(id), vdata.normal);
         }
         for face in &faces {
             mesh.add_face_with_region(

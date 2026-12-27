@@ -173,12 +173,12 @@ impl MeshValidator {
             let b = vertex_pool.position(face.vertices[1]);
             let c = vertex_pool.position(face.vertices[2]);
 
-            let ar = triangle::aspect_ratio_native(a, b, c);
-            let er = triangle::edge_length_ratio_native(a, b, c);
+            let ar = triangle::aspect_ratio_native(&a, &b, &c);
+            let er = triangle::edge_length_ratio_native(&a, &b, &c);
             // Compute all three angles once, derive min, max, and skewness from
             // that single result — avoids 2x redundant normalize passes that
             // would occur by calling min_angle + equiangle_skewness separately.
-            let angles = triangle_angles(a, b, c);
+            let angles = triangle_angles(&a, &b, &c);
             let max_a = angles
                 .iter()
                 .copied()

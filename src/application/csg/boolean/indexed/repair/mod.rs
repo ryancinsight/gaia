@@ -33,8 +33,8 @@ fn uf_find(parent: &mut [u32], mut x: u32) -> u32 {
 #[inline]
 fn face_normal_of(face: &FaceData, vertices: &VertexPool) -> Option<leto::geometry::Vector3<f64>> {
     crate::domain::geometry::normal::triangle_normal(
-        vertices.position(face.vertices[0]),
-        vertices.position(face.vertices[1]),
-        vertices.position(face.vertices[2]),
+        &vertices.position(face.vertices[0]),
+        &vertices.position(face.vertices[1]),
+        &vertices.position(face.vertices[2]),
     )
 }

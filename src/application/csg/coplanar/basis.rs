@@ -137,7 +137,7 @@ pub(crate) fn basis_of_largest(
 ) -> Option<PlaneBasis> {
     let mut largest = (0.0, None);
     for face in faces {
-        let corners = face.vertices.map(|vertex| *pool.position(vertex));
+        let corners = face.vertices.map(|vertex| pool.position(vertex));
         let area = triangle_area_normal(&corners[0], &corners[1], &corners[2]).norm_squared();
         if area > largest.0 {
             largest = (area, Some(corners));
@@ -157,12 +157,12 @@ pub(crate) fn detect_flat_plane<'a>(
     rounding: InputRounding,
 ) -> Option<PlaneBasis> {
     let corners = |face: &FaceData| face.vertices.map(|vertex| pool.position(vertex));
-    let plane = faces.clone().map(corners).find(|&[a, b, c]| {
+    let plane = faces.clone().map(corners).find(|[a, b, c]| {
         !triangle_is_degenerate_exact(a, b, c) && rounding.spans_plane([a, b, c])
     })?;
     let flat = faces.clone().all(|face| {
         rounding
-            .sides(plane, corners(face))
+            .sides(plane.each_ref(), corners(face).each_ref())
             .iter()
             .all(|side| side.is_degenerate())
     });

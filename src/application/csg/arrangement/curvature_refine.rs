@@ -333,9 +333,9 @@ fn apply_centroid_splits(
         let [v0, v1, v2] = face.vertices;
         let region = face.region;
 
-        let p0 = *pool.position(v0);
-        let p1 = *pool.position(v1);
-        let p2 = *pool.position(v2);
+        let p0 = pool.position(v0);
+        let p1 = pool.position(v1);
+        let p2 = pool.position(v2);
 
         let centroid_pos = leto::geometry::Point3::new(
             (p0.x + p1.x + p2.x) / 3.0,

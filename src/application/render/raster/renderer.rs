@@ -333,9 +333,9 @@ impl Renderer {
         for face in mesh.faces.as_slice() {
             stats.faces_considered += 1;
             let [ia, ib, ic] = face.vertices;
-            let pa = *mesh.vertices.position(ia);
-            let pb = *mesh.vertices.position(ib);
-            let pc = *mesh.vertices.position(ic);
+            let pa = mesh.vertices.position(ia);
+            let pb = mesh.vertices.position(ib);
+            let pc = mesh.vertices.position(ic);
 
             let raw_normal = (pb - pa).cross(pc - pa);
             let normal_len = raw_normal.norm();
@@ -668,9 +668,9 @@ pub fn pick_mesh(
     let mut best_t = far;
     for (face_index, face) in mesh.faces.as_slice().iter().enumerate() {
         let [ia, ib, ic] = face.vertices;
-        let v0 = *mesh.vertices.position(ia);
-        let v1 = *mesh.vertices.position(ib);
-        let v2 = *mesh.vertices.position(ic);
+        let v0 = mesh.vertices.position(ia);
+        let v1 = mesh.vertices.position(ib);
+        let v2 = mesh.vertices.position(ic);
         let e1 = v1 - v0;
         let e2 = v2 - v0;
         let h = dir.cross(e2);

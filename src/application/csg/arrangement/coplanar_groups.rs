@@ -205,7 +205,7 @@ pub(crate) fn process_coplanar_groups(
         let mut seam_vids: Vec<VertexId> = seam_vids.into_iter().collect();
         seam_vids.sort_unstable();
         let seam_positions: Vec<Point3r> =
-            seam_vids.iter().map(|&vid| *pool.position(vid)).collect();
+            seam_vids.iter().map(|&vid| pool.position(vid)).collect();
 
         for &i in a_idxs {
             used_plane_a_faces.insert(i);
@@ -258,9 +258,9 @@ fn basis_from_group(
 ) -> Option<PlaneBasis> {
     if let Some(&rep_idx) = rep_a_by_group.get(&group_id) {
         let rep_face = faces_a.get(rep_idx)?;
-        let a = *pool.position(rep_face.vertices[0]);
-        let b = *pool.position(rep_face.vertices[1]);
-        let c = *pool.position(rep_face.vertices[2]);
+        let a = pool.position(rep_face.vertices[0]);
+        let b = pool.position(rep_face.vertices[1]);
+        let c = pool.position(rep_face.vertices[2]);
         if let Some(basis) = PlaneBasis::from_triangle(&a, &b, &c) {
             return Some(basis);
         }
