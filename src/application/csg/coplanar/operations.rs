@@ -39,6 +39,7 @@ use crate::application::csg::arrangement::planar::{
 };
 use crate::application::csg::boolean::BooleanOp;
 use crate::application::csg::clip::polygon2d::cdt::SpatialHashWeld2d;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::intersect::SnapSegment;
 use crate::application::delaunay::dim2::triangulation::triangle::{TriangleId, GHOST_TRIANGLE};
 use crate::application::delaunay::dim2::triangulation::DelaunayTriangulation;
@@ -108,6 +109,26 @@ pub(crate) fn boolean_flat(
         })
         .collect();
     boolean_in_plane(op, &sheets, &[], basis, pool, |_, _| false)
+}
+
+/// Whether the outlines of flat operands cross, by more than their rounding. Two
+/// operands whose outlines do overlap, and each has a part outside of the other.
+pub(crate) fn outlines_cross(
+    operands: &[Vec<FaceData>],
+    basis: &PlaneBasis,
+    pool: &VertexPool,
+    rounding: InputRounding,
+) -> bool {
+    let mut sides = Vec::new();
+    for faces in operands {
+        outline(faces, &mut sides);
+    }
+    let ends = sides.iter().flat_map(|&(from, to, _)| [from, to]);
+    let points: Vec<[f64; 2]> = ends
+        .map(|vertex| basis.project(pool.position(vertex)))
+        .collect();
+    let segments: Vec<PlanarEdgeKey> = (0..sides.len()).map(|i| (2 * i, 2 * i + 1)).collect();
+    !crossings(&segments, &points, 2.0 * rounding.distance()).is_empty()
 }
 
 /// The faces that the Boolean of solids has in the plane of `basis`.

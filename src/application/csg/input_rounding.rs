@@ -52,6 +52,11 @@ impl InputRounding {
     /// The coordinates are meant as they are stored.
     pub(crate) const NONE: Self = Self(0.0);
 
+    /// Corners that may be off by `distance`, for another reason than rounding.
+    pub(crate) fn of_distance(distance: f64) -> Self {
+        Self(distance)
+    }
+
     /// Rounding of coordinates whose absolute values are at most `largest`.
     pub(crate) fn of_coordinates_up_to(largest: f64) -> Self {
         Self(Self::ROUNDINGS * f64::EPSILON * largest)
@@ -163,12 +168,17 @@ impl InputRounding {
     }
 
     /// Whether two triangles lie in one plane, and span it.
+    ///
+    /// Displacements that put all six corners in one plane put those of each triangle in
+    /// the plane of the other, so both have to be possible. One is not enough: the
+    /// plane of a needle can be turned about its long side to go through almost any
+    /// corner, and would link the faces on both sides of an edge.
     pub(crate) fn are_coplanar(self, a: [&Point3r; 3], b: [&Point3r; 3]) -> bool {
         let on_plane = |plane, triangle| {
             let sides = self.sides(plane, triangle);
             sides.into_iter().all(Orientation::is_degenerate)
         };
-        (on_plane(a, b) || on_plane(b, a)) && self.spans_plane(a) && self.spans_plane(b)
+        self.spans_plane(a) && on_plane(a, b) && on_plane(b, a) && self.spans_plane(b)
     }
 }
 

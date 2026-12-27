@@ -195,3 +195,62 @@ fn a_result_without_volume_is_reported_as_empty() {
     let volume = round.signed_volume();
     check(&round, &round, [volume, volume, 0.0]);
 }
+
+/// The tool of #407, 1.2e-4 thick, goes through the block, and what they have in common
+/// is a slab of 2.4e-4. Its two sides are closer than the distance within which corners
+/// are welded, so it is lost, but it is not empty. Without the overlap it is.
+#[test]
+fn a_part_that_was_lost_is_not_reported_as_empty() {
+    let half = 2.0_f64.powi(-14);
+    let tool = |bottom: f64, top: f64| {
+        Cube {
+            origin: Point3::new(0.5, -0.5, bottom),
+            width: 1.0,
+            height: 3.0,
+            depth: top - bottom,
+        }
+        .build()
+        .expect("a plate")
+    };
+    let block = cube([0.0; 3], 2.0);
+    let inside = csg_boolean(
+        BooleanOp::Intersection,
+        &block,
+        &tool(1.0 - half, 1.0 + half),
+    );
+    match inside {
+        Ok(slab) => assert!((slab.signed_volume() - 4.0 * half).abs() < 1e-9),
+        Err(error) => assert!(matches!(error, MeshError::NotWatertight { count: 0 })),
+    }
+    let on_top = csg_boolean(
+        BooleanOp::Intersection,
+        &block,
+        &tool(2.0, 2.0 + 2.0 * half),
+    );
+    assert!(matches!(on_top, Err(MeshError::EmptyBooleanResult { .. })));
+
+    // A cube smaller than the weld distance, across a face of the block and next to it.
+    let speck = |x: f64| csg_boolean(BooleanOp::Intersection, &block, &cube([x, 1.0, 1.0], 5e-5));
+    match speck(2.0 - 2e-5) {
+        Ok(mesh) => assert!((mesh.signed_volume() - 2e-5 * 25e-10).abs() < 1e-15),
+        Err(error) => assert!(matches!(error, MeshError::NotWatertight { count: 0 })),
+    }
+    let error = speck(2.1).err();
+    assert!(matches!(error, Some(MeshError::EmptyBooleanResult { .. })));
+
+    // Blocks that overlap by less than the weld distance, with corners in common once
+    // welded and without.
+    for (y, size) in [(0.0, 2.0), (0.5, 1.0)] {
+        let behind = |x| cube([x, y, y], size);
+        let overlapping = csg_boolean(BooleanOp::Intersection, &block, &behind(2.0 - 1e-5));
+        match overlapping {
+            Ok(slab) => assert!((slab.signed_volume() - 1e-5 * size * size).abs() < 1e-9),
+            Err(error) => assert!(matches!(error, MeshError::NotWatertight { count: 0 })),
+        }
+        let touching = csg_boolean(BooleanOp::Intersection, &block, &behind(2.0));
+        assert!(matches!(
+            touching,
+            Err(MeshError::EmptyBooleanResult { .. })
+        ));
+    }
+}

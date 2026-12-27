@@ -522,12 +522,85 @@ fn planes_near_the_bound_are_shared_or_not_as_a_whole() {
                     let context = format!("{op:?} of {a:?} and {b:?}, {roundings} times {side}");
                     let got = match csg_boolean(op, &far, &near) {
                         Ok(mesh) => mesh.signed_volume(),
-                        Err(MeshError::EmptyBooleanResult { .. }) => 0.0,
+                        // A count of 0 tells of a part thinner than the weld distance.
+                        Err(
+                            MeshError::EmptyBooleanResult { .. }
+                            | MeshError::NotWatertight { count: 0 },
+                        ) => 0.0,
                         Err(error) => panic!("{context}: {error}"),
                     };
                     let bound = 1e-9 + 200.0 * gap;
                     assert!(
                         (got - expected).abs() < bound,
+                        "{context}: {got}, not {expected}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A block whose top has a corner next to its front edge, and with it a needle that is
+/// 4e-12 wide or more. A smaller block has its front and its top in the same planes, or
+/// stands on the top. The plane of a needle goes through any corner up to rounding if it
+/// is turned about its long side, and made one plane of the front and the top.
+#[test]
+fn a_needle_at_an_edge_does_not_join_the_planes_there() {
+    let corners = |low: [f64; 3], high: [f64; 3]| {
+        [0, 1, 2, 3, 4, 5, 6, 7]
+            .map(|i: usize| [0, 1, 2].map(|k| if i >> k & 1 == 1 { high[k] } else { low[k] }))
+    };
+    let sides = [
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+        [0, 2, 3, 1],
+    ];
+    let block = |size: [f64; 3], width: f64| {
+        let mut mesh = MeshBuilder::<f64>::with_cell_size(1e-15);
+        let corner = corners([0.0; 3], size).map(|[x, y, z]| mesh.vertex_xyz(x, y, z));
+        for [a, b, c, d] in sides {
+            mesh.triangle(corner[a], corner[b], corner[c]);
+            mesh.triangle(corner[a], corner[c], corner[d]);
+        }
+        let next_to_edge = mesh.vertex_xyz(0.5 * size[0], width, size[2]);
+        for [a, b] in [[4, 5], [5, 7], [7, 6], [6, 4]] {
+            mesh.triangle(corner[a], corner[b], next_to_edge);
+        }
+        mesh.build()
+    };
+    let small = |low: [f64; 3], size: [f64; 3]| {
+        Cube {
+            origin: Point3::new(low[0], low[1], low[2]),
+            width: size[0],
+            height: size[1],
+            depth: size[2],
+        }
+        .build()
+        .expect("a block")
+    };
+    let whole = [0.9, 0.75, 0.8];
+    let volume = |size: [f64; 3]| size.iter().product::<f64>();
+    for width in [4e-12, 6e-12, 1e-11, 4e-11, 1e-10] {
+        let large = block(whole, width);
+        for part in [[0.2, 0.15, 0.25], [0.05, 0.06, 0.04], [0.01, 0.012, 0.008]] {
+            for x in [0.05, 0.2] {
+                let within = small([x, 0.0, whole[2] - part[2]], part);
+                let on_top = small([x, 0.0, whole[2]], part);
+                for (op, other, expected) in [
+                    (BooleanOp::Union, &within, volume(whole)),
+                    (BooleanOp::Intersection, &within, volume(part)),
+                    (BooleanOp::Difference, &within, volume(whole) - volume(part)),
+                    (BooleanOp::Union, &on_top, volume(whole) + volume(part)),
+                    (BooleanOp::Difference, &on_top, volume(whole)),
+                ] {
+                    let context = format!("{op:?} with a needle of {width}, {part:?} at {x}");
+                    let mesh = csg_boolean(op, &large, other)
+                        .unwrap_or_else(|error| panic!("{context}: {error}"));
+                    let got = mesh.signed_volume();
+                    assert!(
+                        (got - expected).abs() < 1e-9,
                         "{context}: {got}, not {expected}"
                     );
                 }

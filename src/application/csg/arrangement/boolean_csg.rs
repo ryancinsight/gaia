@@ -9,7 +9,7 @@ use crate::application::csg::arrangement::propagate::propagate_seam_vertices_unt
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
 use crate::application::csg::arrangement::shared_planes::SharedPlanes;
 use crate::application::csg::boolean::containment::boolean_of_separate_surfaces;
-use crate::application::csg::coplanar::{boolean_flat, detect_flat_plane};
+use crate::application::csg::coplanar::{boolean_flat, detect_flat_plane, outlines_cross};
 use crate::application::csg::corefine::build_seam_vertex_map;
 use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::intersect::{meet_rounded, FaceContact, SnapSegment};
@@ -60,7 +60,51 @@ pub fn csg_boolean(
     pool: &mut VertexPool,
 ) -> MeshResult<Vec<FaceData>> {
     let rounding = InputRounding::of_faces(meshes, pool);
-    csg_boolean_with_policy(op, meshes, pool, rounding, true)
+    let arranged = csg_boolean_with_policy(op, meshes, pool, rounding, true);
+    if arranged.faces.is_empty() {
+        return Err(arranged.if_empty.error(op, false));
+    }
+    Ok(arranged.faces)
+}
+
+/// The faces of a Boolean before any repair.
+pub(crate) struct Arranged {
+    pub(crate) faces: Vec<FaceData>,
+    /// What it means if no face is left now, or after the repair.
+    pub(crate) if_empty: IfEmpty,
+}
+
+/// What a result without faces says about the solids.
+///
+/// Corners within the weld distance are one, so a part of the result thinner than that
+/// can vanish. Whether the operands have no such part is known from their faces as
+/// they were compared before that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum IfEmpty {
+    /// The result is empty: the surfaces are apart, and no shell is part of it.
+    Empty,
+    /// The surfaces are close but do not cross, so the result is empty if the operands
+    /// have been compared as they are.
+    EmptyIfUnmoved,
+    /// There is something, or for more than two operands there can be: surfaces cross,
+    /// or a shell is part of the result.
+    Lost,
+}
+
+impl IfEmpty {
+    /// The error for a result without faces. `moved` tells that corners of the operands
+    /// have been welded that are further apart than their rounding.
+    pub(crate) fn error(self, op: BooleanOp, moved: bool) -> MeshError {
+        if self == Self::Empty || self == Self::EmptyIfUnmoved && !moved {
+            return MeshError::EmptyBooleanResult {
+                op: format!("{op:?}"),
+            };
+        }
+        tracing::warn!(
+            "the {op:?} has no faces, but it may have a part thinner than the weld distance"
+        );
+        MeshError::NotWatertight { count: 0 }
+    }
 }
 
 pub(crate) fn csg_boolean_unfinalized(
@@ -68,7 +112,7 @@ pub(crate) fn csg_boolean_unfinalized(
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
     rounding: InputRounding,
-) -> MeshResult<Vec<FaceData>> {
+) -> Arranged {
     csg_boolean_with_policy(op, meshes, pool, rounding, false)
 }
 
@@ -78,12 +122,16 @@ fn csg_boolean_with_policy(
     pool: &mut VertexPool,
     rounding: InputRounding,
     finalize_faces: bool,
-) -> MeshResult<Vec<FaceData>> {
+) -> Arranged {
     match meshes {
-        [] => Err(MeshError::EmptyBooleanResult {
-            op: "BooleanUnion".to_string(),
-        }),
-        [mesh] => Ok(mesh.clone()),
+        [] => Arranged {
+            faces: Vec::new(),
+            if_empty: IfEmpty::Empty,
+        },
+        [mesh] => Arranged {
+            faces: mesh.clone(),
+            if_empty: IfEmpty::Empty,
+        },
         _ => execute_generalized_boolean(op, meshes, pool, rounding, finalize_faces),
     }
 }
@@ -96,23 +144,18 @@ fn execute_generalized_boolean(
     pool: &mut VertexPool,
     rounding: InputRounding,
     finalize_faces: bool,
-) -> MeshResult<Vec<FaceData>> {
-    let flat = detect_flat_plane(meshes.iter().flatten(), pool, rounding)
-        .and_then(|basis| boolean_flat(op, meshes, &basis, pool));
-    let result = flat
-        .unwrap_or_else(|| execute_arrangement_pass(op, meshes, pool, rounding, finalize_faces));
-    non_empty_result(op, result)
-}
-
-#[inline]
-fn non_empty_result(op: BooleanOp, result: Vec<FaceData>) -> MeshResult<Vec<FaceData>> {
-    if result.is_empty() {
-        Err(MeshError::EmptyBooleanResult {
-            op: format!("{op:?}"),
-        })
-    } else {
-        Ok(result)
+) -> Arranged {
+    if let Some(basis) = detect_flat_plane(meshes.iter().flatten(), pool, rounding)
+        && let Some(faces) = boolean_flat(op, meshes, &basis, pool)
+    {
+        let if_empty = if faces.is_empty() && !outlines_cross(meshes, &basis, pool, rounding) {
+            IfEmpty::EmptyIfUnmoved
+        } else {
+            IfEmpty::Lost
+        };
+        return Arranged { faces, if_empty };
     }
+    execute_arrangement_pass(op, meshes, pool, rounding, finalize_faces)
 }
 
 /// Two faces of different meshes that hold a part of an edge of one of them, and those
@@ -128,17 +171,22 @@ fn cut(pair: &BooleanCandidatePair, segment: SnapSegment, segs: &mut [Vec<Vec<Sn
     segs[pair.mesh_b][pair.face_b].push(segment);
 }
 
-/// Sort the pairs by how `meet` finds that their faces meet.
+/// Sort the pairs by how `meet` finds that their faces meet. Returns the contacts along
+/// edges, and whether faces cross.
 fn meet_pairs(
     pairs: &[BooleanCandidatePair],
     meet: impl Fn(&BooleanCandidatePair) -> FaceContact,
     segs: &mut [Vec<Vec<SnapSegment>>],
     coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
-) -> Vec<EdgeContact> {
+) -> (Vec<EdgeContact>, bool) {
     let mut along_edges = Vec::new();
+    let mut crossing = false;
     for pair in pairs {
         match meet(pair) {
-            FaceContact::Cut(segment) => cut(pair, segment, segs),
+            FaceContact::Cut(segment) => {
+                crossing = true;
+                cut(pair, segment, segs);
+            }
             FaceContact::Coplanar => {
                 coplanar_pairs.push((pair.mesh_a, pair.face_a, pair.mesh_b, pair.face_b));
             }
@@ -146,10 +194,11 @@ fn meet_pairs(
             FaceContact::Apart => {}
         }
     }
-    along_edges
+    (along_edges, crossing)
 }
 
-/// Classify broad-phase face-pair hits into seam segments and coplanar pairs.
+/// Classify broad-phase face-pair hits into seam segments and coplanar pairs. Returns
+/// whether any faces cross each other, and not only touch.
 fn collect_pair_intersections(
     pairs: &[BooleanCandidatePair],
     meshes: &[Vec<FaceData>],
@@ -157,23 +206,23 @@ fn collect_pair_intersections(
     rounding: InputRounding,
     segs: &mut [Vec<Vec<SnapSegment>>],
     coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
-) {
+) -> bool {
     let meet = |pair: &BooleanCandidatePair| {
         let fa = &meshes[pair.mesh_a][pair.face_a];
         let fb = &meshes[pair.mesh_b][pair.face_b];
         meet_rounded(fa, pool, fb, pool, rounding)
     };
-    let mut along_edges = meet_pairs(pairs, meet, segs, coplanar_pairs);
+    let (mut along_edges, mut crossing) = meet_pairs(pairs, meet, segs, coplanar_pairs);
     if coplanar_pairs.is_empty() && along_edges.is_empty() {
-        return;
+        return crossing;
     }
     if let Some(planes) = SharedPlanes::in_doubt(pairs, coplanar_pairs, meshes, pool, rounding) {
         segs.iter_mut().flatten().for_each(Vec::clear);
         coplanar_pairs.clear();
-        along_edges = meet_pairs(pairs, |pair| planes.meet(pair), segs, coplanar_pairs);
+        (along_edges, crossing) = meet_pairs(pairs, |pair| planes.meet(pair), segs, coplanar_pairs);
     }
     if along_edges.is_empty() {
-        return;
+        return crossing;
     }
 
     // An edge in the plane of a face is a cut, unless the face on its other side
@@ -203,6 +252,7 @@ fn collect_pair_intersections(
             cut(&pair, segment, segs);
         }
     }
+    crossing
 }
 
 /// Compute a bounding box per mesh, expanded by a scale-relative margin to
@@ -229,27 +279,23 @@ fn build_expanded_mesh_aabbs(
     mesh_aabbs
 }
 
-fn execute_arrangement_pass(
-    op: BooleanOp,
+/// The faces of different meshes whose bounds meet once they are grown by `reach`.
+fn candidate_pairs(
     meshes: &[Vec<FaceData>],
-    pool: &mut VertexPool,
-    rounding: InputRounding,
-    finalize_faces: bool,
-) -> Vec<FaceData> {
-    let n_meshes = meshes.len();
-    let mesh_aabbs = build_expanded_mesh_aabbs(meshes, pool, rounding);
-
-    let total_face_count: usize = meshes.iter().map(Vec::len).sum();
+    mesh_aabbs: &[Aabb],
+    pool: &VertexPool,
+    reach: InputRounding,
+) -> Vec<BooleanCandidatePair> {
     let mut pairs = Vec::with_capacity(estimate_candidate_pair_capacity(meshes));
     let face_aabb = |face: &FaceData| {
         let mut aabb = Aabb::empty();
         for &vertex in &face.vertices {
             aabb.expand(pool.position(vertex));
         }
-        rounding.grow(aabb)
+        reach.grow(aabb)
     };
-    for i in 0..n_meshes {
-        let partners: Vec<usize> = ((i + 1)..n_meshes)
+    for i in 0..meshes.len() {
+        let partners: Vec<usize> = ((i + 1)..meshes.len())
             .filter(|&j| mesh_aabbs[i].intersects(&mesh_aabbs[j]))
             .collect();
 
@@ -295,13 +341,28 @@ fn execute_arrangement_pass(
     // seam propagation and coplanar grouping, so canonicalize the complete
     // key before any stateful narrow-phase work.
     pairs.sort_unstable_by_key(|pair| (pair.mesh_a, pair.face_a, pair.mesh_b, pair.face_b));
+    pairs
+}
+
+fn execute_arrangement_pass(
+    op: BooleanOp,
+    meshes: &[Vec<FaceData>],
+    pool: &mut VertexPool,
+    rounding: InputRounding,
+    finalize_faces: bool,
+) -> Arranged {
+    let n_meshes = meshes.len();
+    let mesh_aabbs = build_expanded_mesh_aabbs(meshes, pool, rounding);
+
+    let total_face_count: usize = meshes.iter().map(Vec::len).sum();
+    let pairs = candidate_pairs(meshes, &mesh_aabbs, pool, rounding);
 
     // ── Phase 2: Narrow Segment Intersect ───────────────────────────────────────────
     let mut segs: Vec<Vec<Vec<SnapSegment>>> =
         meshes.iter().map(|m| vec![Vec::new(); m.len()]).collect();
     let coplanar_pair_capacity = pairs.len().min(total_face_count);
     let mut coplanar_pairs = Vec::with_capacity(coplanar_pair_capacity);
-    collect_pair_intersections(
+    let crossing = collect_pair_intersections(
         &pairs,
         meshes,
         pool,
@@ -310,7 +371,20 @@ fn execute_arrangement_pass(
         &mut coplanar_pairs,
     );
     if coplanar_pairs.is_empty() && segs.iter().flatten().all(Vec::is_empty) {
-        return boolean_of_separate_surfaces(op, meshes, &mesh_aabbs, &pairs, pool);
+        let faces = boolean_of_separate_surfaces(op, meshes, &mesh_aabbs, &pairs, pool);
+        let if_empty = if faces.is_empty() {
+            // Welding may have parted surfaces that are within its distance.
+            let weld = pool.tolerance().unwrap_or_else(|| pool.cell_size());
+            let reach = InputRounding::of_distance(weld);
+            if candidate_pairs(meshes, &mesh_aabbs, pool, reach).is_empty() {
+                IfEmpty::Empty
+            } else {
+                IfEmpty::EmptyIfUnmoved
+            }
+        } else {
+            IfEmpty::Lost
+        };
+        return Arranged { faces, if_empty };
     }
 
     // ── Phase 2b.5: Propagate seam vertices
@@ -385,7 +459,14 @@ fn execute_arrangement_pass(
         finalize_boolean_faces(&mut result_faces, pool);
     }
 
-    result_faces
+    Arranged {
+        faces: result_faces,
+        if_empty: if crossing {
+            IfEmpty::Lost
+        } else {
+            IfEmpty::EmptyIfUnmoved
+        },
+    }
 }
 
 fn estimate_candidate_pair_capacity(meshes: &[Vec<FaceData>]) -> usize {

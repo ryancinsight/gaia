@@ -302,3 +302,35 @@ fn flat_polygons_have_the_area_of_exact_arithmetic() {
         check(&a, &b, [1.0, 0.1, 12.776][index % 3]);
     }
 }
+
+/// Two squares that overlap by a strip narrower than the weld distance, and squares that
+/// only touch.
+#[test]
+fn a_strip_that_was_lost_is_not_reported_as_empty() {
+    let square = Polygon::rectangle([0, 0], [1, 1]).mesh(1.0);
+    let beside = |x: f64, y: f64, height: f64| {
+        let mut mesh = MeshBuilder::<f64>::with_cell_size(1e-9);
+        let [a, b, c, d] = [[x, y], [x + 1.0, y], [x + 1.0, y + height], [x, y + height]]
+            .map(|[x, y]| mesh.vertex_xyz(x, y, 0.0));
+        mesh.triangle(a, b, c);
+        mesh.triangle(a, c, d);
+        mesh.build()
+    };
+    for (y, height) in [(0.0, 1.0), (0.25, 0.5)] {
+        for width in [1e-5, 1e-7, 1e-9] {
+            let other = beside(1.0 - width, y, height);
+            match csg_boolean(BooleanOp::Intersection, &square, &other) {
+                Ok(strip) => assert!((strip.surface_area() - width * height).abs() < 1e-9),
+                Err(error) => assert!(
+                    matches!(error, MeshError::NotWatertight { count: 0 }),
+                    "{error} for a strip of {width}"
+                ),
+            }
+        }
+        let touching = csg_boolean(BooleanOp::Intersection, &square, &beside(1.0, y, height));
+        assert!(matches!(
+            touching,
+            Err(MeshError::EmptyBooleanResult { .. })
+        ));
+    }
+}

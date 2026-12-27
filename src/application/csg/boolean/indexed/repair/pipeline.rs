@@ -5,7 +5,6 @@ use super::debris::remove_debris;
 use super::edges::{remove_fin_faces, split_non_manifold_edges};
 use super::merge::{merge_coincident_vertices, merge_nearby_boundary_vertices_with_mult};
 use super::vertices::split_figure8_pinch_vertices;
-use crate::application::csg::boolean::BooleanOp;
 use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::reconstruct;
 use crate::application::watertight::check::{check_watertight, WatertightReport};
@@ -308,21 +307,23 @@ pub(super) fn repair_boolean_mesh(
     Ok(())
 }
 
+/// Make a mesh of the faces of a Boolean, or `None` if no solid is left of them.
 pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     result_faces: &[FaceData],
     combined: &VertexPool,
-    op: BooleanOp,
     rounding: InputRounding,
     is_coplanar: bool,
-) -> MeshResult<IndexedMesh> {
+) -> MeshResult<Option<IndexedMesh>> {
     let mut mesh = reconstruct::reconstruct_mesh(result_faces, combined);
+
+    if mesh.faces.is_empty() {
+        return Ok(None);
+    }
 
     mesh.recompute_normals();
     repair_boolean_mesh(&mut mesh, rounding, is_coplanar)?;
     if mesh.faces.is_empty() {
-        return Err(MeshError::EmptyBooleanResult {
-            op: format!("{op:?}"),
-        });
+        return Ok(None);
     }
 
     // Iterate collapse → split cycles until stable.  Splitting a pinch vertex
@@ -341,7 +342,7 @@ pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     // can invalidate winding order established by repair_boolean_mesh.
     mesh.orient_outward();
     mesh.rebuild_edges();
-    Ok(mesh)
+    Ok(Some(mesh))
 }
 
 #[cfg(test)]
