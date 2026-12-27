@@ -12,6 +12,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{Cube, Frustum, PrimitiveMesh};
@@ -121,7 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     write_stl_binary(&mut fs::File::create(&channels_path)?, &fluid_mesh)?;
     println!("📦 Fluid STL  → {}", channels_path.display());
 
-    let fluid_vol = fluid_mesh.signed_volume();
+    let fluid_vol = fluid_mesh.volume().in_unit::<CubicMillimeter>();
     println!(
         "✅ Fluid: {:>7} verts / {:>7} faces, vol = {:>10.3} mm³",
         fluid_mesh.vertices.len(),
@@ -144,7 +145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     write_stl_binary(&mut fs::File::create(&part_1_path)?, &part_1)?;
     println!("📦 Part 1 STL → {}", part_1_path.display());
 
-    let part_1_vol = part_1.signed_volume();
+    let part_1_vol = part_1.volume().in_unit::<CubicMillimeter>();
     println!(
         "✅ Part 1: {:>7} verts / {:>7} faces, vol = {:>10.3} mm³",
         part_1.vertices.len(),

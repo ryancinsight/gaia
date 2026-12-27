@@ -44,6 +44,7 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::units::SquareMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{Disk, PrimitiveMesh};
@@ -152,22 +153,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-fn mesh_area(mesh: &IndexedMesh) -> f64 {
-    mesh.faces
-        .iter()
-        .map(|f| {
-            let a = mesh.vertices.position(f.vertices[0]);
-            let b = mesh.vertices.position(f.vertices[1]);
-            let c = mesh.vertices.position(f.vertices[2]);
-            let ab = b - a;
-            let ac = c - a;
-            ab.cross(ac).norm() * 0.5
-        })
-        .sum()
-}
-
 fn report(label: &str, mesh: &IndexedMesh, expected: f64, tol: f64, ms: u128) {
-    let area = mesh_area(mesh);
+    let area = mesh.area().in_unit::<SquareMillimeter>();
     let err = (area - expected).abs() / expected.abs().max(1e-12);
     let status = if err <= tol { "PASS" } else { "FAIL" };
 

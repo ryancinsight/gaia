@@ -4,6 +4,7 @@ use super::IndexedMesh;
 use crate::domain::core::index::{FaceId, VertexId};
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
+use aequitas::systems::si::quantities::Length;
 use leto::geometry::Point3;
 
 /// Ergonomic builder for constructing an [`IndexedMesh<T>`].
@@ -24,6 +25,18 @@ impl<T: Scalar> MeshBuilder<T> {
     pub fn with_cell_size(cell_size: T) -> Self {
         Self {
             mesh: IndexedMesh::with_cell_size(cell_size),
+        }
+    }
+
+    /// Start building in `unit`, welding vertices within `distance` of each other.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `distance`, stated in `unit`, is not finite and positive.
+    #[must_use]
+    pub fn welding_within(unit: LengthUnit, distance: Length<T>) -> Self {
+        Self {
+            mesh: IndexedMesh::welding_within(unit, distance),
         }
     }
 

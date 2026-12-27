@@ -1,4 +1,5 @@
 //! Export: Dodecahedron → outputs/primitives/dodecahedron.stl
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
@@ -15,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         mesh.vertices.len(),
         mesh.faces.len(),
         report.is_watertight,
-        report.signed_volume,
+        mesh.volume().display(CubicMillimeter),
         report.euler_characteristic
     );
     let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("outputs/primitives");

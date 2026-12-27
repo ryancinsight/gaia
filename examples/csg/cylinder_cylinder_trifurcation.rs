@@ -55,7 +55,10 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
-use aequitas::systems::si::{quantities::Angle, units::Radian};
+use aequitas::systems::si::{
+    quantities::Angle,
+    units::{CubicMillimeter, Radian},
+};
 
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
@@ -305,7 +308,7 @@ fn make_branch_planar(angle_from_x: f64) -> Result<IndexedMesh, Box<dyn std::err
 /// Report for union operations: checks bounds `0 < V < V_naive` instead of a
 /// specific expected value (no simple closed form for 3-branch overlap).
 fn report_union(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let is_wt = mesh.is_watertight();
     let n = analyze_normals(mesh);
 
@@ -359,7 +362,7 @@ fn report(
     ms: u128,
     expected_chi: i64,
 ) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let err = (vol - expected).abs() / expected.abs().max(1e-12);
     let vol_status = if err <= tol { "PASS" } else { "FAIL" };

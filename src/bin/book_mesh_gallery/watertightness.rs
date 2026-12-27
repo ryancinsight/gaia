@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::channel::BranchingMeshBuilder;
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::core::index::FaceId;
@@ -139,7 +140,7 @@ pub(crate) fn write_manifest(
         let report = &case.report;
         let _ = writeln!(
             manifest,
-            "| `{}` | {} | {} | {} | {} | {} | {} | {:.6e} {}³ | {} | `{}` |",
+            "| `{}` | {} | {} | {} | {} | {} | {} | {:.6e} | {} | `{}` |",
             case.slug,
             case.title,
             case.parameters,
@@ -147,8 +148,7 @@ pub(crate) fn write_manifest(
             report.boundary_edge_count,
             report.non_manifold_edge_count,
             report.orientation_consistent,
-            report.signed_volume,
-            case.mesh.length_unit(),
+            case.mesh.volume().display(CubicMillimeter),
             report
                 .euler_characteristic
                 .map_or_else(|| "n/a".to_owned(), |value| value.to_string()),
