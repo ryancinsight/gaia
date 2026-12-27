@@ -171,6 +171,10 @@ impl Scalar for f32 {
 
 // ── Default-precision convenience aliases ─────────────────────────────────────
 
+/// The default precision.
+#[deprecated(since = "0.14.0", note = "use f64")]
+pub type Real = f64;
+
 /// 3-D point at default (`f64`) precision.
 pub type Point3r = Point3<f64>;
 
