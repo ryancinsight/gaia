@@ -6,6 +6,7 @@ pub use crate::application::csg::arrangement::multi_mesh_resolution::BooleanFrag
 use crate::application::csg::arrangement::propagate::propagate_seam_vertices_until_stable;
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
 use crate::application::csg::boolean::containment::{containment, Containment};
+use crate::application::csg::coplanar::{boolean_flat, detect_flat_plane};
 use crate::application::csg::corefine::build_seam_vertex_map;
 use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::intersect::{meet_rounded, FaceContact, SnapSegment};
@@ -116,78 +117,10 @@ fn resolve_short_circuit_boolean(
     // If all N operands lie in one plane, dispatch directly to the 2-D pipeline
     // rather than full 3-D intersections.
     let all_faces = meshes.iter().flatten();
-    if let Some(basis) =
-        crate::application::csg::coplanar::detect_flat_plane(all_faces, pool, rounding)
+    if let Some(basis) = detect_flat_plane(all_faces, pool, rounding)
+        && let Some(result) = boolean_flat(op, meshes, &basis, pool)
     {
-        // N-ary coplanar Boolean via balanced reduction tree.
-        //
-        // ## Algorithm — Balanced Pairwise Reduction
-        //
-        // Instead of left-folding `((M₀ ⊕ M₁) ⊕ M₂) ⊕ M₃ …` which
-        // accumulates tessellation complexity on the left operand, we
-        // merge adjacent pairs in each level of a binary tree:
-        //
-        //   Level 0:  M₀⊕M₁  M₂⊕M₃  M₄⊕M₅  …
-        //   Level 1:  R₀⊕R₁     R₂⊕R₃   …
-        //   …
-        //
-        // ## Theorem — Reduction Tree Correctness
-        //
-        // For an associative operation ⊕ ∈ {∪, ∩, −} over exact 2D
-        // polygon Booleans, the result is independent of evaluation order
-        // (Sutherland–Hodgman clipping is exact for convex clips; our
-        // pipeline decomposes into convex sub-polygons first).  The tree
-        // structure minimises intermediate operand size for Union,
-        // reducing total clipping work from O(n·F_max) to O(n·F_avg).  ∎
-        //
-        // Note: Difference is left-associative by convention. For n > 2,
-        // `A − B − C = (A − B) − C`, which is handled by the sequential
-        // fallback below.
-        let result = if op == BooleanOp::Difference {
-            // Difference: left-fold (non-commutative)
-            let mut current = meshes[0].clone();
-            for next_faces in &meshes[1..] {
-                current = crate::application::csg::coplanar::boolean_coplanar(
-                    op, &current, next_faces, pool, &basis, rounding,
-                );
-                if current.is_empty() {
-                    break;
-                }
-            }
-            current
-        } else {
-            // Union / Intersection: balanced reduction tree (commutative & associative)
-            let mut level: Vec<Vec<FaceData>> = meshes.to_vec();
-            while level.len() > 1 {
-                let mut next_level = Vec::with_capacity(level.len().div_ceil(2));
-                let mut i = 0;
-                while i + 1 < level.len() {
-                    let merged = crate::application::csg::coplanar::boolean_coplanar(
-                        op,
-                        &level[i],
-                        &level[i + 1],
-                        pool,
-                        &basis,
-                        rounding,
-                    );
-                    next_level.push(merged);
-                    i += 2;
-                }
-                if i < level.len() {
-                    // Odd element — promote to next level
-                    next_level.push(std::mem::take(&mut level[i]));
-                }
-                level = next_level;
-            }
-            level.into_iter().next().unwrap_or_default()
-        };
-
-        if result.is_empty() {
-            return Some(Err(MeshError::EmptyBooleanResult {
-                op: format!("{op:?}"),
-            }));
-        }
-        return Some(Ok(result));
+        return Some(non_empty_result(op, result));
     }
 
     if let [faces_a, faces_b] = meshes {
@@ -398,15 +331,8 @@ fn execute_arrangement_pass(
     }
 
     // ── Phase 2c: Coplanar Dispatches ───────────────────────────────────────────────
-    let coplanar_phase = dispatch_boolean_coplanar(
-        op,
-        n_meshes,
-        meshes,
-        &coplanar_pairs,
-        rounding,
-        pool,
-        &mut segs,
-    );
+    let coplanar_phase =
+        dispatch_boolean_coplanar(op, n_meshes, meshes, &coplanar_pairs, pool, &mut segs);
 
     // Coplanar-cap resolution can inject new seam segments onto rim triangles
     // after the initial propagation pass. Propagate once more so adjacent barrel

@@ -46,4 +46,3 @@ pub use plane::{
 pub use polygon2d::{
     boolean_clip, clip_polygon_to_triangle, polygon_area, split_polygon_outside_triangle, ClipOp,
 };
-pub(crate) use polygon2d::{boolean_clip_rounded, clip_polygon_to_rounded_triangle};

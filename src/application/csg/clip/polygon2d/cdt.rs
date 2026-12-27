@@ -12,13 +12,11 @@ use crate::application::csg::arrangement::planar::{
     build_pslg_from_points_and_edges, collect_points_on_segment_interior_indexed,
     insert_shattered_subedges, PlanarEdgeKey, PlanarPointGridIndex,
 };
-use crate::application::csg::input_rounding::InputRounding;
 use crate::application::welding::GridCell2d;
 use crate::domain::core::constants::{
     CLIP2D_INTERSECT_PARAM_MARGIN, CLIP2D_SHATTER_DIST_SQ, CLIP2D_SHATTER_PARAM_MARGIN,
     CLIP2D_WELD_LEN,
 };
-use crate::domain::geometry::predicates::Orientation;
 use hashbrown::HashMap;
 
 /// Weld distance for the point grid and intersection welds.
@@ -92,14 +90,14 @@ impl EdgeAabb2d {
 /// For each axis, `|p_i-q_i| <= ||p-q||_2 < h`. Dividing by `h` and taking
 /// floor indices implies cell index difference in `{-1,0,1}`. Cartesian product
 /// over two axes gives exactly the 3x3 neighborhood. ∎
-struct SpatialHashWeld2d {
+pub(crate) struct SpatialHashWeld2d {
     inv_cell: f64,
     tol_sq: f64,
     bins: HashMap<GridCell2d, Vec<usize>>,
 }
 
 impl SpatialHashWeld2d {
-    fn new(tol: f64) -> Self {
+    pub(crate) fn new(tol: f64) -> Self {
         Self {
             inv_cell: 1.0 / tol,
             tol_sq: tol * tol,
@@ -112,7 +110,9 @@ impl SpatialHashWeld2d {
         GridCell2d::from_point(&p, self.inv_cell)
     }
 
-    fn insert_or_weld(&mut self, p: [f64; 2], unique: &mut Vec<[f64; 2]>) -> usize {
+    /// Slot in `unique` of a point within the tolerance of `p`, or of `p` itself,
+    /// which is appended if there is none.
+    pub(crate) fn insert_or_weld(&mut self, p: [f64; 2], unique: &mut Vec<[f64; 2]>) -> usize {
         let cell = self.cell_of(p);
 
         for nb_cell in cell.neighborhood_9() {
@@ -209,12 +209,7 @@ fn collect_overlapping_edge_pairs_sweep(
     clippy::similar_names,
     reason = "subject/clip polygon shorthand is standard for clipping algorithms"
 )]
-pub(crate) fn cdt_clip(
-    subject: &[[f64; 2]],
-    clip: &[[f64; 2]],
-    op: ClipOp,
-    rounding: InputRounding,
-) -> Vec<Vec<[f64; 2]>> {
+pub fn cdt_clip(subject: &[[f64; 2]], clip: &[[f64; 2]], op: ClipOp) -> Vec<Vec<[f64; 2]>> {
     use crate::application::delaunay::Cdt;
 
     if subject.len() < 3 || clip.len() < 3 {
@@ -245,11 +240,6 @@ pub(crate) fn cdt_clip(
     collect_overlapping_edge_pairs_sweep(&subj_edges, &clip_edges, |si, cj| {
         let se = subj_edges[si];
         let ce = clip_edges[cj];
-        // Edges on one line overlap instead of crossing. Where two lines cross
-        // that differ by a rounding only, says nothing.
-        if [ce.a, ce.b].map(|p| rounding.orient_2d(se.a, se.b, p)) == [Orientation::Degenerate; 2] {
-            return;
-        }
         if let Some((t, s)) = seg_intersect(se.a, se.b, ce.a, ce.b)
             && t > INTERIOR_TOL
             && t < 1.0 - INTERIOR_TOL

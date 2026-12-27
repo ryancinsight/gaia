@@ -31,10 +31,9 @@ pub(crate) mod geometry;
 pub(crate) mod sutherland_hodgman;
 pub use geometry::polygon_area;
 
-use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::geometry::predicates::{orient_2d_arr, Orientation};
 use cdt::cdt_clip;
-use sutherland_hodgman::{sh_clip_convex, sh_clip_convex_by, sh_clip_halfplane};
+use sutherland_hodgman::{sh_clip_convex, sh_clip_halfplane};
 
 /// 2-D Boolean operation type for polygon clipping.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,41 +53,7 @@ pub enum ClipOp {
 /// which is robust under shared vertices/edges and other degeneracies.
 #[must_use]
 pub fn boolean_clip(subject: &[[f64; 2]], clip: &[[f64; 2]], op: ClipOp) -> Vec<Vec<[f64; 2]>> {
-    cdt_clip(subject, clip, op, InputRounding::NONE)
-}
-
-/// [`boolean_clip`] for corners that are rounded.
-pub(crate) fn boolean_clip_rounded(
-    subject: &[[f64; 2]],
-    clip: &[[f64; 2]],
-    op: ClipOp,
-    rounding: InputRounding,
-) -> Vec<Vec<[f64; 2]>> {
-    cdt_clip(subject, clip, op, rounding)
-}
-
-/// Clip a polygon to the inside of a triangle, both with rounded corners.
-///
-/// A corner that is on a side of the triangle within the rounding stays where it
-/// is, instead of making a sliver along that side.
-pub(crate) fn clip_polygon_to_rounded_triangle(
-    poly: &[[f64; 2]],
-    triangle: [[f64; 2]; 3],
-    rounding: InputRounding,
-) -> Vec<[f64; 2]> {
-    let [d, e, f] = triangle;
-    let ccw = match rounding.orient_2d(d, e, f) {
-        Orientation::Negative => [d, f, e],
-        Orientation::Degenerate => return Vec::new(),
-        Orientation::Positive => [d, e, f],
-    };
-    sh_clip_convex_by(poly, &ccw, |a, b, p| {
-        if rounding.orient_2d(a, b, p).is_degenerate() {
-            0.0
-        } else {
-            (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-        }
-    })
+    cdt_clip(subject, clip, op)
 }
 
 // ── Convenience wrappers ──────────────────────────────────────────────────────

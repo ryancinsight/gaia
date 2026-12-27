@@ -47,7 +47,6 @@
 use hashbrown::{HashMap, HashSet};
 
 use super::super::boolean::BooleanOp;
-use super::super::input_rounding::InputRounding;
 use super::super::intersect::SnapSegment;
 use super::coplanar_resolution::resolve_oriented_coplanar_group;
 use super::dsu::DisjointSet;
@@ -90,7 +89,6 @@ pub(crate) fn dispatch_boolean_coplanar(
     n_meshes: usize,
     meshes: &[Vec<FaceData>],
     coplanar_pairs: &[(usize, usize, usize, usize)],
-    rounding: InputRounding,
     pool: &mut VertexPool,
     segs: &mut [Vec<Vec<SnapSegment>>],
 ) -> CoplanarDispatchResult {
@@ -142,12 +140,16 @@ pub(crate) fn dispatch_boolean_coplanar(
         let faces = group.iter().map(|&(m, f)| meshes[m][f]);
         if let Some(basis) = crate::application::csg::coplanar::basis_of_largest(faces, pool) {
             let mut faces_by_mesh: Vec<Vec<FaceData>> = vec![Vec::new(); n_meshes];
-
             for &(mid, fid) in &group {
                 faces_by_mesh[mid].push(meshes[mid][fid]);
+            }
+            let Some(res) = resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, pool)
+            else {
+                continue;
+            };
+            for &(mid, fid) in &group {
                 skipped_faces_by_mesh[mid].insert(fid);
             }
-            let res = resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, rounding, pool);
 
             if !res.is_empty() {
                 let mut seam_vids_sorted = boundary_vertex_ids(&res);

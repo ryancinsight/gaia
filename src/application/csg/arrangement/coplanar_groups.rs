@@ -163,13 +163,14 @@ pub(crate) fn process_coplanar_groups(
             continue; // fallback to Phase 3/4
         };
 
-        let coplanar_result = resolve_oriented_coplanar_group(
+        let Some(coplanar_result) = resolve_oriented_coplanar_group(
             op,
             &[group_faces_a.clone(), group_faces_b.clone()],
             &basis,
-            InputRounding::NONE,
             pool,
-        );
+        ) else {
+            continue; // fallback to Phase 3/4
+        };
 
         // Collect original cap vertex IDs for exact seam-vertex detection.
         let mut original_vids: HashSet<VertexId> =
