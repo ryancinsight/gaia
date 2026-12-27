@@ -5,6 +5,7 @@
 
 use super::super::boolean::BooleanOp;
 use super::super::coplanar::basis::PlaneBasis;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
@@ -12,6 +13,7 @@ fn accumulate_oriented_faces(
     op: BooleanOp,
     faces_by_mesh: &[Vec<FaceData>],
     basis: &PlaneBasis,
+    rounding: InputRounding,
     pool: &mut VertexPool,
 ) -> Vec<FaceData> {
     let mut accum_opt: Option<Vec<FaceData>> = None;
@@ -19,7 +21,7 @@ fn accumulate_oriented_faces(
     for (mesh_idx, mesh_faces) in faces_by_mesh.iter().enumerate() {
         if let Some(accum) = accum_opt.take() {
             accum_opt = Some(crate::application::csg::coplanar::boolean_coplanar(
-                op, &accum, mesh_faces, pool, basis,
+                op, &accum, mesh_faces, pool, basis, rounding,
             ));
         } else if mesh_idx == 0 || op == BooleanOp::Union {
             accum_opt = Some(mesh_faces.clone());
@@ -41,6 +43,7 @@ pub(crate) fn resolve_oriented_coplanar_group(
     op: BooleanOp,
     faces_by_mesh: &[Vec<FaceData>],
     basis: &PlaneBasis,
+    rounding: InputRounding,
     pool: &mut VertexPool,
 ) -> Vec<FaceData> {
     let mut same_by_mesh = vec![Vec::new(); faces_by_mesh.len()];
@@ -63,8 +66,8 @@ pub(crate) fn resolve_oriented_coplanar_group(
         }
     }
 
-    let same_faces = accumulate_oriented_faces(op, &same_by_mesh, basis, pool);
-    let opposite_faces = accumulate_oriented_faces(op, &opposite_by_mesh, basis, pool);
+    let same_faces = accumulate_oriented_faces(op, &same_by_mesh, basis, rounding, pool);
+    let opposite_faces = accumulate_oriented_faces(op, &opposite_by_mesh, basis, rounding, pool);
 
     let mut result = if opposite_faces.is_empty() {
         same_faces.clone()
@@ -77,6 +80,7 @@ pub(crate) fn resolve_oriented_coplanar_group(
             &opposite_faces,
             pool,
             basis,
+            rounding,
         )
     };
 
@@ -91,6 +95,7 @@ pub(crate) fn resolve_oriented_coplanar_group(
             &same_faces,
             pool,
             basis,
+            rounding,
         )
     };
 

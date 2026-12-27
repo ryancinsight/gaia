@@ -30,13 +30,12 @@
 //!
 
 use super::basis::PlaneBasis;
-use super::geometry2d::{
-    aabb2, aabb_overlaps, point_in_tri_2d_exact, point_in_union_2d_exact_indexed,
-};
+use super::geometry2d::{aabb2, aabb_overlaps};
 use crate::application::csg::boolean::BooleanOp;
 use crate::application::csg::clip::{
-    boolean_clip, clip_polygon_to_triangle, fan_triangulate, ClipOp,
+    boolean_clip_rounded, clip_polygon_to_rounded_triangle, fan_triangulate, ClipOp,
 };
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -149,7 +148,7 @@ impl SweepAabbIndex2d {
 
 struct TriData {
     coords2d: [f64; 6],    // [ax,ay, bx,by, cx,cy] for point-in-union and clipping
-    aabb2d: [f64; 4],      // [min_u, min_v, max_u, max_v]
+    aabb2d: [f64; 4],      // [min_u, min_v, max_u, max_v], grown by the rounding
     verts3d: [Point3r; 3], // 3-D positions (needed to emit original triangles)
 }
 
@@ -189,7 +188,12 @@ impl CoplanarBuffers {
     }
 }
 
-fn build_tri_data(faces: &[FaceData], pool: &VertexPool, basis: &PlaneBasis) -> Vec<TriData> {
+fn build_tri_data(
+    faces: &[FaceData],
+    pool: &VertexPool,
+    basis: &PlaneBasis,
+    rounding: InputRounding,
+) -> Vec<TriData> {
     faces
         .iter()
         .map(|f| {
@@ -201,7 +205,7 @@ fn build_tri_data(faces: &[FaceData], pool: &VertexPool, basis: &PlaneBasis) -> 
             let [rx, ry] = basis.project(&r);
             TriData {
                 coords2d: [px, py, qx, qy, rx, ry],
-                aabb2d: aabb2(px, py, qx, qy, rx, ry),
+                aabb2d: rounding.grow_2d(aabb2(px, py, qx, qy, rx, ry)),
                 verts3d: [p, q, r],
             }
         })
@@ -228,6 +232,7 @@ fn process_triangle(
     opp_aabbs: &[[f64; 4]],
     want_inside: bool,
     basis: &PlaneBasis,
+    rounding: InputRounding,
     region: crate::domain::core::index::RegionId,
     result: &mut Vec<FaceData>,
     pool: &mut VertexPool,
@@ -242,20 +247,21 @@ fn process_triangle(
         return;
     }
 
-    let [ax, ay, bx, by, cx, cy] = *src;
-
-    let va = point_in_union_2d_exact_indexed(ax, ay, opp_tris, candidates);
-    let vb = point_in_union_2d_exact_indexed(bx, by, opp_tris, candidates);
-    let vc = point_in_union_2d_exact_indexed(cx, cy, opp_tris, candidates);
+    let corners = |[ax, ay, bx, by, cx, cy]: [f64; 6]| [[ax, ay], [bx, by], [cx, cy]];
+    let in_opposing = |p: [f64; 2]| {
+        candidates
+            .iter()
+            .any(|&i| rounding.triangle_holds(corners(opp_tris[i]), p))
+    };
+    let [va, vb, vc] = corners(*src).map(in_opposing);
 
     let all_in = va && vb && vc;
     let all_out_vertices = !va && !vb && !vc;
     let all_out = all_out_vertices
         && candidates.iter().all(|&i| {
-            let [dx, dy, ex, ey, fx, fy] = opp_tris[i];
-            !point_in_tri_2d_exact(dx, dy, ax, ay, bx, by, cx, cy)
-                && !point_in_tri_2d_exact(ex, ey, ax, ay, bx, by, cx, cy)
-                && !point_in_tri_2d_exact(fx, fy, ax, ay, bx, by, cx, cy)
+            !corners(opp_tris[i])
+                .into_iter()
+                .any(|p| rounding.triangle_holds(corners(*src), p))
         });
 
     if all_in {
@@ -268,12 +274,12 @@ fn process_triangle(
         return;
     }
 
-    let src_poly: Vec<[f64; 2]> = vec![[ax, ay], [bx, by], [cx, cy]];
+    let src_poly: Vec<[f64; 2]> = corners(*src).to_vec();
 
     if want_inside {
         for &ci in candidates.iter() {
-            let [dx, dy, ex, ey, fx, fy] = opp[ci].coords2d;
-            let inside = clip_polygon_to_triangle(&src_poly, dx, dy, ex, ey, fx, fy);
+            let inside =
+                clip_polygon_to_rounded_triangle(&src_poly, corners(opp[ci].coords2d), rounding);
             if inside.len() >= 3 {
                 emit_poly2d(&inside, basis, region, result, pool);
             }
@@ -294,9 +300,8 @@ fn process_triangle(
         let mut remaining: Vec<Vec<[f64; 2]>> = vec![src_poly];
 
         for &ci in candidates.iter() {
-            let [dx, dy, ex, ey, fx, fy] = opp[ci].coords2d;
             let cand_aabb = opp_aabbs[ci];
-            let b_poly = [[dx, dy], [ex, ey], [fx, fy]];
+            let b_poly = corners(opp[ci].coords2d);
 
             let mut new_rem: Vec<Vec<[f64; 2]>> = Vec::with_capacity(remaining.len());
 
@@ -310,7 +315,8 @@ fn process_triangle(
                     }
                     Some(_) => {
                         // Actual clip: fragment minus candidate triangle.
-                        let pieces = boolean_clip(&poly, &b_poly, ClipOp::Difference);
+                        let pieces = 
+                            boolean_clip_rounded(&poly, &b_poly, ClipOp::Difference, rounding);
                         for piece in pieces {
                             if piece.len() >= 3 {
                                 new_rem.push(piece);
@@ -339,6 +345,7 @@ fn process_coplanar_operand(
     src: &CoplanarOperandView<'_>,
     opp: &CoplanarOperandView<'_>,
     basis: &PlaneBasis,
+    rounding: InputRounding,
     result: &mut Vec<FaceData>,
     pool: &mut VertexPool,
     candidate_buf: &mut Vec<usize>,
@@ -360,6 +367,7 @@ fn process_coplanar_operand(
                     opp.aabbs,
                     false,
                     basis,
+                    rounding,
                     face.region,
                     result,
                     pool,
@@ -375,6 +383,7 @@ fn process_coplanar_operand(
                     opp.aabbs,
                     true,
                     basis,
+                    rounding,
                     face.region,
                     result,
                     pool,
@@ -392,6 +401,7 @@ fn process_coplanar_operand(
                     opp.aabbs,
                     true,
                     basis,
+                    rounding,
                     face.region,
                     result,
                     pool,
@@ -409,6 +419,7 @@ fn process_coplanar_operand(
                     opp.aabbs,
                     false,
                     basis,
+                    rounding,
                     face.region,
                     result,
                     pool,
@@ -425,11 +436,12 @@ pub(crate) fn boolean_coplanar(
     faces_b: &[FaceData],
     pool: &mut VertexPool,
     basis: &PlaneBasis,
+    rounding: InputRounding,
 ) -> Vec<FaceData> {
     let mut result: Vec<FaceData> = Vec::new();
 
-    let b_data = build_tri_data(faces_b, pool, basis);
-    let a_data = build_tri_data(faces_a, pool, basis);
+    let b_data = build_tri_data(faces_b, pool, basis, rounding);
+    let a_data = build_tri_data(faces_a, pool, basis, rounding);
 
     let b_buffers = CoplanarBuffers::from_tri_data(&b_data);
     let a_buffers = CoplanarBuffers::from_tri_data(&a_data);
@@ -461,6 +473,7 @@ pub(crate) fn boolean_coplanar(
         &a_view,
         &b_view,
         basis,
+        rounding,
         &mut result,
         pool,
         &mut candidate_buf_ab,
@@ -472,6 +485,7 @@ pub(crate) fn boolean_coplanar(
             &b_view,
             &a_view,
             basis,
+            rounding,
             &mut result,
             pool,
             &mut candidate_buf_ba,

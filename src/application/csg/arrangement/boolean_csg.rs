@@ -94,7 +94,7 @@ fn execute_generalized_boolean(
     rounding: InputRounding,
     finalize_faces: bool,
 ) -> MeshResult<Vec<FaceData>> {
-    if let Some(short_circuit) = resolve_short_circuit_boolean(op, meshes, pool) {
+    if let Some(short_circuit) = resolve_short_circuit_boolean(op, meshes, pool, rounding) {
         return short_circuit;
     }
 
@@ -111,6 +111,7 @@ fn resolve_short_circuit_boolean(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
+    rounding: InputRounding,
 ) -> Option<MeshResult<Vec<FaceData>>> {
     // ── Coplanar flat-mesh fast-path ─────────────────────────────────────────
     // If all N operands lie in the exact same 3D plane, dispatch directly
@@ -174,7 +175,7 @@ fn resolve_short_circuit_boolean(
             let mut current = meshes[0].clone();
             for next_faces in &meshes[1..] {
                 current = crate::application::csg::coplanar::boolean_coplanar(
-                    op, &current, next_faces, pool, &basis,
+                    op, &current, next_faces, pool, &basis, rounding,
                 );
                 if current.is_empty() {
                     break;
@@ -194,6 +195,7 @@ fn resolve_short_circuit_boolean(
                         &level[i + 1],
                         pool,
                         &basis,
+                        rounding,
                     );
                     next_level.push(merged);
                     i += 2;
@@ -390,7 +392,15 @@ fn execute_arrangement_pass(
 
     // ── Phase 2c: Coplanar Dispatches ───────────────────────────────────────────────
     let coplanar_phase =
-        dispatch_boolean_coplanar(op, n_meshes, meshes, &coplanar_pairs, pool, &mut segs);
+        dispatch_boolean_coplanar(
+        op,
+        n_meshes,
+        meshes,
+        &coplanar_pairs,
+        rounding,
+        pool,
+        &mut segs,
+    );
 
     // Coplanar-cap resolution can inject new seam segments onto rim triangles
     // after the initial propagation pass. Propagate once more so adjacent barrel

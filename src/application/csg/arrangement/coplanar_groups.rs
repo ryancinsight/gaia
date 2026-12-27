@@ -7,6 +7,7 @@ use hashbrown::{HashMap, HashSet};
 
 use super::super::boolean::BooleanOp;
 use super::super::coplanar::basis::PlaneBasis;
+use super::super::input_rounding::InputRounding;
 use super::super::intersect::SnapSegment;
 use super::coplanar_resolution::resolve_oriented_coplanar_group;
 use super::dsu::DisjointSet;
@@ -166,6 +167,7 @@ pub(crate) fn process_coplanar_groups(
             op,
             &[group_faces_a.clone(), group_faces_b.clone()],
             &basis,
+            InputRounding::NONE,
             pool,
         );
 

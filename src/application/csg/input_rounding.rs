@@ -157,4 +157,39 @@ impl InputRounding {
             Orientation::from_det(evaluate::orient3d(point(a), point(b), point(c), point(q)))
         })
     }
+
+    /// [`Self::sides`] in the plane: on which side of the line from `a` to `b`
+    /// the point `q` lies, `Positive` for the left.
+    ///
+    /// The gradient of the determinant with respect to one of the three points
+    /// is as long as the side opposite to it.
+    pub(crate) fn orient_2d(self, a: [f64; 2], b: [f64; 2], q: [f64; 2]) -> Orientation {
+        let ab = [b[0] - a[0], b[1] - a[1]];
+        let aq = [q[0] - a[0], q[1] - a[1]];
+        let determinant = ab[0] * aq[1] - ab[1] * aq[0];
+        let sensitivity =
+            ab[0].hypot(ab[1]) + aq[0].hypot(aq[1]) + (aq[0] - ab[0]).hypot(aq[1] - ab[1]);
+        if self.0 > 0.0 && determinant.abs() <= self.0 * sensitivity {
+            return Orientation::Degenerate;
+        }
+        Orientation::from_det(evaluate::orient2d(a, b, q))
+    }
+
+    /// Whether `q` lies in the triangle `corners`, which may wind either way, or
+    /// on its boundary. A triangle without a plane of its own holds nothing.
+    pub(crate) fn triangle_holds(self, corners: [[f64; 2]; 3], q: [f64; 2]) -> bool {
+        let [a, b, c] = corners;
+        if self.orient_2d(a, b, c).is_degenerate() {
+            return false;
+        }
+        let sides = [(a, b), (b, c), (c, a)].map(|(from, to)| self.orient_2d(from, to, q));
+        !(sides.contains(&Orientation::Positive) && sides.contains(&Orientation::Negative))
+    }
+
+    /// `bounds` as `[min_u, min_v, max_u, max_v]`, grown like [`Self::grow`].
+    pub(crate) fn grow_2d(self, bounds: [f64; 4]) -> [f64; 4] {
+        let slack = 4.0 * self.0;
+        let [min_u, min_v, max_u, max_v] = bounds;
+        [min_u - slack, min_v - slack, max_u + slack, max_v + slack]
+    }
 }

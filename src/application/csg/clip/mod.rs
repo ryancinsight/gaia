@@ -43,6 +43,7 @@ pub use halfspace::{clip_polygon_to_halfplane, clip_triangle_to_halfplane, fan_t
 pub use plane::{
     classify_face, clip_face_by_plane, refine_faces_with_plane, FacePlaneClass, PlaneEquation,
 };
+pub(crate) use polygon2d::{boolean_clip_rounded, clip_polygon_to_rounded_triangle};
 pub use polygon2d::{
     boolean_clip, clip_polygon_to_triangle, polygon_area, split_polygon_outside_triangle, ClipOp,
 };
