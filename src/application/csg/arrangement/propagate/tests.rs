@@ -371,3 +371,30 @@ fn adjacent_faces_preserves_more_than_u8_incident_faces() {
     assert_eq!(faces.first().copied(), Some(0));
     assert_eq!(faces.last().copied(), Some(255));
 }
+
+/// A cut along half of the edge from `(100, 0.1)` to `(100.4, 0.2)`, whose ends are
+/// off it by a rounding of 100 and on either side. The lines of the two cross, but
+/// that is no point where the edge is split.
+#[test]
+fn a_cut_along_an_edge_splits_it_at_its_ends_only() {
+    let mut pool = VertexPool::for_csg();
+    let up = Vector3r::new(0.0, 0.0, 1.0);
+    let corners = [[100.0, 0.1], [100.4, 0.2], [100.0, 0.4], [100.4, -0.1]];
+    let [a, b, c, d] = corners.map(|[x, y]| pool.insert_or_weld(Point3r::new(x, y, 0.0), up));
+    let faces = [FaceData::untagged(a, b, c), FaceData::untagged(b, a, d)];
+    let off = 1e-13;
+    let cut = SnapSegment {
+        start: Point3r::new(100.1, 0.125 + off, 0.0),
+        end: Point3r::new(100.3, 0.175 - off, 0.0),
+    };
+    let mut segs = vec![vec![cut], Vec::new()];
+
+    propagate_seam_vertices(&faces, &mut segs, &pool);
+
+    let mut splits: Vec<f64> = segs[1].iter().map(|piece| piece.end.x).collect();
+    splits.sort_by(f64::total_cmp);
+    assert_eq!(splits.len(), 3, "two corners split the edge: {splits:?}");
+    for (split, expected) in splits.into_iter().zip([100.1, 100.3, 100.4]) {
+        assert!((split - expected).abs() < 1e-9, "{split}, not {expected}");
+    }
+}

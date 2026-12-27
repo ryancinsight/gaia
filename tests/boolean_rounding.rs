@@ -209,9 +209,11 @@ fn boxes_that_touch_keep_their_volumes() {
 /// Far from the origin the corners are rounded more, relative to the boxes.
 #[test]
 fn boxes_have_closed_form_volumes_away_from_the_origin() {
+    // The intersection of the first two had 84 faces, along a diagonal, and was open.
+    let mut pairs = vec![[([0, 1, 3], [5, 1, 1]), ([0, 0, 3], [2, 4, 1])]];
     let mut random = Random(4250);
-    for _ in 0..12 {
-        let [a, b] = random.pair();
+    pairs.extend((0..12).map(|_| random.pair()));
+    for [a, b] in pairs {
         let meshes = [cube(a, 0.1, 100.1), cube(b, 0.1, 100.1)];
         check(a, b, &meshes, 0.1_f64.powi(3), "at 100.1");
     }
