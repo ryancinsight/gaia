@@ -413,8 +413,9 @@ fn label_grid_boundaries(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aequitas::systems::si::units::CubicMillimeter;
 
-    /// Cell-sum volume: `signed_volume()` sums boundary faces, which is not
+    /// Cell-sum volume in mm³, the cube of a grid's default unit: `signed_volume()` sums boundary faces, which is not
     /// the volume of a tetrahedral partition — sum the canonical per-cell
     /// measurements instead (all cells must measure finite and positive).
     fn total_cell_volume(mesh: &IndexedMesh<f64>) -> f64 {
@@ -423,8 +424,9 @@ mod tests {
         for cell in mesh.cells() {
             let quality =
                 cell_tetrahedron_quality(mesh, cell).expect("structured-grid cell measures finite");
-            assert!(quality.volume > 0.0);
-            total += quality.volume;
+            let volume = quality.volume.in_unit::<CubicMillimeter>();
+            assert!(volume > 0.0);
+            total += volume;
         }
         total
     }

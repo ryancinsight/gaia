@@ -3,7 +3,7 @@
 //! Expected sizes are the lengths the geometry was built from, converted by
 //! hand to the unit the format prescribes: glTF 2.0 section 3.4 defines all
 //! linear distances as metres, and 3MF core section 3.4 multiplies coordinates
-//! by the `unit` attribute of `model`. Issues #281 and #316.
+//! by the `unit` attribute of `model`. Issues #281, #316 and #428.
 
 #![expect(
     clippy::unwrap_used,
@@ -18,8 +18,8 @@ use std::borrow::Cow;
 use std::io::Cursor;
 
 use aequitas::systems::si::{
-    quantities::Length,
-    units::{Centimeter, Foot, Inch, Meter, Millimeter, Nanometer},
+    quantities::{Angle, Dimensionless, Length, Volume},
+    units::{Centimeter, CubicMillimeter, Foot, Inch, Meter, Millimeter, Nanometer},
 };
 use aequitas::unit::{prefixes::Micro, Prefixed};
 use gaia::application::channel::{ChannelPath, ChannelProfile, SubstrateBuilder, SweepMesher};
@@ -27,6 +27,10 @@ use gaia::application::csg::reconstruct::reconstruct_mesh;
 use gaia::application::csg::{csg_boolean, csg_boolean_nary, BooleanOp, CsgNode};
 use gaia::application::hierarchy::{
     hex_to_tet::HexToTetConverter, hierarchical_mesh::P2MeshConverter,
+};
+use gaia::application::quality::{
+    boundary_facet_quality, tetrahedral_quality_report, BoundaryFacetQualityCriteria,
+    TetrahedralQualityCriteria,
 };
 use gaia::domain::core::index::RegionId;
 use gaia::domain::core::scalar::{Point3r, Vector3r};
@@ -440,6 +444,93 @@ fn a_builder_makes_a_mesh_in_the_unit_it_is_told() {
     volume.tetrahedron_array(corners).unwrap();
     let volume = volume.build();
     assert_eq!((volume.length_unit(), volume.vertex_count()), (METRE, 4));
+}
+
+// ── Quality ───────────────────────────────────────────────────────────────
+
+/// A cube of 1 mm is cut into a regular tetrahedron with edges of √2 mm, which is
+/// a third of it, and four corners of a sixth each. Its 12 facets have a diagonal
+/// of the cube's sides as their longest edge.
+#[test]
+fn a_cube_has_one_quality_in_every_unit() {
+    let facet_limit = |millimetres| {
+        BoundaryFacetQualityCriteria::<f64>::try_new(
+            Angle::from_base(0.7),
+            Dimensionless::from_base(0.7),
+            Some(mm(millimetres)),
+        )
+        .unwrap()
+    };
+    let cell_limit = |cubic_millimetres| {
+        let max_volume = Volume::from_unit::<CubicMillimeter>(cubic_millimetres);
+        TetrahedralQualityCriteria::<f64>::try_new(1.0, 0.5, 0.5, Some(max_volume)).unwrap()
+    };
+    for unit in [MM, METRE, INCH] {
+        let mesh = StructuredGridBuilder::new(1, 1, 1)
+            .with_spacing([unit.value_of(mm(1.0)); 3])
+            .with_length_unit(unit)
+            .build()
+            .unwrap();
+        for face in mesh.faces.iter() {
+            let corners = face.vertices.map(|id| *mesh.vertices.position(id));
+            let quality = boundary_facet_quality(corners, unit).unwrap();
+            assert_near(
+                quality.max_edge_length.in_unit::<Millimeter>(),
+                std::f64::consts::SQRT_2,
+            );
+        }
+
+        // (accepted, oversized) facets, of 12.
+        for (limit, expected) in [(2.0, (12, 0)), (1.2, (0, 12))] {
+            let result = cell_limit(1.0)
+                .assess_boundary(&mesh, &facet_limit(limit))
+                .unwrap();
+            let facets = result.boundary_facet_acceptance;
+            assert_eq!(
+                (facets.accepted_facet_count, facets.oversized_facet_count),
+                expected,
+                "facets up to {limit} mm in a mesh in {unit}"
+            );
+            assert_eq!(result.passed(), expected.0 == 12);
+        }
+
+        // (accepted, oversized) cells, of 5.
+        for (limit, expected) in [(0.4, (5, 0)), (0.2, (4, 1)), (0.1, (0, 5))] {
+            let result = cell_limit(limit).assess(&mesh).unwrap();
+            assert_eq!(
+                (result.accepted_cell_count, result.oversized_cell_count),
+                expected,
+                "cells up to {limit} mm³ in a mesh in {unit}"
+            );
+        }
+
+        let volume = tetrahedral_quality_report(&mesh).unwrap().volume.unwrap();
+        let cubic_millimetres = |volume: Volume<f64>| volume.in_unit::<CubicMillimeter>();
+        assert_near(cubic_millimetres(volume.min), 1.0 / 6.0);
+        assert_near(cubic_millimetres(volume.max), 1.0 / 3.0);
+        assert_near(cubic_millimetres(volume.mean), 0.2);
+        assert_eq!(volume.count, 5);
+    }
+}
+
+/// Corners of 1 mm³ stated in millimetres are exact, and so is the limit.
+#[test]
+fn a_cell_as_large_as_the_limit_is_not_larger() {
+    let mut builder = TetrahedralMeshBuilder::new();
+    builder
+        .tetrahedron_array([[0.0; 3], [3.0, 0.0, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 1.0]])
+        .unwrap();
+    let mesh: IndexedMesh = builder.build();
+    let accepts = |cubic_millimetres| {
+        let max_volume = Volume::from_unit::<CubicMillimeter>(cubic_millimetres);
+        TetrahedralQualityCriteria::try_new(10.0, 0.0, 0.0, Some(max_volume))
+            .unwrap()
+            .assess(&mesh)
+            .unwrap()
+            .passed()
+    };
+    assert!(accepts(1.0));
+    assert!(!accepts(1.0 - f64::EPSILON));
 }
 
 // ── Booleans ──────────────────────────────────────────────────────────────

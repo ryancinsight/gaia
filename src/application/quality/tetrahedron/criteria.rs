@@ -1,6 +1,6 @@
 //! Tetrahedral acceptance criteria: validation, classification, assessment.
 
-use aequitas::systems::si::quantities::{Angle, Dimensionless};
+use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
 
 use crate::application::quality::boundary::{
     assess_boundary_cells, BoundaryFacetQualityCriteria, BoundaryTetrahedralQualityAcceptance,
@@ -23,14 +23,15 @@ pub struct TetrahedralQualityCriteria<T> {
     max_radius_edge_ratio: T,
     min_dihedral_angle: T,
     min_normalized_volume: T,
-    max_volume: Option<T>,
+    max_volume: Option<Volume<T>>,
 }
 
 impl<T: Scalar> TetrahedralQualityCriteria<T> {
     /// Create validated shape and optional cell-size criteria.
     ///
-    /// `max_volume` is an upper bound in the mesh's coordinate units. A value
-    /// of `None` disables the size criterion without changing shape checks.
+    /// `max_volume` is an upper bound on the size of a cell, whatever unit the
+    /// mesh is in. A value of `None` disables the size criterion without
+    /// changing shape checks.
     ///
     /// # Errors
     ///
@@ -40,23 +41,25 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
     /// # Examples
     ///
     /// ```
+    /// use aequitas::systems::si::{quantities::Volume, units::CubicMillimeter};
     /// use gaia::application::quality::TetrahedralQualityCriteria;
     ///
+    /// let max_volume = Volume::from_unit::<CubicMillimeter>(1.0);
     /// let criteria = TetrahedralQualityCriteria::<f64>::try_new(
     ///     2.0,
     ///     0.25,
     ///     0.1,
-    ///     Some(1.0),
+    ///     Some(max_volume),
     /// )
     /// .expect("criteria are finite and valid");
-    /// assert_eq!(criteria.max_volume(), Some(1.0));
+    /// assert_eq!(criteria.max_volume(), Some(max_volume));
     /// ```
     #[must_use = "handle invalid tetrahedral criteria"]
     pub fn try_new(
         max_radius_edge_ratio: T,
         min_dihedral_angle: T,
         min_normalized_volume: T,
-        max_volume: Option<T>,
+        max_volume: Option<Volume<T>>,
     ) -> Result<Self, TetrahedralQualityCriteriaError> {
         let zero = <T as eunomia::NumericElement>::ZERO;
         let one = <T as eunomia::NumericElement>::ONE;
@@ -79,6 +82,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
             return Err(TetrahedralQualityCriteriaError::InvalidMinNormalizedVolume);
         }
         if max_volume.is_some_and(|volume| {
+            let volume = volume.into_base();
             !<T as eunomia::NumericElement>::is_finite(volume) || volume <= zero
         }) {
             return Err(TetrahedralQualityCriteriaError::InvalidMaxVolume);
@@ -92,7 +96,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
         })
     }
 
-    /// Create validated criteria with aequitas-typed angle/ratio bounds.
+    /// Create validated criteria from aequitas quantities only.
     ///
     /// This constructor is a dimension-safe wrapper over [`Self::try_new`]:
     /// the radius-edge ratio and normalized-volume bounds are dimensionless,
@@ -108,7 +112,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
         max_radius_edge_ratio: Dimensionless<T>,
         min_dihedral_angle: Angle<T>,
         min_normalized_volume: Dimensionless<T>,
-        max_volume: Option<T>,
+        max_volume: Option<Volume<T>>,
     ) -> Result<Self, TetrahedralQualityCriteriaError> {
         Self::try_new(
             max_radius_edge_ratio.into_base(),
@@ -156,7 +160,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
 
     /// Return the optional maximum accepted cell volume.
     #[must_use]
-    pub fn max_volume(&self) -> Option<T> {
+    pub fn max_volume(&self) -> Option<Volume<T>> {
         self.max_volume
     }
 
@@ -170,7 +174,8 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
     /// margin, since `acos` does not exceed the rounded `π`.
     #[must_use]
     pub fn classify(&self, quality: TetrahedronQuality<T>) -> TetrahedronQualityClass {
-        let finite = <T as eunomia::NumericElement>::is_finite(quality.volume)
+        let volume = quality.volume.into_base();
+        let finite = <T as eunomia::NumericElement>::is_finite(volume)
             && <T as eunomia::NumericElement>::is_finite(quality.radius_edge_ratio)
             && <T as eunomia::NumericElement>::is_finite(quality.min_dihedral_angle)
             && <T as eunomia::NumericElement>::is_finite(quality.normalized_volume);
@@ -178,7 +183,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
         let one = <T as eunomia::NumericElement>::ONE;
         let pi = <T as eunomia::RealField>::PI;
         if !finite
-            || quality.volume <= zero
+            || volume <= zero
             || quality.radius_edge_ratio <= zero
             || quality.min_dihedral_angle < zero
             || quality.min_dihedral_angle > pi
@@ -203,7 +208,7 @@ impl<T: Scalar> TetrahedralQualityCriteria<T> {
         }
         if self
             .max_volume
-            .is_some_and(|max_volume| quality.volume > max_volume)
+            .is_some_and(|max_volume| volume > max_volume.into_base())
         {
             return TetrahedronQualityClass::Oversized;
         }

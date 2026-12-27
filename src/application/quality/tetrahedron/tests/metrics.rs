@@ -3,23 +3,27 @@
 #[cfg(test)]
 mod tests {
     use crate::application::quality::tetrahedron::{tetrahedron_quality, TetrahedronQuality};
+    use crate::domain::core::length_unit::LengthUnit;
     use crate::domain::core::scalar::Scalar;
     use leto::geometry::Point3;
 
+    // Coordinates below are metres, so that volumes are in the base unit.
+    const METRE: LengthUnit = LengthUnit::METRE;
+
     fn analytical_quality<T: Scalar>() -> TetrahedronQuality<T> {
         let scalar = |value| <T as Scalar>::from_f64(value);
-        tetrahedron_quality([
+        let points = [
             Point3::new(scalar(0.0), scalar(0.0), scalar(0.0)),
             Point3::new(scalar(1.0), scalar(0.0), scalar(0.0)),
             Point3::new(scalar(0.0), scalar(1.0), scalar(0.0)),
             Point3::new(scalar(0.0), scalar(0.0), scalar(1.0)),
-        ])
-        .expect("analytical tetrahedron is non-degenerate")
+        ];
+        tetrahedron_quality(points, METRE).expect("analytical tetrahedron is non-degenerate")
     }
 
     fn assert_analytical_quality<T: Scalar>() {
         let quality = analytical_quality::<T>();
-        assert!((quality.volume.to_f64() - 1.0 / 6.0).abs() < 1e-6);
+        assert!((quality.volume.into_base().to_f64() - 1.0 / 6.0).abs() < 1e-6);
         assert!((quality.radius_edge_ratio.to_f64() - 3.0_f64.sqrt() / 2.0).abs() < 1e-6);
         assert!((quality.normalized_volume.to_f64() - 0.769_800_358_919_501).abs() < 1e-6);
         assert!(quality.min_dihedral_angle.to_f64().to_degrees() > 54.0);
@@ -34,13 +38,13 @@ mod tests {
     #[test]
     fn sliver_has_worse_dihedral_and_normalized_volume() {
         let regular = analytical_quality::<f64>();
-        let sliver = tetrahedron_quality([
+        let points = [
             Point3::new(0.0, 0.0, 0.0),
             Point3::new(1.0, 0.0, 0.0),
             Point3::new(0.0, 1.0, 0.0),
             Point3::new(0.45, 0.45, 1e-4),
-        ])
-        .expect("sliver remains non-degenerate");
+        ];
+        let sliver = tetrahedron_quality(points, METRE).expect("sliver remains non-degenerate");
         assert!(sliver.min_dihedral_angle < regular.min_dihedral_angle);
         assert!(sliver.normalized_volume < regular.normalized_volume);
         assert!(sliver.radius_edge_ratio > regular.radius_edge_ratio);
@@ -61,11 +65,13 @@ mod tests {
                 5.0 + 7.0 * point.z,
             )
         });
-        let baseline = tetrahedron_quality(points).expect("baseline is valid");
+        let baseline = tetrahedron_quality(points, METRE).expect("baseline is valid");
         let transformed =
-            tetrahedron_quality(translated_and_scaled).expect("transformed cell is valid");
+            tetrahedron_quality(translated_and_scaled, METRE).expect("transformed cell is valid");
 
-        assert!((transformed.volume - baseline.volume * 343.0).abs() < 1e-12);
+        let [volume, expected] =
+            [transformed.volume, baseline.volume * 343.0].map(|volume| volume.into_base());
+        assert!((volume - expected).abs() < 1e-12);
         assert!((transformed.radius_edge_ratio - baseline.radius_edge_ratio).abs() < 1e-12);
         assert!((transformed.min_dihedral_angle - baseline.min_dihedral_angle).abs() < 1e-12);
         assert!((transformed.normalized_volume - baseline.normalized_volume).abs() < 1e-12);
