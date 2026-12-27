@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-27
+
+`gaia-mesh` 0.14.0 and `gaia-cartesian` 0.6.1. The second only adds
+`AffineGridFrame` and `GridFrame`.
+
 ### Breaking
 
 - [major] A GLB file of a mesh in millimetres is 1000 times smaller. glTF defines
@@ -55,6 +60,11 @@
   degrees every time. That decides otherwise only for an angle that is the limit
   to the last bit.
   See [#278](https://github.com/ryancinsight/gaia/issues/278).
+- [major] `CellQualityReport` has a new field, `folded_face_count`, and is
+  `#[non_exhaustive]`: code outside the crate can no longer build one or match it
+  without `..`, and later fields will not break it. `high_skewness_count` counts
+  faces above `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness
+  is now on; it was 0.85 on another scale.
 
 ### Changed
 
@@ -84,11 +94,7 @@
   a bare number, and the watertightness manifest of the book lists all volumes in
   mm³.
 - Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
-- `CellQualityReport` has a new field, `folded_face_count`, and is
-  `#[non_exhaustive]`: code outside the crate can no longer build one or match it
-  without `..`, and later fields will not break it. `high_skewness_count` counts
-  faces above `HIGH_SKEWNESS`, which is 4 on the scale of OpenFOAM that skewness
-  is now on; it was 0.85 on another scale.
+- `domain::core::Real` is deprecated. Write `f64`.
 - Indexed Booleans no longer copy out-of-band operands to normalize them.
   Positions are read through the coordinate transform as they are welded into
   the shared pool, the vertex remap is a flat table instead of a hash map, and
@@ -261,9 +267,6 @@
   See [#309](https://github.com/ryancinsight/gaia/issues/309).
 - These builders refuse parameters that are not finite, and no longer weld
   vertices, so parts of any size keep their shape.
-- Cartesian face crossing no longer selects a parallel axis when all outgoing
-  ray parameters overflow. The selected outgoing face is returned with an
-  infinite distance.
 - `read_ply` and `read_obj` cut a face with more than three vertices into
   triangles that cover it. They used to emit a strip, which overlapped itself
   and left holes: a hexagon imported with 33% less area and every quad with one
@@ -399,6 +402,21 @@
   `read_stl` uses.
 - `triangle::verdict_aspect_ratio` is the aspect ratio of the Verdict library, 1
   for an equilateral triangle, for limits that other tools state on that scale.
+
+## [0.13.0] - 2026-12-22
+
+`gaia-mesh` 0.13.0 and `gaia-cartesian` 0.6.0.
+
+### Breaking
+
+- [major] Both packages move to Aequitas 0.14, and `gaia-mesh` to Leto 0.56 and Iris
+  0.4, whose types they expose. Upgrade direct dependencies on these together.
+
+### Fixed
+
+- Cartesian face crossing no longer selects a parallel axis when all outgoing
+  ray parameters overflow. The selected outgoing face is returned with an
+  infinite distance.
 
 ## [0.12.0] - 2026-12-21
 
