@@ -144,6 +144,7 @@ pub(super) fn collect_edge_steiners(
                 if buffers.interior.interior_vid_set.insert(vid) {
                     buffers.interior.interior_vids.push(vid);
                 }
+                buffers.seg_vids[si][ep] = Some(vid);
             }
         }
     }
