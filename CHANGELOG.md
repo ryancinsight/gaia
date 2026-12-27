@@ -44,7 +44,10 @@
   `TetrahedronQuality::min_dihedral_angle` and
   `TetrahedralQualityReport::min_dihedral_angle`, which were in radians, and
   `CellQualityReport::non_orthogonality`, which was in degrees. Read them with
-  `in_unit::<Degree>()`, or with `into_base()` in radians.
+  `in_unit::<Degree>()`, or with `into_base()` in radians. Code that takes them for
+  numbers does not compile, with one exception: `{:?}` of
+  `CellQualityReport::non_orthogonality`, or of the whole report, still does and
+  prints radians.
   See [#278](https://github.com/ryancinsight/gaia/issues/278).
 - [major] The field `TessellationOptions::max_angle_deg` is `angular_tolerance`, an
   `Angle`: write `Angle::from_unit::<Degree>(d)` for a limit `d`. The angle between
@@ -75,7 +78,7 @@
   `BranchingMeshBuilder::branching_angle` and `QualityThresholds::min_angle` are
   deprecated and still hold radians. `with_bend_angle`, `with_angle`,
   `with_branching_angle` and `with_min_angle` set them from an `Angle`, and methods
-  with the names of the fields return one.
+  with the names of the fields read them as one.
   See [#278](https://github.com/ryancinsight/gaia/issues/278).
 - The error for a mesh with inward faces states its signed volume in mm³, not as
   a bare number, and the watertightness manifest of the book lists all volumes in
@@ -116,6 +119,11 @@
 
 ### Fixed
 
+- `Histogram::compute` keeps the edges in order for values that are all equal,
+  such as the angles of equilateral triangles. The bins were 1 wide in any unit
+  and the last edge was put back to the largest value, so three values of 1 in
+  four bins had the edges 1, 2, 3, 4, 1. Such bins have no width now, and the
+  values are in the last one instead of the first.
 - `TetrahedralQualityCriteria::assess_boundary` measures the edges of facets in
   the unit of the mesh. It took all coordinates for metres, so with a limit of
   2 mm it rejected every facet of a cube of 1 mm in millimetres and none of the
@@ -366,6 +374,9 @@
 - `LengthUnit::volume` states a number of cubes of the unit as an aequitas
   `Volume`, and `QualityMetric<Q>` and `Histogram<Q>` hold quantities as well as
   numbers, which stay their default.
+- `cell_quality::SEVERE_NON_ORTHOGONALITY` is the 70° above which a face counts in
+  `CellQualityReport::high_non_orthogonality_count`, as an `Angle`.
+  See [#278](https://github.com/ryancinsight/gaia/issues/278).
 - `write_dxf` states the unit of the mesh in the header variable `$INSUNITS`.
 - `ChannelProfile::generate_points_in` gives the points of a profile in any unit.
 - `gaia_cartesian::AffineGridFrame` places a lattice with any invertible
