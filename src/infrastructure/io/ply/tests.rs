@@ -121,8 +121,8 @@ fn ply_non_finite_normal_is_an_error() {
     }
 }
 
-/// The header count is a claim. Without the cap this asks the allocator for
-/// tens of terabytes and aborts the process instead of reporting an error.
+/// The header count is a claim. Reserving it would ask the allocator for tens of
+/// terabytes and abort the process instead of reporting an error.
 #[test]
 fn ply_absurd_vertex_count_does_not_pre_allocate() {
     let ply = "ply\nformat ascii 1.0\n\
