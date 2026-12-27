@@ -545,11 +545,10 @@ pub const SELF_INTERSECT_PLANE_EPS: f64 = SELF_INTERSECT_PLANE_REL;
 /// Vertex-consolidation distance for merging cross-mesh duplicates during
 /// multi-resolution arrangement. `(world length)`.
 ///
-/// Twice the weld of the pass that produces the near-duplicates, which is what
-/// makes it correct. The passes in this family inherit from different upstream
-/// tolerances rather than being stale copies: this one is `2e-4` (from a `1e-4`
-/// weld) and `patch_small_boundary_holes` merges at `2e-3`. Unifying the numbers
-/// would break whichever pass moved.
+/// Twice the weld of a [`VertexPool`](crate::infrastructure::storage::VertexPool)
+/// that welds within `1e-4`. Nothing uses it any more: it joined the two sides of a
+/// layer that the pool had kept apart, and the arrangement goes by the weld distance
+/// of its pool. It is kept because it is public.
 pub const MULTI_MESH_CONSOLIDATE_LEN: f64 = 2e-4;
 
 #[cfg(test)]

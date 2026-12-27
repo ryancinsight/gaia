@@ -11,9 +11,10 @@
 //! floor).
 
 use crate::domain::core::constants::{
-    POINT_ON_EDGE_SIN2_TOL, SEAM_COINCIDENT_LEN_SQ, SEAM_DEGENERATE_LEN_SQ, SEAM_MIN_HASH_CELL,
-    SEAM_PARAM_DEDUP_TOL, SEAM_PARAM_MARGIN, SEAM_PARAM_MIN_SPAN,
+    COREFINE_WELD_TOL_SQ, POINT_ON_EDGE_SIN2_TOL, SEAM_COINCIDENT_LEN_SQ, SEAM_DEGENERATE_LEN_SQ,
+    SEAM_MIN_HASH_CELL, SEAM_PARAM_DEDUP_TOL, SEAM_PARAM_MARGIN, SEAM_PARAM_MIN_SPAN,
 };
+use crate::domain::core::scalar::Vector3r;
 
 /// Collinearity tolerance for point-on-edge detection in seam propagation.
 ///
@@ -36,7 +37,21 @@ use crate::domain::core::constants::{
 /// at millimetre scale where `d_perp` < 1 mm for geometrically distant points.
 ///
 /// Delegates to [`POINT_ON_EDGE_SIN2_TOL`] (SSOT).
-pub(super) const COLLINEAR_TOL_SQ: f64 = POINT_ON_EDGE_SIN2_TOL;
+const COLLINEAR_TOL_SQ: f64 = POINT_ON_EDGE_SIN2_TOL;
+
+/// Squared distance from an edge within which co-refinement splits it at a point.
+///
+/// The faces on both sides of an edge have to be split at the same points.
+/// Co-refinement of the first one goes by this distance, so propagation to the second
+/// one does too. By the angle alone, the corners of a slab 1e-3 of its length thick
+/// were on the edges of its other side.
+pub(super) const SPLIT_DISTANCE_SQ: f64 = 4.0 * COREFINE_WELD_TOL_SQ;
+
+/// Whether a point at `offset` from the start of `edge` is on the line of it.
+pub(super) fn is_on_line(edge: Vector3r, offset: Vector3r) -> bool {
+    let within_sq = (COLLINEAR_TOL_SQ * offset.norm_squared()).min(SPLIT_DISTANCE_SQ);
+    edge.cross(offset).norm_squared() <= within_sq * edge.norm_squared()
+}
 
 /// Squared length below which an edge, segment, or normal is treated as a
 /// point.

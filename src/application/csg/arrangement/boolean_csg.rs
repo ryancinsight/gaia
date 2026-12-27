@@ -3,8 +3,10 @@ use crate::application::csg::arrangement::classify::{prepare_classification_face
 use crate::application::csg::arrangement::coplanar_dispatch::dispatch_boolean_coplanar;
 use crate::application::csg::arrangement::fragment_refinement::append_corefined_fragments;
 use crate::application::csg::arrangement::gwn::winding_number_inside;
-use crate::application::csg::arrangement::multi_mesh_resolution::resolve_multi_mesh_fragments;
 pub use crate::application::csg::arrangement::multi_mesh_resolution::BooleanFragmentRecord;
+use crate::application::csg::arrangement::multi_mesh_resolution::{
+    cancel_doubled_faces, resolve_multi_mesh_fragments,
+};
 use crate::application::csg::arrangement::propagate::propagate_seam_vertices_until_stable;
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
 use crate::application::csg::arrangement::shared_planes::SharedPlanes;
@@ -83,11 +85,11 @@ pub(crate) struct Arranged {
 pub(crate) enum IfEmpty {
     /// The result is empty: the surfaces are apart, and no shell is part of it.
     Empty,
-    /// The surfaces are close but do not cross, so the result is empty if the operands
-    /// have been compared as they are.
+    /// The surfaces are close but do not cross and no piece of them is part of the
+    /// result, so it is empty if the operands have been compared as they are.
     EmptyIfUnmoved,
     /// There is something, or for more than two operands there can be: surfaces cross,
-    /// or a shell is part of the result.
+    /// or a piece of one is part of the result.
     Lost,
 }
 
@@ -453,6 +455,10 @@ fn execute_arrangement_pass(
         pool,
     );
 
+    // A piece of the result that welding has closed up was there before.
+    let is_lost = crossing || !result_faces.is_empty();
+    cancel_doubled_faces(&mut result_faces);
+
     // ── Phase 5: Global Patching ────────────────────────────────────────────────────
 
     if finalize_faces {
@@ -461,7 +467,7 @@ fn execute_arrangement_pass(
 
     Arranged {
         faces: result_faces,
-        if_empty: if crossing {
+        if_empty: if is_lost {
             IfEmpty::Lost
         } else {
             IfEmpty::EmptyIfUnmoved

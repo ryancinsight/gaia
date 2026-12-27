@@ -66,7 +66,6 @@ use super::classify::{centroid, classify_fragment_prepared, tri_normal, Prepared
 use super::fragment_analysis::is_degenerate_sliver_with_normal;
 use super::tiebreaker::FragmentClass;
 use crate::application::welding::GridCell;
-use crate::domain::core::constants::MULTI_MESH_CONSOLIDATE_LEN;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::aabb::Aabb;
@@ -248,7 +247,6 @@ pub(crate) fn resolve_multi_mesh_fragments(
     }
 
     result_faces.append(&mut coplanar_result_faces);
-    cancel_doubled_faces(&mut result_faces);
     result_faces
 }
 
@@ -312,37 +310,18 @@ fn fragment_survives_against_operand(
     }
 }
 
-/// Cross-mesh vertex merge tolerance for the N-way resolution path.
-///
-/// Twice the `VertexPool` weld tolerance of `1e-4`. The duplicates this pass
-/// merges are the ones the *weld* produced: each operand's surfaces are welded
-/// independently, so a boundary the two operands share lands on two distinct
-/// `VertexId`s up to one weld tolerance apart. Merging at the weld tolerance
-/// itself would leave pairs sitting exactly on a cell boundary unmerged, so the
-/// relation is doubled to cover the whole ambiguity.
-///
-/// # Why this is not the tolerance of the same-named pass elsewhere
-///
-/// `fragment_refinement::consolidate_cross_mesh_vertices` merges duplicates
-/// left by the corefine *Steiner snap* (`1e-6`), so its tolerance is `2e-6`.
-/// This one inherits from the weld (`1e-4`), so it is `2e-4`. A third pass,
-/// `patch::patch_small_boundary_holes`, merges boundary duplicates at `2e-3`.
-/// They differ by up to 1000x because they inherit from different upstream
-/// tolerances, not because any is stale. Each is "twice the tolerance of the
-/// pass that produced the near-duplicates", which is the rule that makes it
-/// correct; unifying the numbers would break whichever pass moved.
-/// Delegates to [`MULTI_MESH_CONSOLIDATE_LEN`] (SSOT).
-const CONSOLIDATE_TOL: f64 = MULTI_MESH_CONSOLIDATE_LEN;
-
 /// Merge spatially coincident vertices across mesh boundaries.
 ///
 /// After CDT co-refinement, vertices from different operands may occupy
-/// the same position (within welding tolerance 2 × 10⁻⁴) but have
-/// distinct [`VertexId`]s.  This pass uses a spatial hash grid to identify
-/// coincident pairs and rewrites fragment vertex references to canonical
-/// (lowest-ID) representatives.
+/// the same position but have distinct [`VertexId`]s.  This pass uses a spatial
+/// hash grid to identify coincident pairs and rewrites fragment vertex references
+/// to canonical (lowest-ID) representatives.
+///
+/// Coincident means within the weld distance of the pool, and no more: vertices that
+/// are further apart have been kept apart by the pool, and the faces of shared planes,
+/// which are not among the fragments, refer to them.
 fn consolidate_cross_mesh_vertices(frags: &mut Vec<BooleanFragmentRecord>, pool: &VertexPool) {
-    let tol = CONSOLIDATE_TOL;
+    let tol = pool.tolerance().unwrap_or_else(|| pool.cell_size());
     let tol_sq = tol * tol;
     let inv_cell = 1.0 / tol;
 
@@ -400,7 +379,7 @@ fn consolidate_cross_mesh_vertices(frags: &mut Vec<BooleanFragmentRecord>, pool:
 /// The faces of a layer thinner than the weld distance have the same corners once
 /// these are welded. Two that look the same way are one surface, and two that look
 /// opposite ways enclose nothing.
-fn cancel_doubled_faces(faces: &mut Vec<FaceData>) {
+pub(crate) fn cancel_doubled_faces(faces: &mut Vec<FaceData>) {
     let sorted = |face: &FaceData| {
         let [a, b, c] = face.vertices;
         let mut corners = [a, b, c];

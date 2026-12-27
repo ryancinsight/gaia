@@ -1,7 +1,7 @@
 //! Removal of the pieces of a result that are nothing but rounding.
 
 use crate::application::csg::input_rounding::InputRounding;
-use crate::domain::core::scalar::Vector3r;
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::connectivity::connected_components;
 use crate::domain::topology::AdjacencyGraph;
@@ -19,6 +19,16 @@ struct Piece {
 }
 
 impl Piece {
+    /// Add a face. Volumes are relative to a corner of the piece, and not to an origin
+    /// that may be far away.
+    fn add(&mut self, mesh: &IndexedMesh, face: &FaceData, corner: &Point3r) {
+        let [a, b, c]: [Vector3r; 3] = face
+            .vertices
+            .map(|vertex| *mesh.vertices.position(vertex) - *corner);
+        self.volume += a.dot(b.cross(c));
+        self.area += (b - a).cross(c - a).norm();
+    }
+
     /// Whether moving the boundary of the piece by `distance` can leave nothing of it.
     ///
     /// To first order that changes the volume of a solid by at most the distance
@@ -30,6 +40,23 @@ impl Piece {
             self.volume.abs() <= 3.0 * distance * self.area
         }
     }
+}
+
+/// Whether a whole result is empty up to the rounding of the operands. A `sheet` has an
+/// area and no volume.
+pub(super) fn is_debris(mesh: &IndexedMesh, rounding: InputRounding, sheet: bool) -> bool {
+    let Some(first) = mesh.faces.iter().next() else {
+        return true;
+    };
+    let origin = *mesh.vertices.position(first.vertices[0]);
+    let mut whole = Piece::default();
+    for face in mesh.faces.iter() {
+        whole.add(mesh, face, &origin);
+    }
+    if sheet {
+        return whole.area == 0.0;
+    }
+    whole.is_within(rounding.distance())
 }
 
 /// Remove the pieces that are empty up to the rounding of the operands, and return
@@ -48,19 +75,12 @@ pub(super) fn remove_debris(mesh: &mut IndexedMesh, rounding: InputRounding) -> 
     let mut pieces = Vec::with_capacity(components.len());
     for component in &components {
         let mut piece = Piece::default();
-        // Volumes are relative to a corner of the piece, not to a distant origin.
         let origin = *mesh
             .vertices
             .position(mesh.faces.get(component[0]).vertices[0]);
         for &face in component {
             piece_of[face.as_usize()] = pieces.len();
-            let [a, b, c]: [Vector3r; 3] = mesh
-                .faces
-                .get(face)
-                .vertices
-                .map(|vertex| *mesh.vertices.position(vertex) - origin);
-            piece.volume += a.dot(b.cross(c));
-            piece.area += (b - a).cross(c - a).norm();
+            piece.add(mesh, mesh.faces.get(face), &origin);
         }
         pieces.push(piece);
     }
@@ -104,7 +124,6 @@ pub(super) fn remove_debris(mesh: &mut IndexedMesh, rounding: InputRounding) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::core::scalar::Point3r;
 
     /// The corners of a box of the given size at `x`, and its faces.
     fn add_box(mesh: &mut IndexedMesh, x: f64, [width, height, depth]: [f64; 3]) {

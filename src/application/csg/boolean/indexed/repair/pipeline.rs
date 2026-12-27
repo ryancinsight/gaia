@@ -1,7 +1,7 @@
 //! Post-Boolean repair pipeline orchestration.
 
 use super::collapse::collapse_degenerate_faces;
-use super::debris::remove_debris;
+use super::debris::{is_debris, remove_debris};
 use super::edges::{remove_fin_faces, split_non_manifold_edges};
 use super::merge::{merge_coincident_vertices, merge_nearby_boundary_vertices_with_mult};
 use super::vertices::split_figure8_pinch_vertices;
@@ -342,6 +342,19 @@ pub(in crate::application::csg::boolean::indexed) fn postprocess_boolean_mesh(
     // can invalidate winding order established by repair_boolean_mesh.
     mesh.orient_outward();
     mesh.rebuild_edges();
+
+    // Nothing moves a vertex after this, so what holds here holds for the result.
+    if is_debris(&mesh, rounding, is_coplanar) {
+        return Ok(None);
+    }
+    if !is_coplanar {
+        let report = watertight_report(&mesh);
+        if !report.is_watertight {
+            return Err(MeshError::NotWatertight {
+                count: report.boundary_edge_count + report.non_manifold_edge_count,
+            });
+        }
+    }
     Ok(Some(mesh))
 }
 

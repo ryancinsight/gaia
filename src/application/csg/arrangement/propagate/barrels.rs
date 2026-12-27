@@ -9,8 +9,8 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 use hashbrown::HashSet;
 
 use super::tolerances::{
-    COINCIDENT_LEN_SQ, COLLINEAR_TOL_SQ, DEGENERATE_LEN_SQ, MIN_HASH_CELL, PARAM_DEDUP_TOL,
-    PARAM_MARGIN, PARAM_MIN_SPAN,
+    is_on_line, COINCIDENT_LEN_SQ, DEGENERATE_LEN_SQ, MIN_HASH_CELL, PARAM_DEDUP_TOL, PARAM_MARGIN,
+    PARAM_MIN_SPAN,
 };
 
 /// Find non-coplanar barrel faces whose shared cap-plane edge forms a rim edge.
@@ -126,8 +126,8 @@ fn build_seam_position_hash(
 /// the zero vector (collinear) and the dot-product parameter
 /// `t = (s−pa)·(pb−pa) / |pb−pa|²` lies in `(PARAM_MARGIN, 1−PARAM_MARGIN)`.
 ///
-/// Uses `COLLINEAR_TOL_SQ` (1e-6 on cross²/edge², i.e., |cross|/|edge| < 1e-3),
-/// matching `propagate_seam_vertices` for consistent seam detection.
+/// Uses [`is_on_line`], as `propagate_seam_vertices` does, for consistent seam
+/// detection.
 pub fn inject_cap_seam_into_barrels(
     barrel_faces: &[FaceData],
     coplanar_used: &HashSet<usize>,
@@ -213,14 +213,12 @@ pub fn inject_cap_seam_into_barrels(
             }
 
             // Tolerance-based collinearity + parameter check.
-            // True angular check: sin²(θ) = |cross|² / (|edge|² · |sp|²)
             let sp = *s - pa;
             let sp_len_sq = sp.norm_squared();
             if sp_len_sq < COINCIDENT_LEN_SQ {
                 continue; // s ≈ pa, skip (t ≈ 0, not interior)
             }
-            let cross = edge.cross(sp);
-            if cross.norm_squared() <= COLLINEAR_TOL_SQ * edge_len_sq * sp_len_sq {
+            if is_on_line(edge, sp) {
                 let t = sp.dot(edge) / edge_len_sq;
                 if t > PARAM_MARGIN && t < 1.0 - PARAM_MARGIN {
                     cut_params.push(t);

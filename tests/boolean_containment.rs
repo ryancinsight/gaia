@@ -157,23 +157,26 @@ fn a_body_with_few_faces_is_kept() {
     assert!(union.is_watertight());
 }
 
-/// A cube that shares an edge with a prism of 128 sides, or touches it in the middle of
-/// a face, is a body of its own.
+/// A cube that shares an edge with a prism of many sides, or touches it in the middle of
+/// a face, is a body of its own. With 256 sides, the next corner of the prism is 3e-4
+/// from the face of the cube, and was taken to lie on its edge.
 #[test]
 fn a_cube_that_touches_a_fine_cylinder_is_kept() {
-    let cylinder = Cylinder {
-        base_center: Point3::new(0.0, 0.0, 0.0),
-        radius: 1.0,
-        height: 1.0,
-        segments: 128,
-    }
-    .build()
-    .expect("a cylinder");
-    let volume = cylinder.signed_volume();
-    for corner in [[1.0, 0.0, 0.0], [1.0, 0.0, -0.5], [1.0, 1.0, 0.0]] {
-        let cube = cube(corner, 1.0);
-        check(&cylinder, &cube, [volume + 1.0, 0.0, volume]);
-        check(&cube, &cylinder, [volume + 1.0, 0.0, 1.0]);
+    for segments in [64, 256] {
+        let cylinder = Cylinder {
+            base_center: Point3::new(0.0, 0.0, 0.0),
+            radius: 1.0,
+            height: 1.0,
+            segments,
+        }
+        .build()
+        .expect("a cylinder");
+        let volume = cylinder.signed_volume();
+        for corner in [[1.0, 0.0, 0.0], [1.0, 0.0, -0.5], [1.0, 1.0, 0.0]] {
+            let cube = cube(corner, 1.0);
+            check(&cylinder, &cube, [volume + 1.0, 0.0, volume]);
+            check(&cube, &cylinder, [volume + 1.0, 0.0, 1.0]);
+        }
     }
 }
 
@@ -196,12 +199,84 @@ fn a_result_without_volume_is_reported_as_empty() {
     check(&round, &round, [volume, volume, 0.0]);
 }
 
-/// The tool of #407, 1.2e-4 thick, goes through the block, and what they have in common
-/// is a slab of 2.4e-4. Its two sides are closer than the distance within which corners
-/// are welded, so it is lost, but it is not empty. Without the overlap it is.
+/// Two blocks whose sides are flush overlap by a slab, or one stops short of the end of
+/// the other. A layer thicker than the distance of 1e-4 within which corners are welded
+/// keeps its volume, whatever the length of its edges. The final weld went by their mean
+/// length and closed it up, which gave a mesh without volume.
+#[test]
+fn a_layer_above_the_weld_distance_keeps_its_volume() {
+    let block = |low: [f64; 3], high: [f64; 3]| {
+        Cube {
+            origin: Point3::new(low[0], low[1], low[2]),
+            width: high[0] - low[0],
+            height: high[1] - low[1],
+            depth: high[2] - low[2],
+        }
+        .build()
+        .expect("a block")
+    };
+    for thickness in [
+        1.05e-4, 1.1e-4, 1.2e-4, 1.35e-4, 1.5e-4, 1.8e-4, 2.2e-4, 3e-4, 5e-4, 1e-3, 3e-3, 1e-2,
+    ] {
+        for size in [[2.0, 2.0, 2.0], [1.13, 2.71, 1.92], [2.4, 1.3, 2.9]] {
+            for axis in 0..3 {
+                let start = size[axis] - thickness;
+                let (mut low, mut high, mut short) = ([0.0; 3], size, size);
+                low[axis] = start;
+                high[axis] += 1.0;
+                short[axis] = start;
+                let (a, b) = (block([0.0; 3], size), block(low, high));
+                let whole: f64 = size.iter().product();
+                let slab = whole / size[axis] * thickness;
+                let next = whole / size[axis] * (1.0 + thickness);
+                check(&a, &b, [whole + next - slab, slab, whole - slab]);
+                check(&b, &a, [whole + next - slab, slab, next - slab]);
+                let short = block([0.0; 3], short);
+                check(&a, &short, [whole, whole - slab, slab]);
+
+                // The same without flush sides.
+                for (at, &length) in size.iter().enumerate().filter(|&(at, _)| at != axis) {
+                    low[at] = 0.2 * length;
+                    high[at] = 0.7 * length;
+                }
+                let inner = csg_boolean(BooleanOp::Intersection, &a, &block(low, high));
+                let volume = inner.expect("a slab").signed_volume();
+                // Crossings with a diagonal may weld to a corner next to them.
+                assert!(
+                    (volume - 0.25 * slab).abs() < 1e-4 * slab,
+                    "{volume} at {thickness}"
+                );
+            }
+        }
+    }
+}
+
+/// The tool of #407, 1.2e-4 thick, goes through the block. What it has in common with
+/// the block, and what sticks out, keep their volumes.
+#[test]
+fn a_thin_tool_through_a_block_keeps_its_volume() {
+    let half = 2.0_f64.powi(-14);
+    let tool = Cube {
+        origin: Point3::new(0.5, -0.5, 1.0 - half),
+        width: 1.0,
+        height: 3.0,
+        depth: 2.0 * half,
+    }
+    .build()
+    .expect("a plate");
+    let slab = 4.0 * half;
+    check(
+        &cube([0.0; 3], 2.0),
+        &tool,
+        [8.0 + 0.5 * slab, slab, 8.0 - slab],
+    );
+}
+
+/// A part of the result thinner than the weld distance is lost, but the result is not
+/// empty. Without the overlap it is.
 #[test]
 fn a_part_that_was_lost_is_not_reported_as_empty() {
-    let half = 2.0_f64.powi(-14);
+    let half = 2.0_f64.powi(-16);
     let tool = |bottom: f64, top: f64| {
         Cube {
             origin: Point3::new(0.5, -0.5, bottom),
@@ -222,11 +297,7 @@ fn a_part_that_was_lost_is_not_reported_as_empty() {
         Ok(slab) => assert!((slab.signed_volume() - 4.0 * half).abs() < 1e-9),
         Err(error) => assert!(matches!(error, MeshError::NotWatertight { count: 0 })),
     }
-    let on_top = csg_boolean(
-        BooleanOp::Intersection,
-        &block,
-        &tool(2.0, 2.0 + 2.0 * half),
-    );
+    let on_top = csg_boolean(BooleanOp::Intersection, &block, &tool(2.0, 2.5));
     assert!(matches!(on_top, Err(MeshError::EmptyBooleanResult { .. })));
 
     // A cube smaller than the weld distance, across a face of the block and next to it.
