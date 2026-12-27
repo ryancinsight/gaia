@@ -22,11 +22,6 @@
 //! cargo run -p gaia --example primitives_disk
 //! ```
 
-#![expect(
-    clippy::many_single_char_names,
-    reason = "standard radius/segment shorthand in a primitive example"
-)]
-
 use std::f64::consts::PI;
 use std::fs;
 use std::io::BufWriter;
@@ -74,9 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!();
     println!("  Area (theoretical) : {a_theoretical:.6} mm²  (N-gon formula, err {a_err:.4}%)");
-    println!(
-        "  Area (mesh)        : {a_mesh:.6} mm²  (from face cross products, err {a_mesh_err:.4}%)"
-    );
+    println!("  Area (mesh)        : {a_mesh:.6} mm²  (from the faces, err {a_mesh_err:.4}%)");
     println!("  Expected π·r²      : {a_expected:.6} mm²");
     println!();
     println!("  Open-surface properties:");

@@ -7,12 +7,8 @@
     clippy::unwrap_used,
     reason = "a failed unwrap is a failed test with a source location"
 )]
-#![expect(
-    clippy::float_cmp,
-    reason = "these numbers have to agree to the last bit"
-)]
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::PI;
 use std::panic::catch_unwind;
 
 use aequitas::systems::si::{
@@ -22,7 +18,7 @@ use aequitas::systems::si::{
 use gaia::application::channel::{ChannelPath, ChannelProfile, SweepMesher};
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::core::index::RegionId;
-use gaia::domain::core::scalar::{Point3r, Vector3r};
+use gaia::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use gaia::domain::geometry::primitives::{PrimitiveMesh, UvSphere};
 use gaia::infrastructure::storage::edge_store::EdgeStore;
 use gaia::infrastructure::storage::vertex_pool::{VertexPool, DEFAULT_WELD_DISTANCE};
@@ -72,24 +68,24 @@ fn cuboid(unit: LengthUnit, size: [Length<f64>; 3]) -> IndexedMesh {
     builder.build()
 }
 
-/// Volume and area of a stack of frusta between regular `n`-gons, given the
-/// circumradius and the height of each ring.
+/// Volume and area of a stack of frusta between regular polygons of `sides`
+/// corners, given the circumradius and the position of each ring.
 ///
 /// Bases of area `A` and `B` at a distance `h` hold `h (A + √(AB) + B) / 3`. The
-/// sides are trapezoids between edges of `2 r sin(π/n)`, and a base is `r cos(π/n)`
-/// from its edges, which gives them their slant height.
-fn frusta(n: f64, rings: &[(f64, f64)]) -> (f64, f64) {
-    let base = |r: f64| n / 2.0 * (TAU / n).sin() * r * r;
+/// faces between them are trapezoids: an edge is `2 r sin(π/sides)` long and
+/// `r cos(π/sides)` from the centre, which gives them their slant height.
+fn frusta(sides: f64, rings: &[(f64, f64)]) -> (f64, f64) {
+    let (sin, cos) = (PI / sides).sin_cos();
+    let base = |radius: f64| sides * sin * cos * radius * radius;
     let ends = base(rings[0].0) + base(rings[rings.len() - 1].0);
-    rings.windows(2).fold((0.0, ends), |(volume, area), rings| {
-        let [(r, z), (s, w)] = [rings[0], rings[1]];
-        let height = (w - z).abs();
-        let slant = height.hypot((s - r) * (PI / n).cos());
-        (
-            volume + height * (base(r) + (base(r) * base(s)).sqrt() + base(s)) / 3.0,
-            area + n * (r + s) * (PI / n).sin() * slant,
-        )
-    })
+    let (mut volume, mut area) = (0.0, ends);
+    for pair in rings.windows(2) {
+        let [(low, start), (high, end)] = [pair[0], pair[1]];
+        let height = (end - start).abs();
+        volume += height * (base(low) + (base(low) * base(high)).sqrt() + base(high)) / 3.0;
+        area += sides * sin * (low + high) * height.hypot(cos * (high - low));
+    }
+    (volume, area)
 }
 
 // ── The same solid in four units ──────────────────────────────────────────
@@ -236,7 +232,7 @@ fn bare_measurements_keep_their_bits() {
     let mut single = IndexedMesh::<f32>::new();
     let wide = corners.map(|[x, y, z]| double.add_vertex(Point3::new(x, y, z), Vector3::zeros()));
     let narrow = corners.map(|corner| {
-        let [x, y, z] = corner.map(|value| value as f32);
+        let [x, y, z] = corner.map(<f32 as Scalar>::from_f64);
         single.add_vertex(Point3::new(x, y, z), Vector3::zeros())
     });
     for face in faces {
