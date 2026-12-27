@@ -176,3 +176,22 @@ fn a_cube_that_touches_a_fine_cylinder_is_kept() {
         check(&cube, &cylinder, [volume + 1.0, 0.0, 1.0]);
     }
 }
+
+/// Solids that have a face, an edge or a corner in common have no volume in common,
+/// and nothing is left of a solid without itself. These were `NotWatertight` with a
+/// count of 0 (#408).
+#[test]
+fn a_result_without_volume_is_reported_as_empty() {
+    let base = cube([0.0; 3], 1.0);
+    for corner in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0; 3]] {
+        let touching = cube(corner, 1.0);
+        check(&base, &touching, [2.0, 0.0, 1.0]);
+        let meshes = [base.clone(), touching, cube([0.0; 3], 2.0)];
+        let result = csg_boolean_nary(BooleanOp::Intersection, &meshes);
+        assert!(matches!(result, Err(MeshError::EmptyBooleanResult { .. })));
+    }
+    check(&base, &base, [1.0, 1.0, 0.0]);
+    let round = sphere([0.0; 3], 1.0, 32, 16);
+    let volume = round.signed_volume();
+    check(&round, &round, [volume, volume, 0.0]);
+}

@@ -41,9 +41,9 @@ use std::borrow::Cow;
 ///
 /// # Errors
 ///
-/// Returns [`MeshError::EmptyBooleanResult`] if no surface survives the
-/// Boolean selection, or propagates repair/validation failures such as
-/// [`MeshError::NotWatertight`] from the arrangement postprocessing stage.
+/// Returns [`MeshError::EmptyBooleanResult`] if the result has no volume, or no area
+/// for flat operands, and [`MeshError::NotWatertight`] if it has faces that cannot be
+/// made watertight.
 pub fn csg_boolean(
     op: BooleanOp,
     mesh_a: &IndexedMesh,
@@ -168,8 +168,9 @@ pub fn csg_boolean(
 ///
 /// # Errors
 ///
-/// Returns [`MeshError::EmptyBooleanResult`] if `meshes` is empty, or
-/// [`MeshError::NotWatertight`] if the result cannot be made watertight.
+/// Returns [`MeshError::EmptyBooleanResult`] if `meshes` is empty or the result has no
+/// volume, or no area for flat operands, and [`MeshError::NotWatertight`] if it has
+/// faces that cannot be made watertight.
 pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<IndexedMesh> {
     if meshes.is_empty() {
         return Err(MeshError::EmptyBooleanResult {

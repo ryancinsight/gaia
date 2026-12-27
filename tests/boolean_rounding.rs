@@ -7,6 +7,7 @@
 //! scale or motion that rounds the corners.
 
 use gaia::application::csg::{csg_boolean, csg_boolean_nary, BooleanOp};
+use gaia::domain::core::error::MeshError;
 use gaia::domain::geometry::primitives::{Cube, Cylinder, PrimitiveMesh};
 use gaia::domain::mesh::MeshBuilder;
 use gaia::IndexedMesh;
@@ -85,12 +86,16 @@ fn expected(a: Block, b: Block) -> [f64; 3] {
 }
 
 /// Check the three Booleans of two blocks, given their meshes and the volume of a
-/// lattice cell. An empty result is an error.
+/// lattice cell. An empty result is an error that says so.
 fn check(a: Block, b: Block, meshes: &[IndexedMesh; 2], cell: f64, context: &str) {
     for (op, expected) in OPS.into_iter().zip(expected(a, b)) {
         let result = csg_boolean(op, &meshes[0], &meshes[1]);
         if expected == 0.0 {
-            assert!(result.is_err(), "{op:?} of {a:?} and {b:?}, {context}");
+            assert!(
+                matches!(result, Err(MeshError::EmptyBooleanResult { .. })),
+                "{op:?} of {a:?} and {b:?}, {context}: {:?}",
+                result.err()
+            );
             continue;
         }
         let mut mesh =
