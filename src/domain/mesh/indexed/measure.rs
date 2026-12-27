@@ -2,11 +2,11 @@
 //! and the quality report.
 
 use super::IndexedMesh;
+use crate::domain::core::length_unit::MeshPoint3;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::aabb::Aabb;
 use crate::domain::geometry::measure;
 use aequitas::systems::si::quantities::{Area, Volume};
-use leto::geometry::Point3;
 
 impl<T: Scalar> IndexedMesh<T> {
     // ── Geometric queries ─────────────────────────────────────────────────
@@ -17,14 +17,10 @@ impl<T: Scalar> IndexedMesh<T> {
     }
 
     /// The corners of every face.
-    fn triangles(&self) -> impl Iterator<Item = (&Point3<T>, &Point3<T>, &Point3<T>)> {
-        self.faces.iter_enumerated().map(|(_, f)| {
-            (
-                self.vertices.position(f.vertices[0]),
-                self.vertices.position(f.vertices[1]),
-                self.vertices.position(f.vertices[2]),
-            )
-        })
+    fn triangles(&self) -> impl Iterator<Item = [MeshPoint3<T>; 3]> + '_ {
+        self.faces
+            .iter()
+            .map(|face| face.vertices.map(|v| self.vertices.mesh_position(v)))
     }
 
     /// Surface area of all triangles, the same in whichever unit the mesh is.
@@ -50,7 +46,7 @@ impl<T: Scalar> IndexedMesh<T> {
     #[must_use]
     pub fn area(&self) -> Area<T> {
         let area = measure::wide_surface_area(self.triangles());
-        self.length_unit().area(area).cast()
+        self.length_unit().to_si(area).cast()
     }
 
     /// Volume, positive for a closed mesh with outward faces and negative for one
@@ -65,7 +61,7 @@ impl<T: Scalar> IndexedMesh<T> {
     #[must_use]
     pub fn volume(&self) -> Volume<T> {
         let volume = measure::wide_signed_volume(self.triangles());
-        self.length_unit().volume(volume).cast()
+        self.length_unit().to_si(volume).cast()
     }
 
     /// Total surface area of all triangles, in the square of the unit of the mesh.
@@ -73,7 +69,7 @@ impl<T: Scalar> IndexedMesh<T> {
     /// It is added in `T`, so in `f32` it drifts with the number of faces;
     /// [`area`](Self::area) does not.
     pub fn surface_area(&self) -> T {
-        measure::total_surface_area(self.triangles())
+        measure::total_surface_area(self.triangles()).into_base()
     }
 
     /// Signed volume (positive for outward-oriented closed mesh), in the cube of
@@ -83,7 +79,7 @@ impl<T: Scalar> IndexedMesh<T> {
     /// up to the volume of the material, with cavities subtracted. The result
     /// does not lose digits when the mesh is far from the origin.
     pub fn signed_volume(&self) -> T {
-        measure::total_signed_volume(self.triangles())
+        measure::total_signed_volume(self.triangles()).into_base()
     }
 
     // ── Validation ────────────────────────────────────────────────────────

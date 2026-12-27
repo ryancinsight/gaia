@@ -1,6 +1,7 @@
 use super::{
     average_normal, newell_normal, normal_weighted_by_angle, triangle_cross, triangle_normal,
 };
+use crate::domain::core::length_unit::MeshPoint3;
 use crate::domain::core::scalar::Scalar;
 use aequitas::systems::si::quantities::Angle;
 use leto::geometry::{Point3, Vector3};
@@ -41,7 +42,8 @@ fn degeneracy_ignores_scale_and_order<T: Scalar>(exponents: core::ops::RangeIncl
                     "{ulps} ε at 2^{exponent}"
                 );
                 assert_eq!(triangle_normal(a, c, b), expected.map(|normal| -normal));
-                assert_eq!(triangle_cross(a, b, c).is_some(), valid);
+                let [a, b, c] = [a, b, c].map(|p| MeshPoint3::from_array(*p.as_array()));
+                assert_eq!(triangle_cross(&a, &b, &c).is_some(), valid);
                 assert_eq!(newell_normal(&corners).is_some(), ulps > 0);
             }
         }

@@ -45,10 +45,8 @@ impl MeshRepair {
                 continue;
             }
 
-            let a = vertex_pool.position(face.vertices[0]);
-            let b = vertex_pool.position(face.vertices[1]);
-            let c = vertex_pool.position(face.vertices[2]);
-            if triangle_cross(a, b, c).is_none() {
+            let [a, b, c] = face.vertices.map(|v| vertex_pool.mesh_position(v));
+            if triangle_cross(&a, &b, &c).is_none() {
                 degenerate.push(fid);
             }
         }

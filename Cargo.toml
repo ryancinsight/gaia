@@ -3,7 +3,7 @@ members = ["crates/gaia-cartesian", "crates/gaia-render-wgpu"]
 resolver = "3"
 
 [workspace.dependencies]
-aequitas = { version = "0.14.1", default-features = false }
+aequitas = { version = "0.14.2", default-features = false }
 # One version source for the datatype provider both packages convert through.
 eunomia = { version = "0.13.6", default-features = false }
 
@@ -59,7 +59,7 @@ thiserror = "2.0.21"
 
 # Data structures
 slotmap = "1.1.1"
-leto = { version = "0.56.0", default-features = false, features = ["std", "serde"] }
+leto = { version = "0.57.0", default-features = false, features = ["std", "serde"] }
 eunomia = { workspace = true, features = ["std"] }
 aequitas = { workspace = true, features = ["std"] }
 melinoe = { version = "0.10.2", default-features = false, features = ["alloc"] }

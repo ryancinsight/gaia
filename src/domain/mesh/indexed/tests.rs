@@ -142,14 +142,11 @@ fn orient_outward_repairs_each_component() {
     mesh.orient_outward();
 
     let volume = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, face)| {
-            (
-                mesh.vertices.position(face.vertices[0]),
-                mesh.vertices.position(face.vertices[1]),
-                mesh.vertices.position(face.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, face)| face.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(
         (volume - 3.0).abs() < 1.0e-9,
         "three outward unit cubes must sum to 3; got {volume}"
@@ -240,14 +237,11 @@ fn orient_outward_corrects_all_inward_tet() {
 
     // Before: signed volume should be negative.
     let vol_before = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, f)| {
-            (
-                mesh.vertices.position(f.vertices[0]),
-                mesh.vertices.position(f.vertices[1]),
-                mesh.vertices.position(f.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, f)| f.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(
         vol_before < 0.0,
         "inward tet should have negative signed vol"
@@ -257,14 +251,11 @@ fn orient_outward_corrects_all_inward_tet() {
 
     // After: signed volume should be positive.
     let vol_after = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, f)| {
-            (
-                mesh.vertices.position(f.vertices[0]),
-                mesh.vertices.position(f.vertices[1]),
-                mesh.vertices.position(f.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, f)| f.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(
         vol_after > 0.0,
         "orient_outward must produce positive signed volume, got {vol_after}"
@@ -276,27 +267,21 @@ fn orient_outward_corrects_all_inward_tet() {
 fn orient_outward_preserves_correct_winding() {
     let mut mesh = outward_tet();
     let vol_before = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, f)| {
-            (
-                mesh.vertices.position(f.vertices[0]),
-                mesh.vertices.position(f.vertices[1]),
-                mesh.vertices.position(f.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, f)| f.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(vol_before > 0.0, "outward tet must have positive vol");
 
     mesh.orient_outward();
 
     let vol_after = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, f)| {
-            (
-                mesh.vertices.position(f.vertices[0]),
-                mesh.vertices.position(f.vertices[1]),
-                mesh.vertices.position(f.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, f)| f.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(
         vol_after > 0.0,
         "orient_outward must not break already-outward mesh, got {vol_after}"
@@ -343,14 +328,11 @@ fn orient_outward_two_disjoint_tets() {
     mesh.orient_outward();
 
     let vol = crate::domain::geometry::measure::total_signed_volume(
-        mesh.faces.iter_enumerated().map(|(_, f)| {
-            (
-                mesh.vertices.position(f.vertices[0]),
-                mesh.vertices.position(f.vertices[1]),
-                mesh.vertices.position(f.vertices[2]),
-            )
-        }),
-    );
+        mesh.faces
+            .iter_enumerated()
+            .map(|(_, f)| f.vertices.map(|v| mesh.vertices.mesh_position(v))),
+    )
+    .into_base();
     assert!(
         vol > 0.0,
         "two disjoint tets must both orient outward (positive vol), got {vol}"

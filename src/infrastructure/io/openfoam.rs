@@ -59,7 +59,7 @@ use std::path::Path;
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::RegionId;
-use crate::domain::core::length_unit::LengthUnit;
+use crate::domain::core::length_unit::{LengthUnit, MeshPoint3};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::halfedge::PatchType;
 use hashbrown::HashMap;
@@ -261,7 +261,7 @@ pub fn write_openfoam_polymesh(
     let unit = mesh.length_unit();
     let points = mesh
         .vertices
-        .positions()
+        .mesh_positions()
         .map(|point| unit.convert_point(point, LengthUnit::METRE));
     write_points_file(dir, points, mesh.vertex_count())?;
     write_faces_file(dir, &faces_by_patch, mesh.face_count())?;
@@ -276,7 +276,7 @@ pub fn write_openfoam_polymesh(
 
 fn write_points_file(
     dir: &Path,
-    positions: impl Iterator<Item = leto::geometry::Point3<f64>>,
+    positions: impl Iterator<Item = MeshPoint3>,
     n_points: usize,
 ) -> MeshResult<()> {
     let path = dir.join("points");

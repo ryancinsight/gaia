@@ -103,14 +103,12 @@ pub fn check_watertight<T: Scalar>(
     let orientation_ok = orientation::check_orientation(face_store, edge_store).is_ok();
 
     // Compute signed volume
-    let signed_vol = measure::total_signed_volume(face_store.iter_enumerated().map(|(_, face)| {
-        (
-            vertex_pool.position(face.vertices[0]),
-            vertex_pool.position(face.vertices[1]),
-            vertex_pool.position(face.vertices[2]),
-        )
-    }));
-    let signed_vol_f64 = eunomia::NumericElement::to_f64(signed_vol);
+    let signed_vol = measure::total_signed_volume(
+        face_store
+            .iter_enumerated()
+            .map(|(_, face)| face.vertices.map(|v| vertex_pool.mesh_position(v))),
+    );
+    let signed_vol_f64 = eunomia::NumericElement::to_f64(signed_vol.into_base());
 
     // Euler characteristic: V - E + F = 2 for a closed genus-0 manifold.
     // Delegated to the canonical SSOT implementation (counts only referenced

@@ -2,8 +2,10 @@
 
 use super::IndexedMesh;
 use crate::domain::core::index::VertexId;
+use crate::domain::core::length_unit::MeshArea;
 use crate::domain::core::scalar::Scalar;
-use crate::domain::geometry::normal::triangle_cross;
+use crate::domain::geometry::normal::{direction, triangle_cross};
+use leto::geometry::metric::{CrossProduct, VectorMetric};
 use leto::geometry::Vector3;
 
 /// How the normals of the faces around a vertex combine into its normal.
@@ -75,33 +77,35 @@ impl<T: Scalar> IndexedMesh<T> {
 
         for face in self.faces.iter() {
             let [ia, ib, ic] = face.vertices;
-            let a = *self.vertices.position(ia);
-            let b = *self.vertices.position(ib);
-            let c = *self.vertices.position(ic);
+            let a = self.vertices.mesh_position(ia);
+            let b = self.vertices.mesh_position(ib);
+            let c = self.vertices.mesh_position(ic);
             let Some((cross, twice_area)) = triangle_cross(&a, &b, &c) else {
                 continue;
             };
             match weighting {
                 NormalWeighting::Uniform => {
-                    let unit = cross / twice_area;
+                    let unit = direction(cross, twice_area);
                     for v in face.vertices {
                         sums[v.as_usize()] += unit;
                     }
                 }
                 NormalWeighting::Area => {
                     for v in face.vertices {
-                        sums[v.as_usize()] += cross;
+                        sums[v.as_usize()] += cross.with_dimension();
                     }
                 }
                 NormalWeighting::Angle => {
-                    let unit = cross / twice_area;
+                    let unit = direction(cross, twice_area);
                     let corners = [(ia, a, b, c), (ib, b, c, a), (ic, c, a, b)];
                     for (vertex, apex, next, prev) in corners {
                         let to_next = next - apex;
                         let to_prev = prev - apex;
                         // atan2(|u × w|, u · w) is accurate for every angle,
                         // unlike acos of a normalised dot product near 0 and π.
-                        let angle = to_next.cross(to_prev).norm().atan2(to_next.dot(to_prev));
+                        let sine: MeshArea<T> = to_next.cross(to_prev).norm();
+                        let cosine: MeshArea<T> = to_next.dot(to_prev);
+                        let angle = sine.into_base().atan2(cosine.into_base());
                         sums[vertex.as_usize()] += unit * angle;
                     }
                 }

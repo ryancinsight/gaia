@@ -82,9 +82,9 @@ fn build_model_xml(mesh: &IndexedMesh) -> String {
 
     let mut id_to_idx: HashMap<crate::domain::core::index::VertexId, usize> =
         HashMap::with_capacity(vertex_count);
-    for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
+    for (idx, (vid, _)) in mesh.vertices.iter().enumerate() {
         id_to_idx.insert(vid, idx);
-        let p = unit.convert_point(&vdata.position, model_unit);
+        let p = unit.convert_point(mesh.vertices.mesh_position(vid), model_unit);
         writeln!(
             xml,
             "        <vertex x=\"{}\" y=\"{}\" z=\"{}\" />",

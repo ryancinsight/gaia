@@ -74,7 +74,7 @@ pub fn write_dxf<W: Write>(writer: &mut W, mesh: &IndexedMesh) -> MeshResult<()>
     for (_fid, face) in mesh.faces.iter_enumerated() {
         let [a, b, c] = face
             .vertices
-            .map(|id| unit.convert_point(mesh.vertices.position(id), drawing_unit));
+            .map(|id| unit.convert_point(mesh.vertices.mesh_position(id), drawing_unit));
 
         w(writer, "0")?;
         w(writer, "3DFACE")?;

@@ -56,10 +56,13 @@
 
 use crate::domain::core::constants::MILLIMETRE_SCALE;
 use crate::domain::core::index::VertexId;
-use crate::domain::core::length_unit::LengthUnit;
+use crate::domain::core::length_unit::{
+    mesh_point, untyped_point, LengthUnit, MeshArea, MeshPoint3, PerMeshLength,
+};
 use crate::domain::core::scalar::Scalar;
 use aequitas::systems::si::quantities::Length;
 use hashbrown::HashMap;
+use leto::geometry::metric::PointMetric;
 use leto::geometry::{Point3, Vector3};
 
 /// Default snap-rounding cell for millifluidic surface meshes, in millimetres.
@@ -74,6 +77,12 @@ pub const DEFAULT_MESH_CELL_SIZE: f64 = 1.0e-4;
 /// [`DEFAULT_MESH_CELL_SIZE`] to the bit.
 pub const DEFAULT_WELD_DISTANCE: Length<f64> =
     Length::from_base(DEFAULT_MESH_CELL_SIZE * MILLIMETRE_SCALE);
+
+/// The inverse of a cell size that counts the unit of the pool.
+#[inline]
+fn per_cell<T: Scalar>(cell_size: T) -> PerMeshLength<T> {
+    PerMeshLength::from_base(<T as eunomia::NumericElement>::ONE / cell_size)
+}
 
 // ── VertexData<T> ────────────────────────────────────────────────────────────
 
@@ -135,7 +144,9 @@ impl CellKey {
         clippy::cast_possible_truncation,
         reason = "floor() produces an exact integer; mesh cell coordinates are far from i64::MAX"
     )]
-    fn from_point<T: Scalar>(p: &Point3<T>, inv_cell_size: T) -> Self {
+    fn from_point<T: Scalar>(p: MeshPoint3<T>, inv_cell_size: PerMeshLength<T>) -> Self {
+        // A length over a length: the cell number has no dimension.
+        let inv_cell_size = inv_cell_size.into_base();
         let fx = (p.x * inv_cell_size).floor();
         let fy = (p.y * inv_cell_size).floor();
         let fz = (p.z * inv_cell_size).floor();
@@ -256,10 +267,10 @@ pub struct VertexPool<T: Scalar = f64> {
     /// same as if each vertex had been hashed on insertion.
     hashed: usize,
     /// Inverse of the quantization cell size (1 / `cell_size`).
-    inv_cell_size: T,
+    inv_cell_size: PerMeshLength<T>,
     /// When `Some(tol_sq)`, `insert_or_weld` performs a distance check in the
     /// 27-neighbour cell neighbourhood instead of a single-cell hash lookup.
-    tolerance_sq: Option<T>,
+    tolerance_sq: Option<MeshArea<T>>,
     /// The unit of the positions, the cell size and the tolerance.
     length_unit: LengthUnit,
 }
@@ -274,7 +285,7 @@ impl<T: Scalar> VertexPool<T> {
             vertices: Vec::new(),
             spatial_hash: HashMap::new(),
             hashed: 0,
-            inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
+            inv_cell_size: per_cell(cell_size),
             tolerance_sq: None,
             length_unit: LengthUnit::MILLIMETRE,
         }
@@ -290,8 +301,8 @@ impl<T: Scalar> VertexPool<T> {
             vertices: Vec::new(),
             spatial_hash: HashMap::new(),
             hashed: 0,
-            inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
-            tolerance_sq: Some(tolerance * tolerance),
+            inv_cell_size: per_cell(cell_size),
+            tolerance_sq: Some(MeshArea::from_base(tolerance * tolerance)),
             length_unit: LengthUnit::MILLIMETRE,
         }
     }
@@ -344,7 +355,7 @@ impl<T: Scalar> VertexPool<T> {
             vertices: Vec::with_capacity(capacity),
             spatial_hash: HashMap::with_capacity(capacity),
             hashed: 0,
-            inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
+            inv_cell_size: per_cell(cell_size),
             tolerance_sq: None,
             length_unit: LengthUnit::MILLIMETRE,
         }
@@ -356,8 +367,8 @@ impl<T: Scalar> VertexPool<T> {
             vertices: Vec::with_capacity(capacity),
             spatial_hash: HashMap::with_capacity(capacity),
             hashed: 0,
-            inv_cell_size: <T as eunomia::NumericElement>::ONE / cell_size,
-            tolerance_sq: Some(tolerance * tolerance),
+            inv_cell_size: per_cell(cell_size),
+            tolerance_sq: Some(MeshArea::from_base(tolerance * tolerance)),
             length_unit: LengthUnit::MILLIMETRE,
         }
     }
@@ -480,7 +491,8 @@ impl<T: Scalar> VertexPool<T> {
             return;
         }
         for vertex in &mut self.vertices {
-            vertex.position = current.convert_point(&vertex.position, unit);
+            vertex.position =
+                untyped_point(current.convert_point(mesh_point(&vertex.position), unit));
         }
         self.rescale_spatial_hash(<T as Scalar>::from_f64(current.convert(1.0, unit)));
     }
@@ -509,7 +521,8 @@ impl<T: Scalar> VertexPool<T> {
     /// distance-squared is ≤ `tol_sq`. If none found, inserts a new vertex.
     pub fn insert_or_weld(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         self.sync_spatial_hash();
-        let key = CellKey::from_point(&position, self.inv_cell_size);
+        let point = mesh_point(&position);
+        let key = CellKey::from_point(point, self.inv_cell_size);
 
         if let Some(tol_sq) = self.tolerance_sq {
             // Tolerance-based mode: search 27-neighbour cells.
@@ -529,7 +542,7 @@ impl<T: Scalar> VertexPool<T> {
                         if let Some(indices) = self.spatial_hash.get(&nk) {
                             for &idx in indices {
                                 let v = &self.vertices[idx as usize];
-                                let d = (v.position - position).norm_squared();
+                                let d = mesh_point(&v.position).distance_squared(point);
                                 if d <= best_dist_sq {
                                     best_dist_sq = d;
                                     best_id = Some(idx);
@@ -564,7 +577,7 @@ impl<T: Scalar> VertexPool<T> {
     /// queues behind them (see [`Self::insert_unique_deferred`]).
     pub fn insert_unique(&mut self, position: Point3<T>, normal: Vector3<T>) -> VertexId {
         let idx = VertexId::raw_from_usize(self.vertices.len());
-        let key = CellKey::from_point(&position, self.inv_cell_size);
+        let key = CellKey::from_point(mesh_point(&position), self.inv_cell_size);
         self.vertices.push(VertexData::new(position, normal));
         if self.hashed + 1 == self.vertices.len() {
             self.hash_vertex(key, idx);
@@ -607,7 +620,8 @@ impl<T: Scalar> VertexPool<T> {
             self.spatial_hash.reserve(len - self.hashed);
         }
         for index in self.hashed..len {
-            let key = CellKey::from_point(&self.vertices[index].position, self.inv_cell_size);
+            let position = mesh_point(&self.vertices[index].position);
+            let key = CellKey::from_point(position, self.inv_cell_size);
             self.hash_vertex(key, VertexId::raw_from_usize(index));
         }
         self.hashed = len;
@@ -632,11 +646,34 @@ impl<T: Scalar> VertexPool<T> {
         &mut self.vertices[id.as_usize()]
     }
 
-    /// Get vertex position by ID.
+    /// Get vertex position by ID, as bare numbers.
+    ///
+    /// [`Self::mesh_position`] is the same position as a length on each axis.
     #[must_use]
     #[inline]
     pub fn position(&self, id: VertexId) -> &Point3<T> {
         &self.vertices[id.as_usize()].position
+    }
+
+    /// Get vertex position by ID, in the [unit of the pool](Self::length_unit).
+    ///
+    /// ```
+    /// use aequitas::systems::si::{quantities::Length, units::Millimeter};
+    /// use gaia::domain::core::length_unit::MeshLength;
+    /// use gaia::infrastructure::storage::VertexPool;
+    /// use leto::geometry::{metric::*, Point3, Vector3};
+    ///
+    /// let mut pool = VertexPool::<f64>::default_millifluidic();
+    /// let [a, b] = [[0.0; 3], [3.0, 4.0, 0.0]]
+    ///     .map(|p| pool.insert_unique(Point3::from_array(p), Vector3::zeros()));
+    /// let edge: MeshLength = pool.mesh_position(a).distance(pool.mesh_position(b));
+    /// let edge: Length = pool.length_unit().to_si(edge);
+    /// assert_eq!(edge, Length::from_unit::<Millimeter>(5.0));
+    /// ```
+    #[must_use]
+    #[inline]
+    pub fn mesh_position(&self, id: VertexId) -> MeshPoint3<T> {
+        mesh_point(&self.vertices[id.as_usize()].position)
     }
 
     /// Get vertex normal by ID.
@@ -667,7 +704,13 @@ impl<T: Scalar> VertexPool<T> {
             .map(|(i, v)| (VertexId::from_usize(i), v))
     }
 
-    /// Iterate over all vertex positions.
+    /// Iterate over all vertex positions, in the [unit of the pool](Self::length_unit).
+    #[inline]
+    pub fn mesh_positions(&self) -> impl Iterator<Item = MeshPoint3<T>> + '_ {
+        self.vertices.iter().map(|v| mesh_point(&v.position))
+    }
+
+    /// Iterate over all vertex positions, as bare numbers.
     #[inline]
     pub fn positions(&self) -> impl Iterator<Item = &Point3<T>> {
         self.vertices.iter().map(|v| &v.position)
@@ -676,13 +719,13 @@ impl<T: Scalar> VertexPool<T> {
     /// Return the exact weld grid cell size.
     #[must_use]
     pub fn cell_size(&self) -> T {
-        <T as eunomia::NumericElement>::ONE / self.inv_cell_size
+        <T as eunomia::NumericElement>::ONE / self.inv_cell_size.into_base()
     }
 
     /// Return the weld tolerance, if tolerance-based welding is enabled.
     #[must_use]
     pub fn tolerance(&self) -> Option<T> {
-        self.tolerance_sq.map(eunomia::NumericElement::sqrt)
+        self.tolerance_sq.map(|square| square.sqrt().into_base())
     }
 
     /// Update the exact position of a previously inserted vertex.

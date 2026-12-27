@@ -5,7 +5,7 @@
 
 use crate::domain::core::error::MeshResult;
 use crate::domain::core::index::RegionId;
-use crate::domain::core::length_unit::LengthUnit;
+use crate::domain::core::length_unit::{mesh_point, untyped_point, LengthUnit};
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
@@ -75,7 +75,10 @@ impl SubstrateBuilder {
             Point3r::new(origin.x + width, origin.y + depth, origin.z + height), // 6
             Point3r::new(origin.x, origin.y + depth, origin.z + height), // 7
         ]
-        .map(|corner| LengthUnit::MILLIMETRE.convert_point(&corner, vertex_pool.length_unit()));
+        .map(|corner| {
+            let corner = mesh_point(&corner);
+            untyped_point(LengthUnit::MILLIMETRE.convert_point(corner, vertex_pool.length_unit()))
+        });
 
         let normals = [
             Vector3r::new(0.0, 0.0, -1.0), // bottom

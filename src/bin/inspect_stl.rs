@@ -118,6 +118,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
     let corners = |vertices: [_; 3]| vertices.map(|vertex| mesh.vertices.position(vertex));
+    let mesh_corners =
+        |vertices: [_; 3]| vertices.map(|vertex| mesh.vertices.mesh_position(vertex));
 
     let edges = EdgeStore::from_face_store(&mesh.faces);
     let adjacency = AdjacencyGraph::build(&mesh.faces, &edges);
@@ -127,8 +129,9 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
             total_signed_volume(
                 shell
                     .iter()
-                    .map(|&face| corners(mesh.faces.get(face).vertices).into()),
+                    .map(|&face| mesh_corners(mesh.faces.get(face).vertices)),
             )
+            .into_base()
         })
         .collect();
 
@@ -160,7 +163,8 @@ fn analyze_mesh(mesh: &IndexedMesh) -> StlStats {
         total_area += area;
 
         // By shape, not size: a file does not say what its unit is.
-        if triangle_cross(p0, p1, p2).is_none() {
+        let [a, b, c] = mesh_corners(face.vertices);
+        if triangle_cross(&a, &b, &c).is_none() {
             degenerate_faces += 1;
         }
 

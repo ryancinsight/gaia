@@ -1,11 +1,27 @@
 //! Area and volume measurements — generic over scalar precision `T: Scalar`.
+//!
+//! Corners are coordinates of a mesh, counted in its unit, and so the results are
+//! areas and volumes in the square and cube of that unit.
+//! [`LengthUnit::to_si`](crate::LengthUnit::to_si) converts them.
 
+use crate::domain::core::length_unit::{MeshArea, MeshPoint3, MeshVolume};
 use crate::domain::core::scalar::Scalar;
-use leto::geometry::Point3;
+use aequitas::Quantity;
+use leto::geometry::metric::{CrossProduct, VectorMetric};
+
+/// The same number in `f64`, for a sum that must not drift.
+#[inline]
+fn widen<T: Scalar, D>(quantity: Quantity<T, D>) -> Quantity<f64, D> {
+    Quantity::from_base(<T as eunomia::NumericElement>::to_f64(quantity.into_base()))
+}
 
 /// Area of a triangle.
 #[inline]
-pub fn triangle_area<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> T {
+pub fn triangle_area<T: Scalar>(
+    a: &MeshPoint3<T>,
+    b: &MeshPoint3<T>,
+    c: &MeshPoint3<T>,
+) -> MeshArea<T> {
     let ab = b - a;
     let ac = c - a;
     ab.cross(ac).norm() * <T as Scalar>::from_f64(0.5)
@@ -18,7 +34,11 @@ pub fn triangle_area<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> 
 /// with the cube of the distance from the origin. Use [`total_signed_volume`]
 /// for a sum: it measures from a corner of the mesh.
 #[inline]
-pub fn signed_triangle_volume<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> T {
+pub fn signed_triangle_volume<T: Scalar>(
+    a: &MeshPoint3<T>,
+    b: &MeshPoint3<T>,
+    c: &MeshPoint3<T>,
+) -> MeshVolume<T> {
     a.coords().dot(b.coords().cross(*c.coords())) / T::from_int(6)
 }
 
@@ -29,31 +49,31 @@ pub fn signed_triangle_volume<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point
 /// error is proportional to the area of the triangle, not to `|a − r|³`.
 #[inline]
 fn six_signed_volume<T: Scalar>(
-    apex: &Point3<T>,
-    a: &Point3<T>,
-    b: &Point3<T>,
-    c: &Point3<T>,
-) -> T {
+    apex: MeshPoint3<T>,
+    a: MeshPoint3<T>,
+    b: MeshPoint3<T>,
+    c: MeshPoint3<T>,
+) -> MeshVolume<T> {
     (a - apex).dot((b - a).cross(c - a))
 }
 
 /// Total surface area from an iterator of triangle vertex triples.
-pub fn total_surface_area<'a, T: Scalar + 'a>(
-    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
-) -> T {
+pub fn total_surface_area<T: Scalar>(
+    triangles: impl Iterator<Item = [MeshPoint3<T>; 3]>,
+) -> MeshArea<T> {
     triangles
-        .map(|(a, b, c)| triangle_area(a, b, c))
-        .fold(<T as eunomia::NumericElement>::ZERO, |acc, v| acc + v)
+        .map(|[a, b, c]| triangle_area(&a, &b, &c))
+        .fold(MeshArea::default(), |acc, v| acc + v)
 }
 
 /// [`total_surface_area`] added in `f64`, and not rounded to `T`.
 ///
 /// Each area is computed in `T`. For `f64` the sum is the same to the bit.
-pub(crate) fn wide_surface_area<'a, T: Scalar + 'a>(
-    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
-) -> f64 {
-    triangles.fold(0.0, |sum, (a, b, c)| {
-        sum + <T as eunomia::NumericElement>::to_f64(triangle_area(a, b, c))
+pub(crate) fn wide_surface_area<T: Scalar>(
+    triangles: impl Iterator<Item = [MeshPoint3<T>; 3]>,
+) -> MeshArea<f64> {
+    triangles.fold(MeshArea::default(), |sum, [a, b, c]| {
+        sum + widen(triangle_area(&a, &b, &c))
     })
 }
 
@@ -68,26 +88,23 @@ pub(crate) fn wide_surface_area<'a, T: Scalar + 'a>(
 ///
 /// A surface with a boundary encloses nothing. Its sum is the volume of the
 /// cone over it from that first corner.
-pub fn total_signed_volume<'a, T: Scalar + 'a>(
-    triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
-) -> T {
-    <T as Scalar>::from_f64(wide_signed_volume(triangles))
+pub fn total_signed_volume<T: Scalar>(
+    triangles: impl Iterator<Item = [MeshPoint3<T>; 3]>,
+) -> MeshVolume<T> {
+    wide_signed_volume(triangles).cast()
 }
 
 /// [`total_signed_volume`] before it is rounded to `T`.
-pub(crate) fn wide_signed_volume<'a, T: Scalar + 'a>(
-    mut triangles: impl Iterator<Item = (&'a Point3<T>, &'a Point3<T>, &'a Point3<T>)>,
-) -> f64 {
-    let Some((apex, b, c)) = triangles.next() else {
-        return 0.0;
+pub(crate) fn wide_signed_volume<T: Scalar>(
+    mut triangles: impl Iterator<Item = [MeshPoint3<T>; 3]>,
+) -> MeshVolume<f64> {
+    let Some([apex, b, c]) = triangles.next() else {
+        return MeshVolume::default();
     };
     // The first term is zero, unless a corner is not finite.
     let first = six_signed_volume(apex, apex, b, c);
-    let six_volumes = triangles
-        .map(|(a, b, c)| six_signed_volume(apex, a, b, c))
-        .fold(
-            <T as eunomia::NumericElement>::to_f64(first),
-            |sum, term| sum + <T as eunomia::NumericElement>::to_f64(term),
-        );
+    let six_volumes: MeshVolume<f64> = triangles
+        .map(|[a, b, c]| six_signed_volume(apex, a, b, c))
+        .fold(widen(first), |sum, term| sum + widen(term));
     six_volumes / 6.0
 }

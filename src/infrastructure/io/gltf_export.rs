@@ -57,7 +57,7 @@ fn encode_vertex_buffers(mesh: &IndexedMesh) -> MeshResult<VertexBuffers> {
         id_to_idx.insert(vid, u32::try_from(idx).expect("vertex index fits in u32"));
         let metres = mesh
             .length_unit()
-            .convert_point(&vdata.position, LengthUnit::METRE);
+            .convert_point(mesh.vertices.mesh_position(vid), LengthUnit::METRE);
         let position = gltf_vec3(metres.x, metres.y, metres.z);
         if !position.iter().all(|component| component.is_finite()) {
             return Err(MeshError::InvalidCoordinate {

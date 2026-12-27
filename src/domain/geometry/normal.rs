@@ -1,7 +1,9 @@
 //! Normal computation for triangles and polygon fans — generic over `T: Scalar`.
 
+use crate::domain::core::length_unit::{mesh_point, MeshArea, MeshAreaVector3, MeshPoint3};
 use crate::domain::core::scalar::Scalar;
 use aequitas::systems::si::quantities::Angle;
+use leto::geometry::metric::{CrossProduct, VectorMetric};
 use leto::geometry::{Point3, Vector3};
 
 mod expansion;
@@ -30,7 +32,8 @@ pub fn triangle_normal<T: Scalar>(
     b: &Point3<T>,
     c: &Point3<T>,
 ) -> Option<Vector3<T>> {
-    triangle_cross(a, b, c).map(|(cross, len)| cross / len)
+    triangle_cross(&mesh_point(a), &mesh_point(b), &mesh_point(c))
+        .map(|(cross, len)| direction(cross, len))
 }
 
 /// The cross product `(b − a) × (c − a)` of a triangle and its length (twice
@@ -60,22 +63,28 @@ pub fn triangle_normal<T: Scalar>(
 #[inline]
 #[must_use]
 pub fn triangle_cross<T: Scalar>(
-    a: &Point3<T>,
-    b: &Point3<T>,
-    c: &Point3<T>,
-) -> Option<(Vector3<T>, T)> {
+    a: &MeshPoint3<T>,
+    b: &MeshPoint3<T>,
+    c: &MeshPoint3<T>,
+) -> Option<(MeshAreaVector3<T>, MeshArea<T>)> {
     let (ab, ac) = (b - a, c - a);
     let cross = ab.cross(ac);
-    let len = length(cross);
+    let len = MeshArea::from_base(length(cross.with_dimension()));
     let (first, second) = (ab.norm_squared(), ac.norm_squared());
     // `L² ≤ 2 (|ab|² + |ac|²)` spares most triangles the third edge.
-    if len <= T::from_int(8) * T::EPSILON * (first + second) {
-        let longest_squared = first.max_scalar(second).max_scalar((c - b).norm_squared());
-        if len <= T::from_int(4) * T::EPSILON * longest_squared {
+    if len <= (first + second) * (T::from_int(8) * T::EPSILON) {
+        let longest_squared = first.max(second).max((c - b).norm_squared());
+        if len <= longest_squared * (T::from_int(4) * T::EPSILON) {
             return None;
         }
     }
     Some((cross, len))
+}
+
+/// `cross` over its length `len`: an area over an area, so without a dimension.
+#[inline]
+pub(crate) fn direction<T: Scalar>(cross: MeshAreaVector3<T>, len: MeshArea<T>) -> Vector3<T> {
+    cross.with_dimension() / len.into_base()
 }
 
 /// Length of a vector, by the plain root of its square wherever that neither
