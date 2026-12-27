@@ -3,6 +3,11 @@
 //!
 //! `f64::to_radians` multiplies by the nearest `f64` to π/180, as aequitas does
 //! for a `Degree`, so the two inputs are the same number before gaia sees them.
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test panics on the failure it exists to report"
+)]
+#![expect(clippy::float_cmp, reason = "bit equality is the property under test")]
 
 use std::f64::consts::TAU;
 
@@ -14,6 +19,7 @@ use gaia::application::delaunay::MetricTensor;
 use gaia::application::quality::validation::QualityThresholds;
 use gaia::application::render::transform::perspective_projection;
 use gaia::application::render::LookAtCamera;
+use gaia::domain::core::index::VertexId;
 use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::geometry::primitives::{Elbow, PrimitiveMesh, RevolutionSweep};
 use gaia::IndexedMesh;
@@ -33,7 +39,7 @@ fn bits(mesh: &IndexedMesh) -> (Vec<[u64; 6]>, Vec<[usize; 3]>) {
         [p.x, p.y, p.z, n.x, n.y, n.z].map(f64::to_bits)
     });
     let faces = mesh.faces.iter();
-    let faces = faces.map(|face| face.vertices.map(|vertex| vertex.as_usize()));
+    let faces = faces.map(|face| face.vertices.map(VertexId::as_usize));
     (vertices.collect(), faces.collect())
 }
 
