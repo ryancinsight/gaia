@@ -126,7 +126,7 @@ fn build_seam_position_hash(
 /// the zero vector (collinear) and the dot-product parameter
 /// `t = (s−pa)·(pb−pa) / |pb−pa|²` lies in `(PARAM_MARGIN, 1−PARAM_MARGIN)`.
 ///
-/// Uses [`is_on_line`], as `propagate_seam_vertices` does, for consistent seam
+/// Uses `is_on_line`, as `propagate_seam_vertices` does, for consistent seam
 /// detection.
 pub fn inject_cap_seam_into_barrels(
     barrel_faces: &[FaceData],

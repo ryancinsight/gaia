@@ -27,6 +27,14 @@
   1e-13 to 1e-8 of their size were wrong. A piece is inside or outside by a point of
   the face it was cut from, and not by its welded corners, which may lie on the other
   plane. A face and its reverse cancel.
+- Layers thicker than the weld distance, 1e-4 in units of operands with a diagonal of
+  0.5 to 10, keep their volume. Corners that were kept apart at first were joined
+  later: within twice that distance, within 1e-4 of the mean edge length, or for being
+  within a milliradian of an edge. The tool of 2⁻¹³ in the issue keeps what it has in
+  common with the block and what sticks out of it. Thinner layers are still lost.
+  See [#407](https://github.com/ryancinsight/gaia/issues/407).
+- A Boolean never returns a mesh that is open or has no volume. It was checked before
+  the last steps that move vertices, and is now checked after them.
 - An operand counts as lying inside another only if no two of their faces cut or
   overlap, and one point on each of its shells then decides. That was decided before
   the faces were compared, by the bounding boxes and the centre of the inner one: the

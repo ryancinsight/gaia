@@ -163,7 +163,7 @@ fn collect_edge_split_points(
 /// ## Collinearity threshold
 ///
 /// A point P is considered to lie on edge [Va, Vb] if:
-/// - it is on the line through them, as [`is_on_line`] has it
+/// - it is on the line through them, as `is_on_line` has it
 /// - parameter `t = (P−Va)·(Vb−Va) / |Vb−Va|² ∈ (PARAM_MARGIN, 1−PARAM_MARGIN)`
 pub fn propagate_seam_vertices(
     faces: &[FaceData],
