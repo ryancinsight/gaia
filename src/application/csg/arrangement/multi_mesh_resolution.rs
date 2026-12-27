@@ -59,7 +59,7 @@
 //! where F = total fragments, M = number of operand meshes, V = unique
 //! vertices, G = faces in the largest operand (for GWN evaluation).
 
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashMap;
 
 use super::boolean_csg::BooleanOp;
 use super::classify::{centroid, classify_fragment_prepared, tri_normal, PreparedFace};
@@ -194,7 +194,10 @@ pub(crate) fn resolve_multi_mesh_fragments(
             continue;
         }
 
-        let centroid = centroid(&tri);
+        // Welding may have moved the corners of the fragment onto a surface close to
+        // its own. A point of the face that it is part of is on the right side.
+        let parent = meshes[frag.mesh_idx][frag.parent_idx].vertices;
+        let centroid = onto_plane(centroid(&tri), parent.map(|vertex| pool.position(vertex)));
         let mut survive = true;
         for (other_idx, prepared_faces) in prepared_meshes.iter().enumerate() {
             if other_idx == frag.mesh_idx {
@@ -245,7 +248,18 @@ pub(crate) fn resolve_multi_mesh_fragments(
     }
 
     result_faces.append(&mut coplanar_result_faces);
+    cancel_doubled_faces(&mut result_faces);
     result_faces
+}
+
+/// The point of the plane through a triangle that is closest to `point`.
+fn onto_plane(point: Point3r, [a, b, c]: [&Point3r; 3]) -> Point3r {
+    let normal = (b - a).cross(c - a);
+    let length_sq = normal.norm_squared();
+    if length_sq == 0.0 {
+        return point;
+    }
+    point - normal * (normal.dot(point - *a) / length_sq)
 }
 
 /// Classify a fragment's centroid against an operand mesh using the
@@ -379,11 +393,43 @@ fn consolidate_cross_mesh_vertices(frags: &mut Vec<BooleanFragmentRecord>, pool:
         let v = fragment.face.vertices;
         v[0] != v[1] && v[1] != v[2] && v[2] != v[0]
     });
+}
 
-    let mut seen = HashSet::with_capacity(frags.len());
-    frags.retain(|fragment| {
-        let mut key = fragment.face.vertices;
-        key.sort();
-        seen.insert(key)
+/// Keep one of several copies of a face, and none of a face and its reverse.
+///
+/// The faces of a layer thinner than the weld distance have the same corners once
+/// these are welded. Two that look the same way are one surface, and two that look
+/// opposite ways enclose nothing.
+fn cancel_doubled_faces(faces: &mut Vec<FaceData>) {
+    let sorted = |face: &FaceData| {
+        let [a, b, c] = face.vertices;
+        let mut corners = [a, b, c];
+        corners.sort_unstable();
+        let first = corners[0];
+        let next = if a == first {
+            b
+        } else if b == first {
+            c
+        } else {
+            a
+        };
+        (corners, if next == corners[1] { 1 } else { -1 })
+    };
+    let mut copies: HashMap<[VertexId; 3], i32> = HashMap::with_capacity(faces.len());
+    for face in &*faces {
+        let (corners, way) = sorted(face);
+        *copies.entry(corners).or_insert(0) += way;
+    }
+    if copies.len() == faces.len() {
+        return;
+    }
+    faces.retain(|face| {
+        let (corners, way) = sorted(face);
+        let left = copies.get_mut(&corners).expect("every face was counted");
+        let keep = left.signum() == way;
+        if keep {
+            *left = 0;
+        }
+        keep
     });
 }
