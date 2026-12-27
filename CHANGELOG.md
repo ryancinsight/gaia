@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-27
+
+`gaia-mesh` 0.14.0 and `gaia-cartesian` 0.6.1. The second only adds
+`AffineGridFrame` and `GridFrame`.
+
 ### Breaking
 
 - [major] A GLB file of a mesh in millimetres is 1000 times smaller. glTF defines

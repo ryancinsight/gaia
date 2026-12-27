@@ -15,7 +15,7 @@ type-system level.
 
 ```toml
 [dependencies]
-gaia = { package = "gaia-mesh", version = "0.13.0" }
+gaia = { package = "gaia-mesh", version = "0.14.0" }
 aequitas = "0.14.1"   # for typed length/angle quantities
 ```
 
