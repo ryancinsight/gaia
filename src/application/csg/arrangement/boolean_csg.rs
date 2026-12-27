@@ -7,7 +7,10 @@ use crate::application::csg::arrangement::propagate::propagate_seam_vertices_unt
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
 use crate::application::csg::boolean::containment::{containment, Containment};
 use crate::application::csg::corefine::build_seam_vertex_map;
-use crate::application::csg::intersect::{intersect_triangles, IntersectionType, SnapSegment};
+use crate::application::csg::input_rounding::InputRounding;
+use crate::application::csg::intersect::{
+    intersect_rounded_triangles, IntersectionType, SnapSegment,
+};
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::geometry::aabb::Aabb;
 use crate::infrastructure::spatial::bvh::with_bvh;
@@ -53,21 +56,24 @@ pub fn csg_boolean(
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
 ) -> MeshResult<Vec<FaceData>> {
-    csg_boolean_with_policy(op, meshes, pool, true)
+    let rounding = InputRounding::of_faces(meshes, pool);
+    csg_boolean_with_policy(op, meshes, pool, rounding, true)
 }
 
 pub(crate) fn csg_boolean_unfinalized(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
+    rounding: InputRounding,
 ) -> MeshResult<Vec<FaceData>> {
-    csg_boolean_with_policy(op, meshes, pool, false)
+    csg_boolean_with_policy(op, meshes, pool, rounding, false)
 }
 
 fn csg_boolean_with_policy(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
+    rounding: InputRounding,
     finalize_faces: bool,
 ) -> MeshResult<Vec<FaceData>> {
     match meshes {
@@ -75,7 +81,7 @@ fn csg_boolean_with_policy(
             op: "BooleanUnion".to_string(),
         }),
         [mesh] => Ok(mesh.clone()),
-        _ => execute_generalized_boolean(op, meshes, pool, finalize_faces),
+        _ => execute_generalized_boolean(op, meshes, pool, rounding, finalize_faces),
     }
 }
 
@@ -85,13 +91,20 @@ fn execute_generalized_boolean(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
+    rounding: InputRounding,
     finalize_faces: bool,
 ) -> MeshResult<Vec<FaceData>> {
     if let Some(short_circuit) = resolve_short_circuit_boolean(op, meshes, pool) {
         return short_circuit;
     }
 
-    Ok(execute_arrangement_pass(op, meshes, pool, finalize_faces))
+    Ok(execute_arrangement_pass(
+        op,
+        meshes,
+        pool,
+        rounding,
+        finalize_faces,
+    ))
 }
 
 fn resolve_short_circuit_boolean(
@@ -249,13 +262,14 @@ fn collect_pair_intersections(
     pairs: &[BooleanCandidatePair],
     meshes: &[Vec<FaceData>],
     pool: &VertexPool,
+    rounding: InputRounding,
     segs: &mut [Vec<Vec<SnapSegment>>],
     coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
 ) {
     for pair in pairs {
         let fa = &meshes[pair.mesh_a][pair.face_a];
         let fb = &meshes[pair.mesh_b][pair.face_b];
-        match intersect_triangles(fa, pool, fb, pool) {
+        match intersect_rounded_triangles(fa, pool, fb, pool, rounding) {
             IntersectionType::Segment { start, end } => {
                 let snap = SnapSegment { start, end };
                 segs[pair.mesh_a][pair.face_a].push(snap);
@@ -293,6 +307,7 @@ fn execute_arrangement_pass(
     op: BooleanOp,
     meshes: &[Vec<FaceData>],
     pool: &mut VertexPool,
+    rounding: InputRounding,
     finalize_faces: bool,
 ) -> Vec<FaceData> {
     let n_meshes = meshes.len();
@@ -335,7 +350,7 @@ fn execute_arrangement_pass(
                     aabb_b.expand(c);
 
                     hits.clear();
-                    tree.query_overlapping(&aabb_b, &token, &mut hits);
+                    tree.query_overlapping(&rounding.grow(aabb_b), &token, &mut hits);
                     for &fa in &hits {
                         pairs.push(BooleanCandidatePair {
                             mesh_a: i,
@@ -359,7 +374,14 @@ fn execute_arrangement_pass(
         meshes.iter().map(|m| vec![Vec::new(); m.len()]).collect();
     let coplanar_pair_capacity = pairs.len().min(total_face_count);
     let mut coplanar_pairs = Vec::with_capacity(coplanar_pair_capacity);
-    collect_pair_intersections(&pairs, meshes, pool, &mut segs, &mut coplanar_pairs);
+    collect_pair_intersections(
+        &pairs,
+        meshes,
+        pool,
+        rounding,
+        &mut segs,
+        &mut coplanar_pairs,
+    );
 
     // ── Phase 2b.5: Propagate seam vertices
     for i in 0..n_meshes {
@@ -408,7 +430,6 @@ fn execute_arrangement_pass(
         &mut frags,
         meshes,
         &mesh_aabbs,
-        &coplanar_phase.representative_faces,
         coplanar_phase.result_faces,
         pool,
     );

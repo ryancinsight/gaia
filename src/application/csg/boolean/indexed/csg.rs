@@ -57,7 +57,7 @@ pub fn csg_boolean(
         return Ok(union);
     }
 
-    let transform = normalization_transform([mesh_a, mesh_b]);
+    let (transform, rounding) = normalization_transform([mesh_a, mesh_b]);
     let mut combined = VertexPool::for_csg_with_scale(1.0);
     let faces_a = remap_face_soup(mesh_a, transform, &mut combined);
     let faces_b = remap_face_soup(mesh_b, transform, &mut combined);
@@ -68,6 +68,7 @@ pub fn csg_boolean(
         op,
         &[faces_a, faces_b],
         &mut combined,
+        rounding,
     )?;
     postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
         .map(|mesh| denormalize_result(mesh, transform, unit))
@@ -185,7 +186,7 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         .iter()
         .map(|mesh| mesh.in_length_unit(unit))
         .collect();
-    let transform = normalization_transform(meshes.iter().map(|mesh| &**mesh));
+    let (transform, rounding) = normalization_transform(meshes.iter().map(|mesh| &**mesh));
     let mut combined = VertexPool::for_csg_with_scale(1.0);
     let face_soups: Vec<Vec<FaceData>> = meshes
         .iter()
@@ -198,6 +199,7 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         op,
         &face_soups,
         &mut combined,
+        rounding,
     )?;
     postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
         .map(|mesh| denormalize_result(mesh, transform, unit))

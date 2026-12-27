@@ -64,9 +64,6 @@ pub(crate) struct CoplanarDispatchResult {
     /// Per-mesh set of face indices that were handled by coplanar resolution
     /// and should be skipped during 3D co-refinement.
     pub(crate) skipped_faces_by_mesh: Vec<HashSet<usize>>,
-    /// One representative face per coplanar group, used to detect and skip
-    /// fragments that lie on an already-resolved coplanar plane.
-    pub(crate) representative_faces: Vec<FaceData>,
     /// Resolved 2D Boolean result faces, already in 3D coordinates.
     pub(crate) result_faces: Vec<FaceData>,
 }
@@ -99,7 +96,6 @@ pub(crate) fn dispatch_boolean_coplanar(
     if coplanar_pairs.is_empty() {
         return CoplanarDispatchResult {
             skipped_faces_by_mesh,
-            representative_faces: Vec::new(),
             result_faces: Vec::new(),
         };
     }
@@ -137,16 +133,13 @@ pub(crate) fn dispatch_boolean_coplanar(
     // key before representative and seam result construction.
     groups.sort_unstable_by_key(|(root, _)| *root);
 
-    let mut representative_faces = Vec::new();
     let mut result = Vec::new();
     for (_, group) in groups {
-        // Collect all faces to find a plane basis
-        let all_faces: Vec<FaceData> = group.iter().map(|&(m, f)| meshes[m][f]).collect();
-        if let Some(basis) = crate::application::csg::coplanar::detect_flat_plane(&all_faces, pool)
-        {
-            // Valid plane group!
+        // The faces of a group share a plane by the decision that paired them.
+        // The largest of them is the least tilted by the rounding of its corners.
+        let faces = group.iter().map(|&(m, f)| meshes[m][f]);
+        if let Some(basis) = crate::application::csg::coplanar::basis_of_largest(faces, pool) {
             let mut faces_by_mesh: Vec<Vec<FaceData>> = vec![Vec::new(); n_meshes];
-            representative_faces.push(all_faces[0]);
 
             for &(mid, fid) in &group {
                 faces_by_mesh[mid].push(meshes[mid][fid]);
@@ -193,7 +186,6 @@ pub(crate) fn dispatch_boolean_coplanar(
 
     CoplanarDispatchResult {
         skipped_faces_by_mesh,
-        representative_faces,
         result_faces: result,
     }
 }

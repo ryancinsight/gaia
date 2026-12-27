@@ -72,7 +72,6 @@ use crate::domain::core::constants::MULTI_MESH_CONSOLIDATE_LEN;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::aabb::Aabb;
-use crate::domain::topology::predicates::{orient3d, Sign};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
@@ -99,17 +98,6 @@ pub struct BooleanFragmentRecord {
 #[derive(Clone, Copy, Debug)]
 struct CachedClassification {
     class: FragmentClass,
-}
-
-/// Three non-collinear vertices defining a coplanar fragment's supporting plane.
-///
-/// Used by the coplanar propagation pass to decide whether a group of
-/// flush-coplanar fragments from different operands should be kept or
-/// discarded (e.g. shared-wall elimination in Union).
-struct CoplanarPlaneInfo {
-    a: Point3r,
-    b: Point3r,
-    c: Point3r,
 }
 
 /// Find the current union-find representative with path compression.
@@ -186,20 +174,10 @@ pub(crate) fn resolve_multi_mesh_fragments(
     frags: &mut Vec<BooleanFragmentRecord>,
     meshes: &[Vec<FaceData>],
     mesh_aabbs: &[Aabb],
-    coplanar_group_faces: &[FaceData],
     mut coplanar_result_faces: Vec<FaceData>,
     pool: &VertexPool,
 ) -> Vec<FaceData> {
     consolidate_cross_mesh_vertices(frags, pool);
-
-    let coplanar_plane_infos: Vec<CoplanarPlaneInfo> = coplanar_group_faces
-        .iter()
-        .map(|rep_face| CoplanarPlaneInfo {
-            a: *pool.position(rep_face.vertices[0]),
-            b: *pool.position(rep_face.vertices[1]),
-            c: *pool.position(rep_face.vertices[2]),
-        })
-        .collect();
 
     let mut prepared_meshes = Vec::with_capacity(meshes.len());
     for mesh_faces in meshes {
@@ -219,10 +197,6 @@ pub(crate) fn resolve_multi_mesh_fragments(
         let tri = [p0, p1, p2];
         let normal = tri_normal(&tri);
         if is_degenerate_sliver_with_normal(&tri, &normal) {
-            continue;
-        }
-
-        if lies_on_resolved_coplanar_plane(&tri, &coplanar_plane_infos) {
             continue;
         }
 
@@ -278,20 +252,6 @@ pub(crate) fn resolve_multi_mesh_fragments(
 
     result_faces.append(&mut coplanar_result_faces);
     result_faces
-}
-
-/// Check whether a triangle lies exactly on one of the already-resolved
-/// coplanar planes.  Uses exact orient3d predicates to avoid false
-/// positives from floating-point rounding.
-fn lies_on_resolved_coplanar_plane(
-    tri: &[Point3r; 3],
-    coplanar_plane_infos: &[CoplanarPlaneInfo],
-) -> bool {
-    coplanar_plane_infos.iter().any(|plane| {
-        orient3d(&plane.a, &plane.b, &plane.c, &tri[0]) == Sign::Zero
-            && orient3d(&plane.a, &plane.b, &plane.c, &tri[1]) == Sign::Zero
-            && orient3d(&plane.a, &plane.b, &plane.c, &tri[2]) == Sign::Zero
-    })
 }
 
 /// Classify a fragment's centroid against an operand mesh using the

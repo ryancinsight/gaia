@@ -20,7 +20,7 @@
 
 use crate::application::csg::predicates3d::triangle_is_degenerate_exact;
 use crate::domain::core::scalar::{Point3r, Scalar};
-use crate::domain::geometry::normal::newell_normal;
+use crate::domain::geometry::normal::{newell_normal, triangle_area_normal};
 use crate::domain::topology::predicates::{orient3d, Sign};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -127,6 +127,24 @@ impl<T: Scalar> PlaneBasis<T> {
     pub(crate) fn lift(&self, u: T, v: T) -> Point3<T> {
         self.origin + self.u * u + self.v * v
     }
+}
+
+/// Projection basis in the plane of the largest of `faces`, the first of them if
+/// several are equally large.
+pub(crate) fn basis_of_largest(
+    faces: impl Iterator<Item = FaceData>,
+    pool: &VertexPool,
+) -> Option<PlaneBasis> {
+    let mut largest = (0.0, None);
+    for face in faces {
+        let corners = face.vertices.map(|vertex| *pool.position(vertex));
+        let area = triangle_area_normal(&corners[0], &corners[1], &corners[2]).norm_squared();
+        if area > largest.0 {
+            largest = (area, Some(corners));
+        }
+    }
+    let [a, b, c] = largest.1?;
+    PlaneBasis::from_triangle(&a, &b, &c)
 }
 
 pub(crate) fn detect_flat_plane(faces: &[FaceData], pool: &VertexPool) -> Option<PlaneBasis> {
