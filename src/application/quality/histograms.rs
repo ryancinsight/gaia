@@ -59,7 +59,8 @@ pub(crate) fn exact_percentile_scalar<T: Scalar>(values: &[T], p: f64) -> Option
 /// `edges` has `n_bins + 1` elements: `edges[i]` is the left boundary of bin `i`,
 /// and `edges[n_bins]` is the right boundary of the last bin.
 /// `bins[i]` is the count of values in `[edges[i], edges[i+1])`.
-/// Values exactly equal to `max` fall into the last bin.
+/// Values exactly equal to `max` fall into the last bin. Values that are all equal
+/// have no range to divide: they are in the last bin, and the bins have no width.
 #[derive(Clone, Debug)]
 pub struct Histogram<Q = f64> {
     /// Per-bin counts.
@@ -171,8 +172,9 @@ impl<T: Scalar> HistogramT<T> {
         let mut edges = Vec::with_capacity(n_bins + 1);
         let range = max - min;
         let epsilon = <T as Scalar>::from_f64(f64::EPSILON);
-        let bin_w = if range < epsilon {
-            <T as NumericElement>::ONE
+        let is_one_value = range < epsilon;
+        let bin_w = if is_one_value {
+            <T as NumericElement>::ZERO
         } else {
             range / <T as FloatElement>::from_count(n_bins)
         };
@@ -185,6 +187,15 @@ impl<T: Scalar> HistogramT<T> {
             .expect("invariant: edges has n_bins+1 elements, always non-empty") = max + epsilon;
 
         let mut bins = vec![0usize; n_bins];
+        if is_one_value {
+            bins[n_bins - 1] = finite.len();
+            return Some(Self {
+                bins,
+                edges,
+                min,
+                max,
+            });
+        }
         let inv_w = <T as NumericElement>::ONE / bin_w;
         for &v in &finite {
             let bucket_f = (v - min) * inv_w;
@@ -277,11 +288,44 @@ mod tests {
         assert_eq!(h.bins.iter().sum::<usize>(), 100);
     }
 
+    /// The bins used to be 1 wide for equal values, whatever their unit, and the
+    /// last edge was put back to the largest value: 1, 2, 3, 4, 1.
     #[test]
-    fn histogram_single_value_all_in_one_bin() {
-        let values = vec![42.0_f64; 50];
-        let h = Histogram::compute(&values, 5).unwrap();
-        assert_eq!(h.bins.iter().sum::<usize>(), 50);
+    fn equal_values_have_bins_without_width() {
+        for value in [1.0_f64, 42.0, -3.0, 0.0, 1e-12, 1e17] {
+            for n_bins in [1, 2, 5] {
+                let h = Histogram::compute(&[value; 50], n_bins).unwrap();
+                assert!(h.edges.is_sorted(), "{:?}", h.edges);
+                assert_eq!(h.edges.len(), n_bins + 1);
+                assert_eq!(h.bins[n_bins - 1], 50);
+                assert_eq!(h.bins.iter().sum::<usize>(), 50);
+                for bin in 0..n_bins {
+                    assert!((h.midpoint(bin) - value).abs() <= f64::EPSILON);
+                }
+            }
+        }
+    }
+
+    /// Each bin holds the values from its left edge up to its right edge, and the
+    /// last one the largest value too.
+    #[test]
+    fn bins_count_the_values_between_their_edges() {
+        for values in [
+            vec![0.0, 1.0, 2.0, 3.0, 4.0],
+            vec![1.0, 1.0, 1.0],
+            vec![0.25, 0.25 + f64::EPSILON / 4.0, 0.25],
+            vec![-2.0, -2.0, 6.0],
+        ] {
+            let h = Histogram::compute(&values, 4).unwrap();
+            assert!(h.edges.is_sorted(), "{:?}", h.edges);
+            for (bin, &count) in h.bins.iter().enumerate() {
+                let is_last = bin == 3;
+                let inside = values.iter().filter(|&&v| {
+                    h.edges[bin] <= v && (v < h.edges[bin + 1] || is_last && v == h.max)
+                });
+                assert_eq!(count, inside.count(), "{values:?} in {:?}", h.edges);
+            }
+        }
     }
 
     #[test]
