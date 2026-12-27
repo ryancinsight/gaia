@@ -1,12 +1,14 @@
 //! Core tetrahedral data types: per-cell metrics, reports, criteria errors.
 
+use aequitas::systems::si::quantities::Volume;
+
 use crate::application::quality::metrics::QualityMetric;
 
 /// Per-tetrahedron quality values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TetrahedronQuality<T> {
     /// Positive geometric volume.
-    pub volume: T,
+    pub volume: Volume<T>,
     /// Circumradius divided by the shortest edge length.
     pub radius_edge_ratio: T,
     /// Smallest interior dihedral angle in radians.
@@ -20,7 +22,7 @@ pub struct TetrahedronQuality<T> {
 #[derive(Clone, Debug)]
 pub struct TetrahedralQualityReport {
     /// Volume statistics for valid tetrahedral cells.
-    pub volume: Option<QualityMetric>,
+    pub volume: Option<QualityMetric<Volume<f64>>>,
     /// Radius-edge ratio statistics for valid tetrahedral cells.
     pub radius_edge_ratio: Option<QualityMetric>,
     /// Minimum-dihedral-angle statistics in radians for valid cells.

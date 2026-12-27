@@ -9,10 +9,10 @@
 
 use aequitas::systems::si::{
     dimensions,
-    quantities::Length,
+    quantities::{Length, Volume},
     units::{Meter, Millimeter},
 };
-use aequitas::unit::LinearUnit;
+use aequitas::unit::{LinearUnit, Product, Unit, UnitDimension};
 use eunomia::UnitScalar;
 use leto::geometry::Point3;
 
@@ -36,6 +36,9 @@ use super::scalar::Scalar;
 #[derive(Clone, Copy, Debug)]
 pub struct LengthUnit {
     metres: f64,
+    /// The scale of the cube of the unit, as aequitas rounds it. `metres` cubed
+    /// is one step above `1e-6` for the centimetre.
+    cubic_metres: f64,
     symbol: &'static str,
 }
 
@@ -48,9 +51,13 @@ impl LengthUnit {
 
     /// The aequitas unit `U`.
     #[must_use]
-    pub const fn of<U: LinearUnit<dimensions::Length>>() -> Self {
+    pub const fn of<U>() -> Self
+    where
+        U: LinearUnit<dimensions::Length> + UnitDimension<Dimension = dimensions::Length>,
+    {
         Self {
-            metres: U::SCALE,
+            metres: <U as LinearUnit<dimensions::Length>>::SCALE,
+            cubic_metres: <Product<U, Product<U, U>> as Unit<dimensions::Volume>>::SCALE,
             symbol: U::SYMBOL,
         }
     }
@@ -66,6 +73,13 @@ impl LengthUnit {
     #[must_use]
     pub fn length<T: UnitScalar>(self, value: T) -> Length<T> {
         Length::from_base(value.scale_by_factor(self.metres))
+    }
+
+    /// The volume that `value` states in cubes of this unit.
+    #[inline]
+    #[must_use]
+    pub fn volume<T: UnitScalar>(self, value: T) -> Volume<T> {
+        Volume::from_base(value.scale_by_factor(self.cubic_metres))
     }
 
     /// The number that states `length` in this unit.
@@ -119,7 +133,9 @@ impl std::fmt::Display for LengthUnit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aequitas::systems::si::units::{Foot, Inch};
+    use aequitas::systems::si::units::{
+        Centimeter, CubicCentimeter, CubicMeter, CubicMillimeter, Foot, Inch,
+    };
     use aequitas::unit::{prefixes::Milli, Prefixed};
 
     /// The aequitas quantity is the reference: a consumer that converts with
@@ -137,6 +153,29 @@ mod tests {
                 Length::from_unit::<Foot>(value).in_unit::<Inch>()
             );
         }
+    }
+
+    /// The aequitas unit of volume is the reference here as well: a cell as large
+    /// as a limit stated in it must not come out larger.
+    #[test]
+    fn a_volume_is_the_one_aequitas_states() {
+        for value in [1.0, 1.0 / 6.0, 0.1, 127.76, 1e-9] {
+            assert_eq!(
+                LengthUnit::MILLIMETRE.volume(value),
+                Volume::from_unit::<CubicMillimeter>(value)
+            );
+            assert_eq!(
+                LengthUnit::of::<Centimeter>().volume(value),
+                Volume::from_unit::<CubicCentimeter>(value)
+            );
+            assert_eq!(
+                LengthUnit::METRE.volume(value),
+                Volume::from_unit::<CubicMeter>(value)
+            );
+        }
+        // One cubic inch is 16.387064 cm³ exactly.
+        let inch = LengthUnit::of::<Inch>().volume(1.0_f64).into_base();
+        assert!((inch - 16.387_064e-6).abs() <= 2.0 * f64::EPSILON * inch);
     }
 
     #[test]

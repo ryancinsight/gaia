@@ -3,7 +3,7 @@
 //!
 //! Expected values come from closed forms, the format specifications, or a
 //! named reference loader; none of them come from this crate's own output.
-//! Issues #275, #276, #277, #279 and #281.
+//! Issues #275, #276, #277, #279, #281 and #427.
 
 #![expect(
     clippy::unwrap_used,
@@ -16,9 +16,12 @@
 
 use std::fmt::Write as _;
 
+use aequitas::systems::si::units::{Meter, Millimeter};
+use gaia::application::csg::reconstruct::reconstruct_mesh;
+use gaia::application::hierarchy::hierarchical_mesh::P2MeshConverter;
 use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::infrastructure::io::{gltf_export, obj, ply, stl};
-use gaia::IndexedMesh;
+use gaia::{IndexedMesh, LengthUnit, SerpentineMeshBuilder, VenturiMeshBuilder};
 
 fn read_ply(bytes: &[u8]) -> Result<IndexedMesh, String> {
     ply::read_ply(bytes).map_err(|error| error.to_string())
@@ -67,6 +70,127 @@ fn assert_close(actual: f64, expected: f64) {
         (actual - expected).abs() <= 1e-12 * expected.abs().max(1.0),
         "expected {expected}, got {actual}"
     );
+}
+
+// ── Vertices (#427) ───────────────────────────────────────────────────────
+
+const MM: LengthUnit = LengthUnit::of::<Millimeter>();
+const METRE: LengthUnit = LengthUnit::of::<Meter>();
+
+/// Position and normal of every vertex, to the bit.
+fn vertex_bits(mesh: &IndexedMesh) -> Vec<[u64; 6]> {
+    mesh.vertices
+        .iter()
+        .map(|(_, vertex)| {
+            let (p, n) = (vertex.position, vertex.normal);
+            [p.x, p.y, p.z, n.x, n.y, n.z].map(f64::to_bits)
+        })
+        .collect()
+}
+
+/// `mesh` written as OBJ and as PLY, and read back as a file in `unit`.
+fn round_trips(mesh: &IndexedMesh, unit: LengthUnit) -> [IndexedMesh; 2] {
+    let (mut as_obj, mut as_ply) = (Vec::new(), Vec::new());
+    obj::write_obj(&mut as_obj, mesh).unwrap();
+    ply::write_ply(&mut as_ply, mesh).unwrap();
+    [
+        obj::read_obj_in(as_obj.as_slice(), unit).unwrap(),
+        ply::read_ply_in(as_ply.as_slice(), unit).unwrap(),
+    ]
+}
+
+/// A channel of 0.1 mm: 24 rings of 32 vertices and two caps, 3 µm between the
+/// vertices of a ring. In metres it came back with 24 vertices.
+#[test]
+fn a_mesh_comes_back_from_its_own_file_in_either_unit() {
+    let metres = SerpentineMeshBuilder::new(1e-4, 0.0, 1e-3)
+        .with_resolution(8, 8)
+        .build_surface()
+        .unwrap();
+    assert_eq!((metres.vertex_count(), metres.face_count()), (770, 1536));
+    let millimetres = metres.in_length_unit(MM).into_owned();
+
+    for mesh in [&metres, &millimetres] {
+        let unit = mesh.length_unit();
+        for read in round_trips(mesh, unit) {
+            assert_eq!(read.length_unit(), unit);
+            assert_eq!(vertex_bits(&read), vertex_bits(mesh));
+            let faces = |mesh: &IndexedMesh| -> Vec<_> {
+                mesh.faces.iter().map(|face| face.vertices).collect()
+            };
+            assert_eq!(faces(&read), faces(mesh));
+
+            // What is done with it welds at 1e-4 mm, not at 1e-4 m, which left
+            // no new vertex: V + E of a closed surface with E = 3 F / 2.
+            let refined = P2MeshConverter::convert_to_p2(&read);
+            assert_eq!(refined.vertex_count(), 770 + 1536 * 3 / 2);
+        }
+    }
+}
+
+/// Two tetrahedra that touch in a point which both have as a vertex of their own,
+/// and a vertex that no face names.
+#[test]
+fn vertices_in_one_place_stay_apart() {
+    let mut mesh = IndexedMesh::new();
+    for direction in [1.0, -1.0] {
+        let corners = [[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(
+            |[x, y, z]: [f64; 3]| {
+                let corner = Point3r::new(x * direction, y * direction, z * direction);
+                mesh.add_vertex_unique(corner, Vector3r::zeros())
+            },
+        );
+        for [a, b, c] in [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]] {
+            mesh.add_face(corners[a], corners[b], corners[c]);
+        }
+    }
+    mesh.add_vertex_unique(Point3r::new(5.0, 5.0, 5.0), Vector3r::zeros());
+    for read in round_trips(&mesh, MM) {
+        assert_eq!(vertex_bits(&read), vertex_bits(&mesh));
+        assert_eq!(read.face_count(), 8);
+    }
+}
+
+/// A file that repeats a corner for every face is read as it stands, and joined
+/// once its unit is known. Vertex counts are those of the solid it was made of.
+#[test]
+fn a_triangle_soup_stays_one_until_it_is_joined() {
+    let channel = VenturiMeshBuilder::new(1e-4, 5e-5, 1e-4, 1e-4, 1e-4, 1e-4, 1e-4)
+        .with_resolution(24, 8)
+        .build_surface()
+        .unwrap();
+    assert_eq!((channel.vertex_count(), channel.face_count()), (770, 1536));
+    let mut soup = IndexedMesh::with_length_unit(METRE);
+    for corners in corners(&channel) {
+        let [a, b, c] = corners.map(|corner| soup.add_vertex_unique(corner, Vector3r::zeros()));
+        soup.add_face(a, b, c);
+    }
+    for mut read in round_trips(&soup, METRE) {
+        assert_eq!((read.vertex_count(), read.face_count()), (4608, 1536));
+        assert!(!read.is_watertight());
+        let mut joined = reconstruct_mesh(read.faces.as_slice(), &read.vertices);
+        assert_eq!((joined.vertex_count(), joined.face_count()), (770, 1536));
+        assert_eq!(joined.length_unit(), METRE);
+        assert!(joined.is_watertight());
+    }
+}
+
+/// An OBJ corner names its normal, so one position can have several. A vertex has
+/// one: the first that is named and not zero.
+#[test]
+fn an_obj_vertex_has_the_first_normal_that_is_named_for_it() {
+    let mesh = read_obj(
+        "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nvn 0 0 0\nvn 0 0 1\nvn 1 0 0\n\
+         f 1//1 2//2 3\nf 1//3 3//3 4\nf 1//2 2//3 4\n",
+    )
+    .unwrap();
+    let normals: Vec<_> = mesh
+        .vertices
+        .iter()
+        .map(|(_, vertex)| [vertex.normal.x, vertex.normal.y, vertex.normal.z])
+        .collect();
+    let expected = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0; 3]];
+    assert_eq!(normals, expected);
 }
 
 // ── Polygon faces (#276) ──────────────────────────────────────────────────
@@ -263,12 +387,20 @@ fn obj_references_to_undeclared_records_are_errors() {
 
 /// A cell index of the weld grid is an `i64`; these positions are past its
 /// range on both sides. The neighbour search used to overflow there, which
-/// panics in builds that check arithmetic.
+/// panics in builds that check arithmetic. The reader welds nothing, so the
+/// vertices are added to a mesh that does.
 #[test]
 fn coordinates_beyond_the_weld_grid_are_kept_apart() {
-    let mesh = read_obj("v 1e30 0 0\nv -1e30 0 0\nv 0 1e300 0\nv 1e30 0 0\nf 1 2 3\n").unwrap();
-    assert_eq!((mesh.vertex_count(), mesh.face_count()), (3, 1));
-    let xs = corners(&mesh)[0].map(|corner| corner.x);
+    let read = read_obj("v 1e30 0 0\nv -1e30 0 0\nv 0 1e300 0\nv 1e30 0 0\nf 1 2 3\n").unwrap();
+    assert_eq!((read.vertex_count(), read.face_count()), (4, 1));
+    let mut mesh = IndexedMesh::new();
+    let ids: Vec<_> = read
+        .vertices
+        .positions()
+        .map(|&position| mesh.add_vertex_pos(position).as_usize())
+        .collect();
+    assert_eq!(ids, [0, 1, 2, 0]);
+    let xs: Vec<_> = mesh.vertices.positions().map(|p| p.x).collect();
     assert_eq!(xs, [1e30, -1e30, 0.0]);
 }
 

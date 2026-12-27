@@ -12,7 +12,7 @@
 //! Boolean union â€” all operating natively in `f64`.  Parametrising `T` would
 //! silently zero-out geometry via `unwrap_or(0.0)` on conversion failure.
 
-use crate::application::channel::parameters::require_positive;
+use crate::application::channel::parameters::{require_positive, require_square, ring_table};
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
 use crate::domain::mesh::IndexedMesh;
@@ -159,8 +159,10 @@ impl BranchingMeshBuilder {
     /// # Errors
     ///
     /// Returns [`BuildError`] when a dimension, angle, daughter count, or
-    /// resolution violates the builder contract, when capacity arithmetic
-    /// overflows, or when the CSG union cannot produce a watertight result.
+    /// resolution violates the builder contract, when the tubes are so small or
+    /// large that `f64` cannot hold their squared lengths, when they have more
+    /// vertices or faces than a mesh can index, or when the CSG union cannot
+    /// produce a watertight result.
     pub fn build_surface(&self) -> Result<IndexedMesh, BuildError> {
         build_branching_surface(self)
     }
@@ -184,27 +186,39 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
     let r_parent = d_parent / 2.0_f64;
     let r_daughter = d_daughter / 2.0_f64;
     let n_ax = b.resolution;
+    let n_tubes = 1 + b.n_daughters;
     // Angular resolution derived from the tube leaf â€” consistent with
     // venturi/serpentine.
     let n_ang = tube::ANGULAR_SEGMENTS;
-    let vertex_capacity = n_ax
-        .checked_mul(n_ang)
-        .and_then(|capacity| capacity.checked_add(2))
-        .ok_or_else(|| BuildError("branching resolution overflows vertex capacity".into()))?;
-    let face_capacity = n_ax
-        .checked_sub(1)
-        .and_then(|steps| steps.checked_mul(n_ang))
-        .and_then(|faces| faces.checked_mul(2))
-        .and_then(|faces| faces.checked_add(n_ang.checked_mul(2)?))
-        .ok_or_else(|| BuildError("branching resolution overflows face capacity".into()))?;
+    // The union indexes the vertices and faces of all tubes together.
+    ring_table("branching", n_ax.checked_mul(n_tubes), Some(n_ang))?;
+    let vertex_capacity = n_ax * n_ang + 2;
+    let face_capacity = 2 * n_ax * n_ang;
 
-    let mut meshes = Vec::with_capacity(1 + b.n_daughters);
+    // The tubes overlap this far to ensure solid overlap for CSG union.
+    let overlap = r_parent * 1.5;
+    // The axis of a tube is divided by its length and the union by the diagonal of
+    // the box around it. No coordinate is above the lengths and diameters
+    // together, so no side of the box is above twice that, and no diagonal above
+    // four times.
+    require_square(
+        "branching",
+        &[
+            ("parent length", l_parent + overlap),
+            ("daughter length", l_daughter + overlap),
+            (
+                "size",
+                4.0 * (l_parent + l_daughter + d_parent + d_daughter),
+            ),
+        ],
+    )?;
 
-    // 1. Parent tube â€” extend slightly past l_parent to ensure solid overlap for CSG union.
-    let parent_overlap = r_parent * 1.5;
+    let mut meshes = Vec::with_capacity(n_tubes);
+
+    // 1. Parent tube â€” extend slightly past l_parent.
     let mesh_parent = tube::build_closed_tube(
         (0.0, 0.0, 0.0),
-        (0.0, 0.0, l_parent + parent_overlap),
+        (0.0, 0.0, l_parent + overlap),
         r_parent,
         n_ax,
         true,
@@ -226,13 +240,12 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
         let cos_a = angle_step.cos();
 
         // Start daughter tube deep inside the parent to guarantee volume overlap.
-        let overlap_dist = r_parent * 1.5;
-        let start_x = -overlap_dist * sin_a;
+        let start_x = -overlap * sin_a;
         let start_y = 0.0;
-        let start_z = l_parent - overlap_dist * cos_a;
+        let start_z = l_parent - overlap * cos_a;
 
         // End position
-        let run_dist = l_daughter + overlap_dist;
+        let run_dist = l_daughter + overlap;
         let dx = run_dist * sin_a;
         let dy = 0.0;
         let dz = run_dist * cos_a;
@@ -359,9 +372,20 @@ mod tests {
                 "resolution must be at least 4, got 3",
             ),
             (invalid_daughters, "n_daughters must be 2 or 3, got 4"),
+            // The limit is the index of a mesh; it was the capacity of a `usize`.
             (
                 BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, usize::MAX),
-                "branching resolution overflows vertex capacity",
+                "branching resolution overflows the vertex indices",
+            ),
+            // Issue #426: this panicked with `capacity overflow`.
+            (
+                BranchingMeshBuilder::bifurcation(2e-3, 1e-2, 1.4e-3, 1e-2, 0.5, 1 << 57),
+                "branching resolution overflows the vertex indices",
+            ),
+            // Three tubes of 2^25 rings: 3 * 2^30 vertices, but 6 * 2^30 faces.
+            (
+                BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 1 << 25),
+                "branching resolution overflows the face indices",
             ),
         ];
         for (builder, expected) in cases {

@@ -1,6 +1,10 @@
 use super::*;
 use crate::domain::core::index::VertexId;
 use crate::domain::mesh::TetrahedralMeshBuilder;
+use aequitas::systems::si::{
+    quantities::Volume,
+    units::{CubicMillimeter, Millimeter},
+};
 
 fn unit_tetrahedron<T: Scalar>() -> IndexedMesh<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
@@ -19,17 +23,24 @@ fn unit_tetrahedron<T: Scalar>() -> IndexedMesh<T> {
 
 fn cell_criteria<T: Scalar>() -> TetrahedralQualityCriteria<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
-    TetrahedralQualityCriteria::try_new(scalar(2.0), scalar(0.7), scalar(0.7), Some(scalar(1.0)))
-        .expect("cell criteria are valid")
+    let cubic_millimetre = Volume::from_unit::<CubicMillimeter>(scalar(1.0));
+    TetrahedralQualityCriteria::try_new(
+        scalar(2.0),
+        scalar(0.7),
+        scalar(0.7),
+        Some(cubic_millimetre),
+    )
+    .expect("cell criteria are valid")
 }
 
+/// The limit is in millimetres, as the tetrahedron is. It used to be stated in
+/// metres, which is what the edges were taken for.
 fn facet_criteria<T: Scalar>(max_edge_length: Option<f64>) -> BoundaryFacetQualityCriteria<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
     BoundaryFacetQualityCriteria::try_new(
         aequitas::systems::si::quantities::Angle::from_base(scalar(0.7)),
         aequitas::systems::si::quantities::Dimensionless::from_base(scalar(0.6)),
-        max_edge_length
-            .map(|value| aequitas::systems::si::quantities::Length::from_base(scalar(value))),
+        max_edge_length.map(|value| Length::from_unit::<Millimeter>(scalar(value))),
     )
     .expect("facet criteria are valid")
 }
@@ -54,7 +65,7 @@ fn boundary_acceptance_is_native_for_f32_and_f64() {
 
 #[test]
 fn aequitas_length_conversion_is_native_and_canonical() {
-    fn exercise<T: Scalar + eunomia::UnitScalar>() {
+    fn exercise<T: Scalar>() {
         let length = aequitas::systems::si::quantities::Length::<T>::from_unit::<
             aequitas::systems::si::units::Millimeter,
         >(T::from_int(2));
