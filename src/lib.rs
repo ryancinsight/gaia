@@ -7,6 +7,12 @@
 //! geometric predicates, manifold/watertight checking, and OpenFOAM-compatible
 //! I/O — all targeting millimetre-scale microfluidic channel geometries.
 //!
+//! ## Units
+//!
+//! A mesh knows the unit of its coordinates, [`IndexedMesh::length_unit`]:
+//! millimetres unless its builder works in metres or it was told otherwise. See
+//! [`LengthUnit`], and `infrastructure::io` for what each file format makes of it.
+//!
 //! ## Quick Start
 //!
 //! ```rust,no_run

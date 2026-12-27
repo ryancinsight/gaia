@@ -1,8 +1,8 @@
 ﻿# User Guide
 
 Gaia is the Atlas stack's mesh-generation library. This chapter shows how to
-use each mesh family from Rust and documents the key API surface. All mesh
-coordinates are in metres; physical quantities use
+use each mesh family from Rust and documents the key API surface. Every mesh
+[carries the unit](#units-of-length) of its coordinates; physical quantities use
 [`aequitas`](https://docs.rs/aequitas) types to prevent unit confusion at the
 type-system level.
 
@@ -21,6 +21,44 @@ aequitas = "0.2"      # for typed length/angle quantities
 
 ---
 
+## Units of Length
+
+`IndexedMesh::length_unit` says what the coordinates of a mesh count. It is a
+`LengthUnit`, an `aequitas` unit as a value, and there is no other way to make
+one: `LengthUnit::of::<Inch>()`.
+
+| Made by | Unit |
+|---------|------|
+| Primitives, `SubstrateBuilder`, TPMS and iso-surfaces, file readers, `IndexedMesh::new` | millimetre |
+| Serpentine, Venturi and branching builders | metre |
+| `IndexedMesh::with_length_unit(unit)`, and builders with `.with_length_unit(unit)` | `unit` |
+| A mesh made from another mesh | that of the mesh; for a Boolean, that of the first operand |
+
+Two calls change it, and they are opposites:
+
+```rust,ignore
+use aequitas::systems::si::units::{Meter, Millimeter};
+use gaia::LengthUnit;
+
+// A cube of 10 mm.
+let mut mesh = Cube::centred(10.0).build().expect("cube");
+
+// Same cube, other numbers: 0.01 m. Coordinates and weld tolerance are scaled.
+mesh.convert_to_length_unit(LengthUnit::of::<Meter>());
+
+// Same numbers, another cube: 0.01 mm.
+mesh.declare_length_unit(LengthUnit::of::<Millimeter>());
+```
+
+Declare the unit of numbers that were in it all along, such as the vertices of
+an STL file in inches. To build a mesh in metres from the start, use
+`IndexedMesh::with_length_unit`: a new mesh welds within 1e-4 mm, and declaring
+it to be in metres afterwards would make that 0.1 mm.
+
+Attributes are not converted, for the mesh does not know what they measure.
+
+---
+
 ## Primitive Meshes
 
 All primitives implement `PrimitiveMesh` and return `Result<IndexedMesh, PrimitiveError>`.
@@ -28,12 +66,12 @@ All primitives implement `PrimitiveMesh` and return `Result<IndexedMesh, Primiti
 ### Cube
 
 The canonical closed cuboid. `Cube::unit()` and `Cube::centred(side)` are
-convenience constructors.
+convenience constructors. Dimensions are in millimetres, as for all primitives.
 
 ```rust,ignore
 use gaia::{Cube, primitives::PrimitiveMesh};
 
-// 2 m³ cube centred at the origin
+// Cube of 2 mm centred at the origin
 let mesh = Cube::centred(2.0).build().expect("cube");
 assert_eq!(mesh.vertex_count(), 8);
 assert_eq!(mesh.face_count(), 12);
@@ -183,7 +221,9 @@ let gyroid = GyroidSphere {
 ## Channel and Millifluidic Meshes
 
 Channel builders use [`aequitas`] `Length` quantities for all dimensional
-inputs to prevent metre/millimetre confusion.
+inputs to prevent metre/millimetre confusion. The meshes are in metres and say
+so. `build_surface` returns a `BuildError` for parameters without a geometry,
+such as a diameter of zero, no periods, or a throat wider than its inlet.
 
 ### Serpentine Channel
 
@@ -317,6 +357,10 @@ let difference = csg_boolean(BooleanOp::Difference, &cube, &sphere)
     .expect("difference");
 ```
 
+Operands may be in different units. The result is in the unit of the first one;
+the others are used as converted copies, and operands in the same unit are not
+copied.
+
 For more than two operands use `csg_boolean_nary`:
 
 ```rust,ignore
@@ -427,9 +471,21 @@ if report.is_watertight {
 
 ## Export Formats
 
-All export functions are generic over `T: Scalar` — `IndexedMesh<f32>` and
+STL, OBJ and PLY export is generic over `T: Scalar` — `IndexedMesh<f32>` and
 `IndexedMesh<f64>` can both be exported without conversion. Coordinates are
-written in `f64` (ASCII formats) or `f32` (binary STL, per specification).
+written in `f64` (ASCII formats) or `f32` (binary STL and GLB, per
+specification).
+
+A file has the size of the mesh as far as its format can state it:
+
+| Format | Unit of its coordinates | Coordinates written |
+|--------|-------------------------|---------------------|
+| glTF/GLB, OpenFOAM | metre, by definition | converted to metres: 10 mm is 0.01 |
+| 3MF, DXF | stated in the file | as stored, with the unit of the mesh |
+| STL, OBJ, PLY, VTK | not stated anywhere | as stored |
+
+For the last row, call `convert_to_length_unit` before writing if the reader
+expects another unit than the mesh is in.
 
 ```rust,ignore
 use std::fs::File;

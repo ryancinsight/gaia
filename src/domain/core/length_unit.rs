@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn the_same_unit_changes_no_bit() {
         let mm = LengthUnit::MILLIMETRE;
-        let value = (1..)
+        let value = (1..2000)
             .map(f64::from)
             .find(|&value| mm.value_of(mm.length(value)) != value)
             .expect("some value does not survive the round trip");

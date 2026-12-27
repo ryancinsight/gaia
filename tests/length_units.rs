@@ -9,6 +9,10 @@
     clippy::unwrap_used,
     reason = "a failed unwrap is a failed test with a source location"
 )]
+#![expect(
+    clippy::float_cmp,
+    reason = "a unit that is declared must not change a bit of any number"
+)]
 
 use std::borrow::Cow;
 use std::io::Cursor;
@@ -509,6 +513,19 @@ fn boxes_that_make_a_box_keep_unit_and_size() {
         let mut millimetres = result;
         millimetres.convert_to_length_unit(MM);
         assert_near(millimetres.signed_volume(), 0.1 * 0.05 * 0.05);
+    }
+}
+
+/// The same two boxes with a gap between them are not one box in any unit.
+#[test]
+fn boxes_that_stand_apart_stay_apart() {
+    let left = cuboid([0.0; 3], [0.01; 3]);
+    let right = cuboid([0.03, 0.0, 0.0], [0.04, 0.01, 0.01]);
+    for unit in [MM, METRE] {
+        let mut union = csg_boolean(BooleanOp::Union, &left.in_length_unit(unit), &right).unwrap();
+        assert_eq!(union.vertex_count(), 16);
+        union.convert_to_length_unit(MM);
+        assert_near(union.signed_volume(), 2.0 * 0.01_f64.powi(3));
     }
 }
 
