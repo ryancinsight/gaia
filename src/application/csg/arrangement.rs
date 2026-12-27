@@ -142,6 +142,7 @@ pub(crate) mod result_finalization;
 #[cfg(test)]
 pub mod scale_robustness_tests;
 pub(crate) mod seam;
+mod shared_planes;
 pub(crate) mod snap_round;
 pub(crate) mod stitch;
 #[cfg(test)]

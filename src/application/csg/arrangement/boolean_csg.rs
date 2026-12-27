@@ -7,6 +7,7 @@ use crate::application::csg::arrangement::multi_mesh_resolution::resolve_multi_m
 pub use crate::application::csg::arrangement::multi_mesh_resolution::BooleanFragmentRecord;
 use crate::application::csg::arrangement::propagate::propagate_seam_vertices_until_stable;
 use crate::application::csg::arrangement::result_finalization::finalize_boolean_faces;
+use crate::application::csg::arrangement::shared_planes::SharedPlanes;
 use crate::application::csg::boolean::containment::boolean_of_separate_surfaces;
 use crate::application::csg::coplanar::{boolean_flat, detect_flat_plane};
 use crate::application::csg::corefine::build_seam_vertex_map;
@@ -114,6 +115,40 @@ fn non_empty_result(op: BooleanOp, result: Vec<FaceData>) -> MeshResult<Vec<Face
     }
 }
 
+/// Two faces of different meshes that hold a part of an edge of one of them, and those
+/// edges.
+type EdgeContact = (
+    BooleanCandidatePair,
+    SnapSegment,
+    [Option<[VertexId; 2]>; 2],
+);
+
+fn cut(pair: &BooleanCandidatePair, segment: SnapSegment, segs: &mut [Vec<Vec<SnapSegment>>]) {
+    segs[pair.mesh_a][pair.face_a].push(segment);
+    segs[pair.mesh_b][pair.face_b].push(segment);
+}
+
+/// Sort the pairs by how `meet` finds that their faces meet.
+fn meet_pairs(
+    pairs: &[BooleanCandidatePair],
+    meet: impl Fn(&BooleanCandidatePair) -> FaceContact,
+    segs: &mut [Vec<Vec<SnapSegment>>],
+    coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
+) -> Vec<EdgeContact> {
+    let mut along_edges = Vec::new();
+    for pair in pairs {
+        match meet(pair) {
+            FaceContact::Cut(segment) => cut(pair, segment, segs),
+            FaceContact::Coplanar => {
+                coplanar_pairs.push((pair.mesh_a, pair.face_a, pair.mesh_b, pair.face_b));
+            }
+            FaceContact::AlongEdge { segment, edges } => along_edges.push((*pair, segment, edges)),
+            FaceContact::Apart => {}
+        }
+    }
+    along_edges
+}
+
 /// Classify broad-phase face-pair hits into seam segments and coplanar pairs.
 fn collect_pair_intersections(
     pairs: &[BooleanCandidatePair],
@@ -123,23 +158,19 @@ fn collect_pair_intersections(
     segs: &mut [Vec<Vec<SnapSegment>>],
     coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
 ) {
-    let cut =
-        |pair: &BooleanCandidatePair, segment: SnapSegment, segs: &mut [Vec<Vec<SnapSegment>>]| {
-            segs[pair.mesh_a][pair.face_a].push(segment);
-            segs[pair.mesh_b][pair.face_b].push(segment);
-        };
-    let mut along_edges = Vec::new();
-    for pair in pairs {
+    let meet = |pair: &BooleanCandidatePair| {
         let fa = &meshes[pair.mesh_a][pair.face_a];
         let fb = &meshes[pair.mesh_b][pair.face_b];
-        match meet_rounded(fa, pool, fb, pool, rounding) {
-            FaceContact::Cut(segment) => cut(pair, segment, segs),
-            FaceContact::Coplanar => {
-                coplanar_pairs.push((pair.mesh_a, pair.face_a, pair.mesh_b, pair.face_b));
-            }
-            FaceContact::AlongEdge { segment, edges } => along_edges.push((pair, segment, edges)),
-            FaceContact::Apart => {}
-        }
+        meet_rounded(fa, pool, fb, pool, rounding)
+    };
+    let mut along_edges = meet_pairs(pairs, meet, segs, coplanar_pairs);
+    if coplanar_pairs.is_empty() && along_edges.is_empty() {
+        return;
+    }
+    if let Some(planes) = SharedPlanes::in_doubt(pairs, coplanar_pairs, meshes, pool, rounding) {
+        segs.iter_mut().flatten().for_each(Vec::clear);
+        coplanar_pairs.clear();
+        along_edges = meet_pairs(pairs, |pair| planes.meet(pair), segs, coplanar_pairs);
     }
     if along_edges.is_empty() {
         return;
@@ -169,7 +200,7 @@ fn collect_pair_intersections(
         if !bounds_plane(edge_a, (pair.mesh_b, pair.face_b))
             && !bounds_plane(edge_b, (pair.mesh_a, pair.face_a))
         {
-            cut(pair, segment, segs);
+            cut(&pair, segment, segs);
         }
     }
 }

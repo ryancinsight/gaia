@@ -2,6 +2,7 @@
 
 use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::index::VertexId;
+use crate::domain::core::scalar::Point3r;
 use crate::domain::geometry::predicates::Orientation;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -56,6 +57,17 @@ pub(crate) enum FaceContact {
     },
 }
 
+/// What is known of a corner of one face and the plane of another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Placement {
+    /// Nothing but their coordinates, which are rounded.
+    Rounded,
+    /// The corner is on the plane.
+    OnPlane,
+    /// The corner is on the side that the stored coordinates give.
+    AsStored,
+}
+
 /// Find how two faces with rounded corners meet.
 ///
 /// This is where the arrangement decides whether two faces lie in one plane.
@@ -67,8 +79,37 @@ pub(crate) fn meet_rounded(
     pool_b: &VertexPool,
     rounding: InputRounding,
 ) -> FaceContact {
+    let nothing = [[Placement::Rounded; 3]; 2];
+    meet_placed(fa, pool_a, fb, pool_b, rounding, nothing)
+}
+
+/// The same with what is known of the corners of the first face and the plane of the
+/// second one, and of the corners of the second face and the plane of the first one.
+#[inline]
+pub(crate) fn meet_placed(
+    fa: &FaceData,
+    pool_a: &VertexPool,
+    fb: &FaceData,
+    pool_b: &VertexPool,
+    rounding: InputRounding,
+    [placed_a, placed_b]: [[Placement; 3]; 2],
+) -> FaceContact {
     let t1 = fa.vertices.map(|vertex| pool_a.position(vertex));
     let t2 = fb.vertices.map(|vertex| pool_b.position(vertex));
+    let sides = |plane: [&Point3r; 3], triangle: [&Point3r; 3], placed: [Placement; 3]| {
+        let mut sides = rounding.sides(plane, triangle);
+        if placed != [Placement::Rounded; 3] {
+            let stored = InputRounding::NONE.sides(plane, triangle);
+            for (corner, placement) in placed.into_iter().enumerate() {
+                match placement {
+                    Placement::Rounded => {}
+                    Placement::OnPlane => sides[corner] = Orientation::Degenerate,
+                    Placement::AsStored => sides[corner] = stored[corner],
+                }
+            }
+        }
+        sides
+    };
     let on_plane = |signs: [Orientation; 3]| signs.map(Orientation::is_degenerate);
     let same_plane = || {
         if rounding.spans_plane(t1) && rounding.spans_plane(t2) {
@@ -79,7 +120,7 @@ pub(crate) fn meet_rounded(
     };
 
     // ── Step 1: classify T1 vertices against T2's plane ──────────────────
-    let signs_t1 = rounding.sides(t2, t1);
+    let signs_t1 = sides(t2, t1, placed_a);
     if on_plane(signs_t1) == [true; 3] {
         return same_plane();
     }
@@ -88,7 +129,7 @@ pub(crate) fn meet_rounded(
     }
 
     // ── Step 2: classify T2 vertices against T1's plane ──────────────────
-    let signs_t2 = rounding.sides(t1, t2);
+    let signs_t2 = sides(t1, t2, placed_b);
     if on_plane(signs_t2) == [true; 3] {
         return same_plane();
     }

@@ -15,7 +15,9 @@
 //! Such a relation is not transitive, so stages that each evaluate it may still
 //! disagree. The arrangement asks it once per pair of candidate faces, in
 //! [`super::intersect::meet_rounded`], and hands the answer on: faces found
-//! coplanar are resolved as one plane, and no later stage tests them again.
+//! coplanar are resolved as one plane, and no later stage tests them again. Where the
+//! pairs of faces of two planes give different answers, `shared_planes` in the
+//! arrangement settles on one for all of them.
 //!
 //! ## Reference
 //!
@@ -158,6 +160,15 @@ impl InputRounding {
             let point = |p: &Point3r| [p.x, p.y, p.z];
             Orientation::from_det(evaluate::orient3d(point(a), point(b), point(c), point(q)))
         })
+    }
+
+    /// Whether two triangles lie in one plane, and span it.
+    pub(crate) fn are_coplanar(self, a: [&Point3r; 3], b: [&Point3r; 3]) -> bool {
+        let on_plane = |plane, triangle| {
+            let sides = self.sides(plane, triangle);
+            sides.into_iter().all(Orientation::is_degenerate)
+        };
+        (on_plane(a, b) || on_plane(b, a)) && self.spans_plane(a) && self.spans_plane(b)
     }
 }
 
