@@ -38,6 +38,7 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::core::scalar::Point3r;
@@ -155,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 fn report(label: &str, mesh: &mut IndexedMesh, expected: f64, tol: f64, ms: u128, genus: i64) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let err = (vol - expected).abs() / expected.abs().max(1e-12);
     let vol_status = if err <= tol { "PASS" } else { "FAIL" };

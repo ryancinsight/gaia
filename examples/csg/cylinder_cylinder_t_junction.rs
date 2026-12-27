@@ -60,7 +60,10 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
-use aequitas::systems::si::{quantities::Angle, units::Radian};
+use aequitas::systems::si::{
+    quantities::Angle,
+    units::{CubicMillimeter, Radian},
+};
 
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
@@ -250,7 +253,7 @@ fn report(
     ms: u128,
     expected_chi: i64,
 ) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let err = (vol - expected).abs() / expected.abs().max(1e-12);
     let vol_status = if err <= tol { "PASS" } else { "FAIL" };

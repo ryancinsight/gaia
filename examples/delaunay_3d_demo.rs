@@ -8,6 +8,7 @@
 //! cargo run -p gaia --example delaunay_3d_demo --release
 //! ```
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::delaunay::dim3::lattice::SdfMesher;
 use gaia::application::delaunay::dim3::sdf::SphereSdf;
 use gaia::application::watertight::check::check_watertight;
@@ -52,8 +53,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("  B-Rep Faces     : {}", boundary.face_count());
     println!("  Watertight      : {}", report.is_watertight);
     println!(
-        "  Volume          : {:.4} mm³  (expected {:.4})",
-        report.signed_volume, expected_vol
+        "  Volume          : {:.4}  (expected {:.4})",
+        boundary.volume().display(CubicMillimeter),
+        expected_vol
     );
     println!(
         "  Euler χ         : {:?}  (expected 2)",

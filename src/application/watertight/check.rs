@@ -26,6 +26,7 @@
 use crate::application::csg::detect_self_intersections;
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::FaceId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::measure;
 use crate::domain::topology::manifold;
@@ -33,6 +34,7 @@ use crate::domain::topology::orientation;
 use crate::infrastructure::storage::edge_store::EdgeStore;
 use crate::infrastructure::storage::face_store::FaceStore;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
+use aequitas::systems::si::units::CubicMillimeter;
 
 /// Result of the optional BVH-accelerated self-intersection scan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +62,11 @@ pub struct WatertightReport {
     pub non_manifold_edge_count: usize,
     /// Is orientation consistent?
     pub orientation_consistent: bool,
-    /// Signed volume (should be positive for outward-oriented mesh).
+    /// Signed volume (should be positive for outward-oriented mesh), in the cube
+    /// of the unit of the pool.
+    ///
+    /// [`IndexedMesh::volume`](crate::IndexedMesh::volume) returns it as a
+    /// quantity, and so does [`LengthUnit::volume`] of this number.
     pub signed_volume: f64,
     /// Is the mesh closed, consistently oriented, and outward-oriented?
     pub is_watertight: bool,
@@ -179,7 +185,7 @@ pub fn assert_watertight<T: Scalar>(
     edge_store: &EdgeStore,
 ) -> MeshResult<WatertightReport> {
     let report = check_watertight(vertex_pool, face_store, edge_store);
-    validate_watertight_report(report, face_store, edge_store)
+    validate_watertight_report(report, vertex_pool.length_unit(), face_store, edge_store)
 }
 
 /// Assert watertightness with the explicit self-intersection policy enabled.
@@ -206,7 +212,7 @@ pub fn assert_watertight_with_self_intersections(
         });
     }
 
-    validate_watertight_report(report, face_store, edge_store)
+    validate_watertight_report(report, vertex_pool.length_unit(), face_store, edge_store)
 }
 
 fn self_intersection_status(pair_count: usize) -> SelfIntersectionStatus {
@@ -219,6 +225,7 @@ fn self_intersection_status(pair_count: usize) -> SelfIntersectionStatus {
 
 fn validate_watertight_report(
     report: WatertightReport,
+    length_unit: LengthUnit,
     face_store: &FaceStore,
     edge_store: &EdgeStore,
 ) -> MeshResult<WatertightReport> {
@@ -237,7 +244,9 @@ fn validate_watertight_report(
     if !report.signed_volume.is_finite() || report.signed_volume <= 0.0 {
         return Err(MeshError::Other(format!(
             "mesh is not outward-oriented: signed volume {}",
-            report.signed_volume
+            length_unit
+                .volume(report.signed_volume)
+                .display(CubicMillimeter)
         )));
     }
     Ok(report)
@@ -302,7 +311,7 @@ mod tests {
         let error = assert_watertight(&mesh.vertices, &mesh.faces, &edges)
             .expect_err("inverted mesh must fail outward-orientation validation");
         assert!(
-            matches!(error, MeshError::Other(message) if message.contains("not outward-oriented") && message.contains('-'))
+            matches!(error, MeshError::Other(message) if message == "mesh is not outward-oriented: signed volume -1 mm³")
         );
     }
 

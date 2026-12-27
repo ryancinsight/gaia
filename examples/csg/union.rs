@@ -14,6 +14,7 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
@@ -63,7 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut mesh = csg_boolean(BooleanOp::Union, &cube_a, &cube_b)?;
 
-    let volume = mesh.signed_volume();
+    let volume = mesh.volume().in_unit::<CubicMillimeter>();
     let is_wt = mesh.is_watertight();
     let normals = analyze_normals(&mesh);
     let total = mesh.face_count();
