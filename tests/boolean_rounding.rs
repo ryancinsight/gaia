@@ -486,6 +486,136 @@ fn a_solid_may_be_cut_along_its_edges() {
     }
 }
 
+/// Two blocks whose planes are apart by a number of roundings, on either side of the
+/// bound for one plane and beyond. That moves the volumes by nothing that shows, but
+/// some faces of a plane were taken for shared and others not: the first intersection
+/// was 0.8026 at 160.
+#[test]
+fn planes_near_the_bound_are_shared_or_not_as_a_whole() {
+    let mut pairs = vec![
+        [([3, 5, 4], [3, 1, 1]), ([5, 5, 4], [1, 5, 3])],
+        [([4, 4, 2], [2, 1, 5]), ([4, 4, 1], [3, 2, 6])],
+    ];
+    let mut random = Random(160);
+    pairs.extend((0..10).map(|_| random.pair()));
+    let [first, second] = [[1, 0, 0], [0, 1, 1]];
+    for [a, b] in pairs {
+        // A common edge or corner becomes a gap or a thin overlap.
+        if overlap(a, b).iter().filter(|&&length| length == 0).count() > 1 {
+            continue;
+        }
+        let largest = (0..3).fold(0, |largest: u32, k| {
+            largest.max(a.0[k] + a.1[k]).max(b.0[k] + b.1[k])
+        });
+        for roundings in [60.0, 128.0, 160.0, 300.0, 1e3, 1e5, 1e7] {
+            let gap = roundings * f64::EPSILON * f64::from(largest);
+            for side in [-1.0, 1.0] {
+                let near = moved(b, |p| {
+                    [0, 1, 2].map(|k| {
+                        let at_end = p[k] > f64::from(b.0[k]);
+                        let shifts = if at_end { first[k] } else { second[k] };
+                        p[k] + side * gap * f64::from(shifts)
+                    })
+                });
+                let far = cube(a, 1.0, 0.0);
+                for (op, expected) in OPS.into_iter().zip(expected(a, b)) {
+                    let context = format!("{op:?} of {a:?} and {b:?}, {roundings} times {side}");
+                    let got = match csg_boolean(op, &far, &near) {
+                        Ok(mesh) => mesh.signed_volume(),
+                        Err(MeshError::EmptyBooleanResult { .. }) => 0.0,
+                        Err(error) => panic!("{context}: {error}"),
+                    };
+                    let bound = 1e-9 + 200.0 * gap;
+                    assert!(
+                        (got - expected).abs() < bound,
+                        "{context}: {got}, not {expected}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Eight blocks, each with its top 60 roundings above that of the last one. Each top is
+/// in one plane with the next, and the first is not with the last.
+#[test]
+fn a_chain_of_planes_is_one_plane() {
+    let mut random = Random(8);
+    for _ in 0..6 {
+        let blocks: Vec<Block> = (0..8)
+            .map(|index| {
+                let [y, depth] = [random.below(3), 1 + random.below(3)];
+                ([index, y, 0], [3, depth, 2])
+            })
+            .collect();
+        let meshes: Vec<IndexedMesh> = (0..)
+            .zip(&blocks)
+            .map(|(index, &block)| {
+                let rise = 60.0 * f64::EPSILON * 10.0 * f64::from(index);
+                moved(block, |[x, y, z]| {
+                    [x, y, if z > 0.0 { z + rise } else { z }]
+                })
+            })
+            .collect();
+        let columns: usize = (0..100_u32)
+            .filter(|cell| {
+                let (x, y) = (cell % 10, cell / 10);
+                blocks.iter().any(|(origin, size)| {
+                    (origin[0]..origin[0] + size[0]).contains(&x)
+                        && (origin[1]..origin[1] + size[1]).contains(&y)
+                })
+            })
+            .count();
+        let expected = 2.0 * f64::from(u32::try_from(columns).expect("at most 100"));
+        let mut union = csg_boolean_nary(BooleanOp::Union, &meshes).expect("a union");
+        let got = union.signed_volume();
+        assert!(
+            (got - expected).abs() < 1e-9,
+            "{blocks:?}: {got}, not {expected}"
+        );
+        assert!(union.is_watertight());
+    }
+}
+
+/// Two prisms whose outlines cross next to their corners, where crossings of several
+/// faces are within the weld distance of each other. This was an error for three open
+/// edges. The volume is that of manifold3d, and the weld moves it by 1e-5 (#407).
+#[test]
+fn outlines_may_cross_next_to_their_corners() {
+    let star = |centre: [f64; 2]| {
+        let mut mesh = MeshBuilder::<f64>::with_cell_size(1e-9);
+        let corners: Vec<[f64; 2]> = (0..24_u32)
+            .map(|index| {
+                let (sin, cos) = (f64::from(index) * std::f64::consts::PI / 12.0).sin_cos();
+                let radius = if index % 2 == 0 { 1.0 } else { 0.8 };
+                [centre[0] + radius * cos, centre[1] + radius * sin]
+            })
+            .collect();
+        let mut at = |[x, y]: [f64; 2], z: f64| mesh.vertex_xyz(x / 3.0, y / 3.0, z / 3.0);
+        let rings = [2.0, 4.0].map(|z| {
+            let ring: Vec<_> = corners.iter().map(|&corner| at(corner, z)).collect();
+            (at(centre, z), ring)
+        });
+        let [(low_centre, low), (high_centre, high)] = rings;
+        for i in 0..24 {
+            let j = (i + 1) % 24;
+            mesh.triangle(low[i], low[j], high[j]);
+            mesh.triangle(low[i], high[j], high[i]);
+            mesh.triangle(low_centre, low[j], low[i]);
+            mesh.triangle(high_centre, high[i], high[j]);
+        }
+        mesh.build()
+    };
+    let (a, b) = (
+        star([0.172_444_428_054_100_82, -0.120_779_489_595_063_02]),
+        star([-0.042_982_201_285_931_19, -0.073_209_978_078_087_6]),
+    );
+    let mut common = csg_boolean(BooleanOp::Intersection, &a, &b).expect("a solid");
+    let got = common.signed_volume() * 27.0;
+    assert!((got - 4.088_412_912_693_6).abs() < 1e-4, "volume {got}");
+    assert!(common.is_watertight());
+}
+
 /// A plate much thinner than the box it stands on keeps its two planes.
 #[test]
 fn close_planes_stay_apart() {

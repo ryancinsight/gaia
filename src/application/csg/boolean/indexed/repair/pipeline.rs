@@ -187,11 +187,19 @@ fn repair_closed_orientation(
     report
 }
 
-fn repair_topology(mesh: &mut IndexedMesh) -> MeshResult<()> {
+fn repair_topology(mesh: &mut IndexedMesh, rounding: InputRounding) -> MeshResult<()> {
     mesh.rebuild_edges();
     let mut report = watertight_report(mesh);
     if report.is_watertight {
         return Ok(());
+    }
+
+    // Repairing a layer without thickness would give it one.
+    if remove_debris(mesh, rounding) > 0 {
+        report = watertight_report(mesh);
+        if report.is_watertight || mesh.faces.is_empty() {
+            return Ok(());
+        }
     }
 
     separate_edge_contacts(mesh, &mut report);
@@ -288,7 +296,10 @@ pub(super) fn repair_boolean_mesh(
     is_coplanar: bool,
 ) -> MeshResult<()> {
     if !is_coplanar {
-        repair_topology(mesh)?;
+        repair_topology(mesh, rounding)?;
+        if mesh.faces.is_empty() {
+            return Ok(());
+        }
         remove_fin_artifacts(mesh);
         cleanup_mesh(mesh, rounding);
     }
