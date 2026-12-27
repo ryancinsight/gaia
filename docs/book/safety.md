@@ -10,19 +10,25 @@ compile time and validate inputs at runtime before they reach computation.
 unit mismatches are compile-time errors:
 
 ```rust,ignore
-use aequitas::{Angle, Dimensionless};
-use gaia::quality::QualityThresholds;
+use aequitas::systems::si::{
+    quantities::{Angle, Dimensionless},
+    units::Degree,
+};
+use gaia::application::quality::validation::QualityThresholds;
 
 let thresholds = QualityThresholds::from_typed(
-    Dimensionless::new(50.0),         // max aspect ratio (dimensionless)
-    Angle::from_degrees(20.0),        // min face angle in degrees
-    Dimensionless::new(0.85),         // max skewness [0, 1]
-    Dimensionless::new(5.0),          // max edge ratio
+    Dimensionless::from_base(50.0),   // max aspect ratio
+    Angle::from_unit::<Degree>(20.0), // min face angle
+    Dimensionless::from_base(0.85),   // max skewness [0, 1]
+    Dimensionless::from_base(0.05),   // min edge ratio [0, 1]
 );
 ```
 
 Passing a length where an angle is expected is a **compile-time error** —
-no runtime check required.
+no runtime check required. So is a bare number, which does not say whether it
+counts degrees or radians. An angle that gaia takes or returns is an `Angle`, and
+`in_unit::<Degree>()` reads it in degrees; names that still use a number are
+deprecated.
 
 ## NaN-Propagation Safety
 

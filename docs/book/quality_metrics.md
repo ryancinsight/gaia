@@ -16,8 +16,7 @@ functions are generic over `T: Scalar` — they execute in the input precision
 
 ```rust,ignore
 use gaia::application::quality::triangle::{
-    aspect_ratio, min_angle, edge_length_ratio_native, triangle_angles,
-    verdict_aspect_ratio,
+    aspect_ratio, edge_length_ratio, min_interior_angle, verdict_aspect_ratio,
 };
 
 let a = mesh.vertices.position(face.vertices[0]);
@@ -26,8 +25,8 @@ let c = mesh.vertices.position(face.vertices[2]);
 
 let ar   = aspect_ratio(a, b, c);   // longest edge / shortest altitude, 1.155 = equilateral
 let var  = verdict_aspect_ratio(a, b, c); // Verdict's definition, 1.0 = equilateral
-let ma   = min_angle(a, b, c);      // minimum interior angle (radians)
-let elr  = edge_length_ratio_native(a, b, c); // shortest/longest ∈ (0,1]
+let ma   = min_interior_angle(a, b, c); // an aequitas Angle
+let elr  = edge_length_ratio(a, b, c); // shortest/longest ∈ (0,1]
 ```
 
 ### Full Quality Report
@@ -42,12 +41,12 @@ use gaia::application::quality::analyzer::{
 };
 use gaia::application::quality::validation::QualityThresholds;
 use aequitas::systems::si::quantities::{Angle, Dimensionless};
+use aequitas::systems::si::units::Degree;
 
-// Typed thresholds: angle in radians, ratios dimensionless
 let analyzer = StandardQualityAnalyzer {
     thresholds: QualityThresholds::from_typed(
         Dimensionless::from_base(10.0),          // max aspect ratio
-        Angle::from_base(15_f64.to_radians()),   // min angle
+        Angle::from_unit::<Degree>(15.0),        // min angle
         Dimensionless::from_base(0.85),          // max skewness
         Dimensionless::from_base(0.05),          // min edge ratio
     ),
@@ -63,10 +62,10 @@ println!("Fraction failing angle: {:.1}%",
 if let Some(hist) = &report.min_angle_histogram {
     println!("Angle histogram ({} bins, range [{:.1}°, {:.1}°]):",
              hist.n_bins(),
-             hist.min.to_degrees(),
-             hist.max.to_degrees());
+             hist.min.in_unit::<Degree>(),
+             hist.max.in_unit::<Degree>());
     for i in 0..hist.n_bins() {
-        let mid = hist.midpoint(i).to_degrees();
+        let mid = hist.midpoint(i).in_unit::<Degree>();
         println!("  [{:.1}°]: {}", mid, hist.bins[i]);
     }
 }
@@ -103,13 +102,13 @@ if let Some(hist) = HistogramT::compute(&curvatures_f32, 15) {
 use gaia::application::quality::{
     tetrahedron_quality, TetrahedronQuality,
 };
-use aequitas::systems::si::units::CubicMillimeter;
+use aequitas::systems::si::units::{CubicMillimeter, Degree};
 
 // The points are bare numbers, so say which unit they are in.
 if let Some(q) = tetrahedron_quality(cell_points, mesh.length_unit()) {
     println!("Volume:            {:.6} mm³", q.volume.in_unit::<CubicMillimeter>());
     println!("Radius-edge ratio: {:.4}", q.radius_edge_ratio);
-    println!("Min dihedral:      {:.1}°", q.min_dihedral_angle.to_degrees());
+    println!("Min dihedral:      {:.1}°", q.min_dihedral_angle.in_unit::<Degree>());
     println!("Normalized volume: {:.4}", q.normalized_volume);
 }
 ```
@@ -125,11 +124,11 @@ use gaia::application::quality::{
     TetrahedralQualityCriteria, TetrahedralQualityAcceptance,
 };
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
-use aequitas::systems::si::units::CubicMillimeter;
+use aequitas::systems::si::units::{CubicMillimeter, Degree};
 
 let criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),     // max radius-edge ratio (dimensionless)
-    Angle::from_base(0.35),            // min dihedral angle (radians ≈ 20°)
+    Angle::from_unit::<Degree>(20.0),  // min dihedral angle
     Dimensionless::from_base(0.25),    // min normalized volume (dimensionless)
     Some(Volume::from_unit::<CubicMillimeter>(0.01)), // max volume, or None
 )
@@ -153,7 +152,10 @@ if let Some(acceptance) = criteria.assess(&volume_mesh) {
 
 ```rust,ignore
 use gaia::application::quality::tetrahedral_quality_report;
-use aequitas::systems::si::{quantities::Volume, units::CubicMillimeter};
+use aequitas::systems::si::{
+    quantities::{Angle, Volume},
+    units::{CubicMillimeter, Degree},
+};
 
 if let Some(report) = tetrahedral_quality_report(&mesh) {
     if let Some(volume) = &report.volume {
@@ -161,9 +163,13 @@ if let Some(report) = tetrahedral_quality_report(&mesh) {
         println!("Volume (mm³)   : min={:.4}  mean={:.4}  max={:.4}",
                  mm3(volume.min), mm3(volume.mean), mm3(volume.max));
     }
+    if let Some(angle) = &report.min_dihedral_angle {
+        let degrees = |angle: Angle<f64>| angle.in_unit::<Degree>();
+        println!("Dihedral (°)   : min={:.4}  mean={:.4}  max={:.4}",
+                 degrees(angle.min), degrees(angle.mean), degrees(angle.max));
+    }
     for (name, metric) in [
         ("Radius-edge",  &report.radius_edge_ratio),
-        ("Dihedral (°)", &report.min_dihedral_angle),
         ("Norm. volume", &report.normalized_volume),
     ] {
         if let Some(m) = metric {
@@ -190,17 +196,17 @@ use gaia::application::quality::{
     BoundaryFacetQualityCriteria, TetrahedralQualityCriteria,
 };
 use aequitas::systems::si::quantities::{Angle, Dimensionless, Length};
-use aequitas::systems::si::units::Millimeter;
+use aequitas::systems::si::units::{Degree, Millimeter};
 
 let cell_criteria = TetrahedralQualityCriteria::<f64>::try_new_typed(
     Dimensionless::from_base(2.0),
-    Angle::from_base(0.35),
+    Angle::from_unit::<Degree>(20.0),
     Dimensionless::from_base(0.25),
     None,
 ).expect("cell criteria valid");
 
 let facet_criteria = BoundaryFacetQualityCriteria::<f64>::try_new(
-    Angle::from_base(0.5),            // min interior angle (≈ 28.6°)
+    Angle::from_unit::<Degree>(30.0), // min interior angle
     Dimensionless::from_base(0.4),    // min edge-length ratio
     Some(Length::from_unit::<Millimeter>(5.0)), // max edge length
 ).expect("facet criteria valid");
@@ -225,18 +231,20 @@ CFD solvers. Gaia computes them for internal faces of volume meshes:
 
 ```rust,ignore
 use gaia::application::quality::cell_quality::{
-    cell_quality_report, face_non_orthogonality, face_skewness,
+    cell_quality_report, face_non_orthogonality_angle, face_skewness,
 };
+use aequitas::systems::si::{quantities::Angle, units::Degree};
 
 // Per-face metrics
-let non_orth = face_non_orthogonality(face_id, owner_cell, neighbour_cell, &mesh);
+let non_orth = face_non_orthogonality_angle(face_id, owner_cell, neighbour_cell, &mesh);
 let skewness = face_skewness(face_id, owner_cell, neighbour_cell, &mesh);
 
 // Full mesh report
 if let Some(report) = cell_quality_report(&mesh) {
     let no = &report.non_orthogonality;
+    let degrees = |angle: Angle<f64>| angle.in_unit::<Degree>();
     println!("Non-orthogonality: min={:.1}°  mean={:.1}°  max={:.1}°",
-             no.min, no.mean, no.max);
+             degrees(no.min), degrees(no.mean), degrees(no.max));
     println!("High non-orth (>70°): {}/{} faces",
              report.high_non_orthogonality_count, report.internal_face_count);
     let sk = &report.skewness;
