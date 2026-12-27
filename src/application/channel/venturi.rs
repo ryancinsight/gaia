@@ -10,7 +10,9 @@
 //! fake generic (`core_invariants` Â§2): the body unconditionally converts Tâ†’f64
 //! before computation; parametrising T adds no numerical benefit.
 
+use crate::application::channel::parameters::{require_not_negative, require_positive, ring_table};
 use crate::domain::core::index::RegionId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::PackedRows;
@@ -30,7 +32,8 @@ impl std::error::Error for BuildError {}
 
 /// Builds a Venturi tube mesh.
 ///
-/// All length parameters are in metres (`f64`).
+/// All length parameters are in metres (`f64`). The mesh is in metres and says so
+/// ([`IndexedMesh::length_unit`]).
 ///
 /// ```rust
 /// use gaia::VenturiMeshBuilder;
@@ -150,14 +153,34 @@ impl VenturiMeshBuilder {
     ///
     /// # Errors
     ///
-    /// This constructor is currently infallible and always returns `Ok`.
+    /// Returns [`BuildError`] if a diameter is not finite and above zero, the
+    /// throat is wider than the inlet, the length of a section is not finite or
+    /// below zero, all of them are zero, or the resolution makes more vertices
+    /// than a mesh can index. A throat as wide as the inlet is a straight pipe,
+    /// and a section of zero length is left out.
     pub fn build_surface(&self) -> Result<IndexedMesh, BuildError> {
-        Ok(build_venturi_surface(self))
+        build_venturi_surface(self)
     }
 }
 
-fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
+fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildError> {
     let (d_in, d_th) = (b.d_inlet, b.d_throat);
+    require_positive("venturi", &[("d_inlet", d_in), ("d_throat", d_th)])?;
+    if d_th > d_in {
+        return Err(BuildError(format!(
+            "venturi parameter d_throat must not exceed d_inlet, got {d_th} and {d_in}"
+        )));
+    }
+    require_not_negative(
+        "venturi",
+        &[
+            ("l_inlet", b.l_inlet),
+            ("l_convergent", b.l_convergent),
+            ("l_throat", b.l_throat),
+            ("l_divergent", b.l_divergent),
+            ("l_outlet", b.l_outlet),
+        ],
+    )?;
     let (inlet_length, convergent_length, throat_length, divergent_length, outlet_length) = (
         b.l_inlet,
         b.l_convergent,
@@ -165,14 +188,18 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
         b.l_divergent,
         b.l_outlet,
     );
-    let nx = b.resolution_x.max(2);
-    let n_ang: usize = if b.circular {
-        b.resolution_y.max(2) * 4
-    } else {
-        4
-    };
+    let (nx, n_ang) = ring_table(
+        "venturi",
+        Some(b.resolution_x.max(2)),
+        if b.circular {
+            b.resolution_y.max(2).checked_mul(4)
+        } else {
+            Some(4)
+        },
+    )?;
     let total_l =
         inlet_length + convergent_length + throat_length + divergent_length + outlet_length;
+    require_positive("venturi", &[("length", total_l)])?;
 
     let wall_region = RegionId::from_usize(0);
     let inlet_region = RegionId::from_usize(1);
@@ -199,7 +226,9 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
         }
     };
 
-    let mut mesh = IndexedMesh::new();
+    // Every vertex below is its own, so none is welded: channels of any size keep
+    // their rings.
+    let mut mesh = IndexedMesh::with_length_unit(LengthUnit::METRE);
     let mut ring_values: Vec<crate::domain::core::index::VertexId> = Vec::with_capacity(nx * n_ang);
     let mut ring_offsets: Vec<usize> = Vec::with_capacity(nx + 1);
     ring_offsets.push(0);
@@ -209,7 +238,7 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
             let (sin_t, cos_t) = theta.sin_cos();
-            ring_values.push(mesh.add_vertex(
+            ring_values.push(mesh.add_vertex_unique_deferred(
                 Point3r::new(r * cos_t, r * sin_t, z),
                 Vector3r::new(cos_t, sin_t, 0.0),
             ));
@@ -228,13 +257,14 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
         }
     }
 
-    let ic = mesh.add_vertex(Point3r::new(0.0, 0.0, 0.0), Vector3r::new(0.0, 0.0, -1.0));
+    let ic =
+        mesh.add_vertex_unique_deferred(Point3r::new(0.0, 0.0, 0.0), Vector3r::new(0.0, 0.0, -1.0));
     for ia in 0..n_ang {
         let ia1 = (ia + 1) % n_ang;
         mesh.add_face_with_region(ic, rings[0][ia1], rings[0][ia], inlet_region);
     }
 
-    let oc = mesh.add_vertex(
+    let oc = mesh.add_vertex_unique_deferred(
         Point3r::new(0.0, 0.0, total_l),
         Vector3r::new(0.0, 0.0, 1.0),
     );
@@ -244,7 +274,7 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> IndexedMesh {
         mesh.add_face_with_region(oc, rings[last][ia], rings[last][ia1], outlet_region);
     }
 
-    mesh
+    Ok(mesh)
 }
 
 #[cfg(test)]

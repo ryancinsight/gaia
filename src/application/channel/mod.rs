@@ -3,7 +3,13 @@
 //! Generates watertight mesh geometry for microfluidic/millifluidic channels,
 //! substrates, and junctions. Adapted from blue2mesh's extrusion pipeline
 //! but using indexed mesh storage.
+//!
+//! [`BranchingMeshBuilder`], [`SerpentineMeshBuilder`] and [`VenturiMeshBuilder`]
+//! make meshes in metres, [`SubstrateBuilder`] in millimetres. Each mesh says so
+//! ([`IndexedMesh::length_unit`](crate::IndexedMesh::length_unit)), and
+//! [`SweepMesher`] follows the pool it is given.
 
+mod parameters;
 pub mod path;
 pub mod profile;
 pub mod substrate;

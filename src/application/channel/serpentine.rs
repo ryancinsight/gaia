@@ -3,14 +3,18 @@
 //! Builds a structured mesh for a sinuous (serpentine) microchannel.
 //! All arithmetic is `f64` â€” fake-generic eliminated per `core_invariants` Â§2.
 
+use crate::application::channel::parameters::{require_not_negative, require_positive, ring_table};
 use crate::application::channel::venturi::BuildError;
 use crate::domain::core::index::RegionId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::domain::topology::PackedRows;
 use eunomia::FloatElement;
 
 /// Builds a serpentine channel mesh (all lengths in metres, f64).
+///
+/// The mesh is in metres and says so ([`IndexedMesh::length_unit`]).
 #[derive(Clone, Debug)]
 pub struct SerpentineMeshBuilder {
     /// Channel diameter (m).
@@ -98,27 +102,45 @@ impl SerpentineMeshBuilder {
     /// Build a watertight surface mesh.
     ///
     /// # Errors
-    /// Returns `BuildError` if the parameters are degenerate.
+    ///
+    /// Returns [`BuildError`] if the diameter or the wavelength is not finite and
+    /// above zero, the amplitude is not finite or below zero, there is no period,
+    /// or the resolution makes more vertices than a mesh can index. An amplitude
+    /// of zero is a straight channel.
     pub fn build_surface(&self) -> Result<IndexedMesh, BuildError> {
-        Ok(build_serpentine_surface(self))
+        build_serpentine_surface(self)
     }
 }
 
-fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> IndexedMesh {
-    let r = b.diameter / 2.0;
-    let n_ax = b.resolution_x.max(4) * b.num_periods;
-    let n_ang = if b.circular {
-        (b.resolution_y.max(2) * 4).max(4)
-    } else {
-        4
-    };
+fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, BuildError> {
+    require_positive(
+        "serpentine",
+        &[("diameter", b.diameter), ("wavelength", b.wavelength)],
+    )?;
+    require_not_negative("serpentine", &[("amplitude", b.amplitude)])?;
+    if b.num_periods == 0 {
+        return Err(BuildError("serpentine needs at least one period".into()));
+    }
+    let (n_ax, n_ang) = ring_table(
+        "serpentine",
+        b.resolution_x.max(4).checked_mul(b.num_periods),
+        if b.circular {
+            b.resolution_y.max(2).checked_mul(4)
+        } else {
+            Some(4)
+        },
+    )?;
     let total_len = b.wavelength * f64::from_count(b.num_periods);
+    require_positive("serpentine", &[("length", total_len)])?;
+    let r = b.diameter / 2.0;
 
     let wall_region = RegionId::from_usize(0);
     let inlet_region = RegionId::from_usize(1);
     let outlet_region = RegionId::from_usize(2);
 
-    let mut mesh = IndexedMesh::new();
+    // Every vertex below is its own, so none is welded: channels of any size keep
+    // their rings.
+    let mut mesh = IndexedMesh::with_length_unit(LengthUnit::METRE);
     let spine: Vec<(f64, f64, f64)> = (0..n_ax)
         .map(|i| {
             let z = total_len * f64::from_count(i) / f64::from_count(n_ax - 1);
@@ -135,7 +157,7 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> IndexedMesh {
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
             let (sin_t, cos_t) = theta.sin_cos();
-            ring_values.push(mesh.add_vertex(
+            ring_values.push(mesh.add_vertex_unique_deferred(
                 Point3r::new(cx + r * cos_t, cy + r * sin_t, cz),
                 Vector3r::new(cos_t, sin_t, 0.0),
             ));
@@ -155,7 +177,8 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> IndexedMesh {
     }
 
     let (icx, icy, icz) = spine[0];
-    let ic = mesh.add_vertex(Point3r::new(icx, icy, icz), Vector3r::new(0.0, 0.0, -1.0));
+    let ic =
+        mesh.add_vertex_unique_deferred(Point3r::new(icx, icy, icz), Vector3r::new(0.0, 0.0, -1.0));
     for ia in 0..n_ang {
         let ia1 = (ia + 1) % n_ang;
         mesh.add_face_with_region(ic, rings[0][ia1], rings[0][ia], inlet_region);
@@ -163,13 +186,14 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> IndexedMesh {
 
     let last = n_ax - 1;
     let (ocx, ocy, ocz) = spine[last];
-    let oc = mesh.add_vertex(Point3r::new(ocx, ocy, ocz), Vector3r::new(0.0, 0.0, 1.0));
+    let oc =
+        mesh.add_vertex_unique_deferred(Point3r::new(ocx, ocy, ocz), Vector3r::new(0.0, 0.0, 1.0));
     for ia in 0..n_ang {
         let ia1 = (ia + 1) % n_ang;
         mesh.add_face_with_region(oc, rings[last][ia], rings[last][ia1], outlet_region);
     }
 
-    mesh
+    Ok(mesh)
 }
 
 #[cfg(test)]

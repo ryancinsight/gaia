@@ -5,25 +5,26 @@
 
 use crate::domain::core::error::MeshResult;
 use crate::domain::core::index::RegionId;
+use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::mesh::IndexedMesh;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 
-/// Builder for millifluidic chip substrates.
+/// Builder for millifluidic chip substrates. All lengths are in millimetres.
 pub struct SubstrateBuilder {
-    /// Width of the substrate (X dimension).
+    /// Width of the substrate (X dimension, mm).
     pub width: f64,
-    /// Depth of the substrate (Y dimension).
+    /// Depth of the substrate (Y dimension, mm).
     pub depth: f64,
-    /// Height of the substrate (Z dimension).
+    /// Height of the substrate (Z dimension, mm).
     pub height: f64,
-    /// Origin corner (min X, min Y, min Z).
+    /// Origin corner (min X, min Y, min Z, mm).
     pub origin: Point3r,
 }
 
 impl SubstrateBuilder {
-    /// Create a new substrate builder with the given dimensions.
+    /// Create a new substrate builder with the given dimensions in millimetres.
     #[must_use]
     pub fn new(width: f64, depth: f64, height: f64) -> Self {
         Self {
@@ -55,7 +56,8 @@ impl SubstrateBuilder {
 
     /// Generate the cuboid substrate mesh.
     ///
-    /// Produces 12 triangles (2 per face × 6 faces) with outward normals.
+    /// Produces 12 triangles (2 per face × 6 faces) with outward normals. The
+    /// corners are converted from millimetres to the unit of `vertex_pool`.
     pub fn build(&self, vertex_pool: &mut VertexPool, region: RegionId) -> Vec<FaceData> {
         let origin = self.origin;
         let width = self.width;
@@ -72,7 +74,8 @@ impl SubstrateBuilder {
             Point3r::new(origin.x + width, origin.y, origin.z + height), // 5
             Point3r::new(origin.x + width, origin.y + depth, origin.z + height), // 6
             Point3r::new(origin.x, origin.y + depth, origin.z + height), // 7
-        ];
+        ]
+        .map(|corner| LengthUnit::MILLIMETRE.convert_point(&corner, vertex_pool.length_unit()));
 
         let normals = [
             Vector3r::new(0.0, 0.0, -1.0), // bottom
