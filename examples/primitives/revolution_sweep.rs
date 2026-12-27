@@ -22,6 +22,7 @@ use std::f64::consts::{PI, TAU};
 use std::fs;
 use std::io::BufWriter;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::watertight::check::check_watertight;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
 use gaia::infrastructure::io::stl;
@@ -61,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let r_bar = 1.5_f64;
         let area = 1.0_f64 * 0.5_f64;
         let expected_v = TAU * r_bar * area;
-        let vol = mesh.signed_volume();
+        let vol = mesh.volume().in_unit::<CubicMillimeter>();
         let vol_err = (vol - expected_v).abs() / expected_v;
 
         println!("  [Washer (annulus): r=1..2, h=0.5, full 360°]");
@@ -118,7 +119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
 
         let expected_v = angle * 1.5_f64 * 1.0_f64;
-        let vol = mesh.signed_volume();
+        let vol = mesh.volume().in_unit::<CubicMillimeter>();
         let vol_err = (vol - expected_v).abs() / expected_v;
 
         println!("  [Quarter-wedge: r=1..2, h=1, 90° sweep]");
@@ -175,7 +176,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let report = check_watertight(&mesh.vertices, &mesh.faces, &edges);
 
         let expected_v = PI * 2.25_f64 * 0.25_f64;
-        let vol = mesh.signed_volume();
+        let vol = mesh.volume().in_unit::<CubicMillimeter>();
         let vol_err = (vol - expected_v).abs() / expected_v;
 
         println!("  [Half-turn Elbow: r=2..2.5, h=0.5, 180° sweep]");

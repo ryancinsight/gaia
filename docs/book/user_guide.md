@@ -31,7 +31,7 @@ one: `LengthUnit::of::<Inch>()`.
 |---------|------|
 | Primitives, `SubstrateBuilder`, TPMS and iso-surfaces, file readers, `IndexedMesh::new` | millimetre |
 | Serpentine, Venturi and branching builders | metre |
-| `IndexedMesh::with_length_unit(unit)`, and builders with `.with_length_unit(unit)` | `unit` |
+| `IndexedMesh::with_length_unit(unit)`, `welding_within(unit, distance)`, and builders with `.with_length_unit(unit)` | `unit` |
 | A mesh made from another mesh | that of the mesh; for a Boolean, that of the first operand |
 
 Two calls change it, and they are opposites:
@@ -56,6 +56,27 @@ an STL file in inches. To build a mesh in metres from the start, use
 it to be in metres afterwards would make that 0.1 mm. For the same reason,
 name the unit of an OBJ or PLY file when it is read (see
 [Reading files](#reading-files)).
+
+To choose the weld distance, state it as a length. `with_tolerance` and
+`with_cell_size` take numbers, which are another distance in each unit:
+
+```rust,ignore
+use aequitas::systems::si::{quantities::Length, units::{Meter, Nanometer}};
+
+let distance = Length::from_unit::<Nanometer>(500.0);
+let mesh = IndexedMesh::welding_within(LengthUnit::of::<Meter>(), distance);
+```
+
+`area` and `volume` return an `aequitas` `Area` and `Volume`, which are the same
+in whichever unit the mesh is. `surface_area` and `signed_volume` return bare
+numbers in the square and the cube of its unit.
+
+```rust,ignore
+use aequitas::systems::si::units::{CubicMillimeter, SquareMillimeter};
+
+println!("{:.1}", mesh.area().display(SquareMillimeter)); // 600.0 mm²
+let cubic_millimetres = mesh.volume().in_unit::<CubicMillimeter>();
+```
 
 Attributes are not converted, for the mesh does not know what they measure.
 

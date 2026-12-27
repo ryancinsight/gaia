@@ -54,14 +54,26 @@
 //! two points in different cells are never welded (regardless of geometric
 //! proximity).  This gives reproducible, order-independent results.
 
+use crate::domain::core::constants::MILLIMETRE_SCALE;
 use crate::domain::core::index::VertexId;
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
+use aequitas::systems::si::quantities::Length;
 use hashbrown::HashMap;
 use leto::geometry::{Point3, Vector3};
 
 /// Default snap-rounding cell for millifluidic surface meshes, in millimetres.
+///
+/// The number is right for a pool in millimetres only. [`DEFAULT_WELD_DISTANCE`]
+/// is the same length for any unit.
 pub const DEFAULT_MESH_CELL_SIZE: f64 = 1.0e-4;
+
+/// The distance within which a mesh or pool welds unless it is told: 100 nm.
+///
+/// For [`VertexPool::welding_within`]; in millimetres it is
+/// [`DEFAULT_MESH_CELL_SIZE`] to the bit.
+pub const DEFAULT_WELD_DISTANCE: Length<f64> =
+    Length::from_base(DEFAULT_MESH_CELL_SIZE * MILLIMETRE_SCALE);
 
 // ── VertexData<T> ────────────────────────────────────────────────────────────
 
@@ -284,6 +296,48 @@ impl<T: Scalar> VertexPool<T> {
         }
     }
 
+    /// Create a new vertex pool of positions in `unit` that welds points within
+    /// `distance` of each other.
+    ///
+    /// The distance is a length, so it is the same in every unit. A bare number, as
+    /// [`Self::with_tolerance`] takes, is another length in each.
+    ///
+    /// ```
+    /// use aequitas::systems::si::{quantities::Length, units::{Meter, Nanometer}};
+    /// use gaia::infrastructure::storage::VertexPool;
+    /// use gaia::LengthUnit;
+    /// use leto::geometry::{Point3, Vector3};
+    ///
+    /// let distance = Length::from_unit::<Nanometer>(500.0);
+    /// let mut metres = VertexPool::welding_within(LengthUnit::of::<Meter>(), distance);
+    /// for x in [0.0, 0.4e-6, 0.6e-6] {
+    ///     metres.insert_or_weld(Point3::new(x, 0.0, 0.0), Vector3::zeros());
+    /// }
+    /// assert_eq!(metres.len(), 2);
+    /// ```
+    ///
+    /// The unit cannot be left out by accident:
+    ///
+    /// ```compile_fail,E0308
+    /// use gaia::infrastructure::storage::VertexPool;
+    /// let _ = VertexPool::<f64>::welding_within(gaia::LengthUnit::default(), 1e-4);
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// Panics if `distance`, stated in `unit`, is not finite and positive.
+    #[must_use]
+    pub fn welding_within(unit: LengthUnit, distance: Length<T>) -> Self {
+        let distance = unit.value_of(distance);
+        assert!(
+            distance.is_finite() && distance > <T as eunomia::NumericElement>::ZERO,
+            "weld distance must be finite and positive, got {distance} {unit}"
+        );
+        let mut pool = Self::with_tolerance(distance, distance);
+        pool.length_unit = unit;
+        pool
+    }
+
     /// Create a new vertex pool with reserved capacity in pure snap-rounding mode.
     pub fn with_capacity(capacity: usize, cell_size: T) -> Self {
         Self {
@@ -409,7 +463,8 @@ impl<T: Scalar> VertexPool<T> {
     /// that does not say. The cell size and the tolerance are among them: the
     /// default of `1e-4` is 100 nm in millimetres and 0.1 mm in metres. To
     /// start a pool in another unit with the same weld distance, call
-    /// [`Self::convert_to_length_unit`] on the empty pool.
+    /// [`Self::convert_to_length_unit`] on the empty pool, and with a distance
+    /// of your own, [`Self::welding_within`].
     pub fn declare_length_unit(&mut self, unit: LengthUnit) {
         self.length_unit = unit;
     }

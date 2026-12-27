@@ -30,6 +30,7 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
+use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp, CsgNode};
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::PrimitiveMesh;
@@ -153,7 +154,7 @@ fn report_mesh(
     out_dir: &std::path::Path,
     t0: std::time::Instant,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let volume = mesh.signed_volume();
+    let volume = mesh.volume().in_unit::<CubicMillimeter>();
     let is_wt = mesh.is_watertight();
     let normals = analyze_normals(mesh);
     let total = mesh.face_count();

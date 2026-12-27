@@ -59,7 +59,10 @@ use std::fs;
 use std::io::BufWriter;
 use std::time::Instant;
 
-use aequitas::systems::si::{quantities::Angle, units::Radian};
+use aequitas::systems::si::{
+    quantities::Angle,
+    units::{CubicMillimeter, Radian},
+};
 
 use leto::geometry::{Isometry3, Translation3, UnitQuaternion, Vector3};
 
@@ -333,7 +336,7 @@ fn build_y_junction(
 /// specific expected value, since the branch–branch overlap has no simple
 /// closed form.
 fn report_union(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let is_wt = mesh.is_watertight();
     let n = analyze_normals(mesh);
 
@@ -395,7 +398,7 @@ fn report_union(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128) {
 /// difference).  Volume error is compared against `expected` with tolerance
 /// `tol` (fraction, e.g. 0.15 = 15 %).
 fn report(label: &str, mesh: &mut IndexedMesh, expected: f64, tol: f64, ms: u128) {
-    let vol = mesh.signed_volume();
+    let vol = mesh.volume().in_unit::<CubicMillimeter>();
     let n = analyze_normals(mesh);
     let err = (vol - expected).abs() / expected.abs().max(1e-12);
     let vol_status = if err <= tol { "PASS" } else { "FAIL" };

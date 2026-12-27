@@ -36,7 +36,10 @@ use std::fs;
 use std::io::BufWriter;
 use std::path::Path;
 
-use aequitas::systems::si::{quantities::Length, units::Millimeter};
+use aequitas::systems::si::{
+    quantities::Length,
+    units::{CubicMillimeter, Millimeter},
+};
 use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::index::VertexId;
 use gaia::domain::core::scalar::Point3r;
@@ -216,7 +219,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tpms_mesh =
         build_tpms_box(&Gyroid, &params).map_err(|e| format!("TPMS build error: {e:?}"))?;
 
-    let tpms_vol = tpms_mesh.signed_volume();
+    let tpms_vol = tpms_mesh.volume().in_unit::<CubicMillimeter>();
     println!(
         "  TPMS mesh : {:>7} verts, {:>7} faces, vol = {:>10.3} mm³",
         tpms_mesh.vertex_count(),
