@@ -229,7 +229,11 @@ fn collect_pair_intersections(
 
 /// Compute a bounding box per mesh, expanded by a scale-relative margin to
 /// defeat floating-point precision misses on snapped vertices.
-fn build_expanded_mesh_aabbs(meshes: &[Vec<FaceData>], pool: &VertexPool) -> Vec<Aabb> {
+fn build_expanded_mesh_aabbs(
+    meshes: &[Vec<FaceData>],
+    pool: &VertexPool,
+    rounding: InputRounding,
+) -> Vec<Aabb> {
     let mut mesh_aabbs: Vec<Aabb> = Vec::with_capacity(meshes.len());
     for m in meshes {
         let mut bb = Aabb::empty();
@@ -242,7 +246,7 @@ fn build_expanded_mesh_aabbs(meshes: &[Vec<FaceData>], pool: &VertexPool) -> Vec
         let eps = crate::domain::core::constants::AABB_RELATIVE_EXPANSION * diag;
         bb.min -= crate::domain::core::scalar::Vector3r::new(eps, eps, eps);
         bb.max += crate::domain::core::scalar::Vector3r::new(eps, eps, eps);
-        mesh_aabbs.push(bb);
+        mesh_aabbs.push(rounding.grow(bb));
     }
     mesh_aabbs
 }
@@ -255,50 +259,51 @@ fn execute_arrangement_pass(
     finalize_faces: bool,
 ) -> Vec<FaceData> {
     let n_meshes = meshes.len();
-    let mesh_aabbs = build_expanded_mesh_aabbs(meshes, pool);
+    let mesh_aabbs = build_expanded_mesh_aabbs(meshes, pool, rounding);
 
     let total_face_count: usize = meshes.iter().map(Vec::len).sum();
     let mut pairs = Vec::with_capacity(estimate_candidate_pair_capacity(meshes));
+    let face_aabb = |face: &FaceData| {
+        let mut aabb = Aabb::empty();
+        for &vertex in &face.vertices {
+            aabb.expand(pool.position(vertex));
+        }
+        rounding.grow(aabb)
+    };
     for i in 0..n_meshes {
-        if meshes[i].is_empty() {
+        let partners: Vec<usize> = ((i + 1)..n_meshes)
+            .filter(|&j| mesh_aabbs[i].intersects(&mesh_aabbs[j]))
+            .collect();
+
+        // The faces of mesh i that can meet another mesh. The rest of it needs no
+        // place in the tree.
+        let mut near = Vec::new();
+        let mut near_aabbs = Vec::new();
+        for (index, face) in meshes[i].iter().enumerate() {
+            let aabb = face_aabb(face);
+            if partners.iter().any(|&j| mesh_aabbs[j].intersects(&aabb)) {
+                near.push(index);
+                near_aabbs.push(aabb);
+            }
+        }
+        if near.is_empty() {
             continue;
         }
 
-        // On-demand face AABBs for mesh i (the BVH build target)
-        let mut face_aabbs_i = Vec::with_capacity(meshes[i].len());
-        for f in &meshes[i] {
-            let a = pool.position(f.vertices[0]);
-            let b = pool.position(f.vertices[1]);
-            let c = pool.position(f.vertices[2]);
-            let mut aabb = Aabb::empty();
-            aabb.expand(a);
-            aabb.expand(b);
-            aabb.expand(c);
-            face_aabbs_i.push(aabb);
-        }
-
-        with_bvh(&face_aabbs_i, |tree, token| {
+        with_bvh(&near_aabbs, |tree, token| {
             let mut hits = Vec::new();
-            for j in (i + 1)..n_meshes {
-                if !mesh_aabbs[i].intersects(&mesh_aabbs[j]) {
-                    continue;
-                }
+            for &j in &partners {
                 for (fb, f_b) in meshes[j].iter().enumerate() {
-                    // Compute AABB for f_b on-the-fly
-                    let a = pool.position(f_b.vertices[0]);
-                    let b = pool.position(f_b.vertices[1]);
-                    let c = pool.position(f_b.vertices[2]);
-                    let mut aabb_b = Aabb::empty();
-                    aabb_b.expand(a);
-                    aabb_b.expand(b);
-                    aabb_b.expand(c);
-
+                    let aabb_b = face_aabb(f_b);
+                    if !mesh_aabbs[i].intersects(&aabb_b) {
+                        continue;
+                    }
                     hits.clear();
-                    tree.query_overlapping(&rounding.grow(aabb_b), &token, &mut hits);
-                    for &fa in &hits {
+                    tree.query_overlapping(&aabb_b, &token, &mut hits);
+                    for &hit in &hits {
                         pairs.push(BooleanCandidatePair {
                             mesh_a: i,
-                            face_a: fa,
+                            face_a: near[hit],
                             mesh_b: j,
                             face_b: fb,
                         });

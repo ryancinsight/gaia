@@ -107,7 +107,7 @@ pub(crate) fn containment(
 
     // Boxes that touch or are flush up to the rounding of their corners do so.
     let (reach_a, reach_b) = (rounding.grow(aabb_a), rounding.grow(aabb_b));
-    if !reach_a.intersects(&aabb_b) {
+    if !reach_a.intersects(&reach_b) {
         return Containment::Disjoint;
     }
 

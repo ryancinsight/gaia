@@ -83,12 +83,13 @@ impl InputRounding {
         Self(self.0 * scale)
     }
 
-    /// `bounds`, grown so that it meets every box it would meet without rounding.
+    /// `bounds`, grown so that it meets the grown bounds of every face or operand
+    /// that it would touch without rounding.
     ///
-    /// Both boxes may be off by the bound, and the corners of one may have been
-    /// welded onto those of the other, which moves them by twice the bound.
+    /// Both may be off by the rounding, and the corners of one may have been welded
+    /// onto those of the other, which moves them by twice as much.
     pub(crate) fn grow(self, bounds: Aabb) -> Aabb {
-        let slack = Vector3r::new(4.0 * self.0, 4.0 * self.0, 4.0 * self.0);
+        let slack = Vector3r::new(2.0 * self.0, 2.0 * self.0, 2.0 * self.0);
         Aabb {
             min: bounds.min - slack,
             max: bounds.max + slack,
