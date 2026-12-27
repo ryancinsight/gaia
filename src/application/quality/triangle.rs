@@ -2,12 +2,14 @@
 //!
 //! ## DRY / SSOT note
 //!
-//! All angle-based metrics (`min_angle`, `max_angle`, `equiangle_skewness`)
+//! All angle-based metrics (`min_interior_angle`, `max_interior_angle`,
+//! `equiangle_skewness`)
 //! delegate to the private `triangle_angles` helper which computes the three
 //! interior angles **exactly once** per triangle.  Previously each function
 //! recomputed the same six normalized edge vectors independently.
 
 use crate::domain::core::scalar::{Point3r, Scalar};
+use aequitas::systems::si::quantities::Angle;
 use eunomia::{NumericElement, RealField};
 
 // ── Private helper ─────────────────────────────────────────────────────────────
@@ -94,28 +96,40 @@ pub(crate) fn aspect_ratio_native<T: Scalar>(
     longest / shortest_alt
 }
 
-/// Minimum interior angle of a triangle (in radians).
+/// Smallest interior angle of a triangle, NaN if two corners coincide.
+///
+/// # Example
+///
+/// ```
+/// use aequitas::systems::si::{quantities::Angle, units::Degree};
+/// use gaia::application::quality::triangle::min_interior_angle;
+/// use leto::geometry::Point3;
+///
+/// let corners = [[0.0_f64, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].map(Point3::from);
+/// let [a, b, c] = &corners;
+/// assert!(min_interior_angle(a, b, c) > Angle::from_unit::<Degree>(44.9));
+/// ```
 #[inline]
 #[must_use]
-pub(crate) fn min_angle_native<T: Scalar>(
+pub fn min_interior_angle<T: Scalar>(
     a: &leto::geometry::Point3<T>,
     b: &leto::geometry::Point3<T>,
     c: &leto::geometry::Point3<T>,
-) -> T {
+) -> Angle<T> {
     let [a0, a1, a2] = triangle_angles(a, b, c);
-    a0.min(a1).min(a2)
+    Angle::from_base(a0.min(a1).min(a2))
 }
 
-/// Maximum interior angle of a triangle (in radians).
+/// Largest interior angle of a triangle, NaN if two corners coincide.
 #[inline]
 #[must_use]
-pub(crate) fn max_angle_native<T: Scalar>(
+pub fn max_interior_angle<T: Scalar>(
     a: &leto::geometry::Point3<T>,
     b: &leto::geometry::Point3<T>,
     c: &leto::geometry::Point3<T>,
-) -> T {
+) -> Angle<T> {
     let [a0, a1, a2] = triangle_angles(a, b, c);
-    a0.max(a1).max(a2)
+    Angle::from_base(a0.max(a1).max(a2))
 }
 
 /// Equiangle skewness: measures deviation from equilateral.
@@ -237,17 +251,25 @@ pub fn verdict_aspect_ratio<T: Scalar>(
 }
 
 /// Minimum interior angle of a triangle (in radians).
+#[deprecated(
+    since = "0.14.0",
+    note = "use min_interior_angle, which returns an Angle"
+)]
 #[inline]
 #[must_use]
 pub fn min_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
-    min_angle_native(a, b, c)
+    min_interior_angle(a, b, c).into_base()
 }
 
 /// Maximum interior angle of a triangle (in radians).
+#[deprecated(
+    since = "0.14.0",
+    note = "use max_interior_angle, which returns an Angle"
+)]
 #[inline]
 #[must_use]
 pub fn max_angle(a: &Point3r, b: &Point3r, c: &Point3r) -> f64 {
-    max_angle_native(a, b, c)
+    max_interior_angle(a, b, c).into_base()
 }
 
 /// Equiangle skewness: deviation from an equilateral triangle.
@@ -310,15 +332,15 @@ mod tests {
         assert!((a2 - sixty).abs() < 1e-10, "angle at C = {a2}");
     }
 
-    /// `min_angle` and `max_angle` agree for equilateral triangle.
+    /// The smallest and the largest angle agree for equilateral triangle.
     #[test]
     fn min_max_angle_consistent_equilateral() {
         let a = Point3r::new(0.0, 0.0, 0.0);
         let b = Point3r::new(1.0, 0.0, 0.0);
         let c = Point3r::new(0.5, (3.0_f64).sqrt() / 2.0, 0.0);
         let sixty = std::f64::consts::PI / 3.0;
-        assert!((min_angle(&a, &b, &c) - sixty).abs() < 1e-10);
-        assert!((max_angle(&a, &b, &c) - sixty).abs() < 1e-10);
+        assert!((min_interior_angle(&a, &b, &c).into_base() - sixty).abs() < 1e-10);
+        assert!((max_interior_angle(&a, &b, &c).into_base() - sixty).abs() < 1e-10);
     }
 
     /// Equiangle skewness of equilateral triangle is ~0.

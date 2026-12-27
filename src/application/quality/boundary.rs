@@ -16,7 +16,7 @@ use leto::geometry::Point3;
 use crate::application::quality::tetrahedron::{
     cell_tetrahedron_quality, TetrahedralQualityCriteria, TetrahedronQualityClass,
 };
-use crate::application::quality::triangle::{edge_length_ratio_native, min_angle_native};
+use crate::application::quality::triangle::{edge_length_ratio_native, min_interior_angle};
 use crate::domain::core::index::FaceId;
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::Scalar;
@@ -313,9 +313,9 @@ pub fn boundary_facet_quality<T: Scalar>(
         return None;
     }
     let max_edge_length = unit.length(edge_lengths.iter().copied().fold(zero, T::max_scalar));
-    let min_angle = min_angle_native(&a, &b, &c);
+    let min_angle = min_interior_angle(&a, &b, &c);
     let edge_length_ratio = edge_length_ratio_native(&a, &b, &c);
-    if !<T as NumericElement>::is_finite(min_angle)
+    if !<T as NumericElement>::is_finite(min_angle.into_base())
         || !<T as NumericElement>::is_finite(edge_length_ratio)
         || !<T as NumericElement>::is_finite(max_edge_length.into_base())
     {
@@ -323,7 +323,7 @@ pub fn boundary_facet_quality<T: Scalar>(
     }
 
     Some(BoundaryFacetQuality {
-        min_angle: Angle::from_base(min_angle),
+        min_angle,
         edge_length_ratio: Dimensionless::from_base(edge_length_ratio),
         max_edge_length,
     })

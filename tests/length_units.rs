@@ -463,7 +463,14 @@ fn a_cube_has_one_quality_in_every_unit() {
     };
     let cell_limit = |cubic_millimetres| {
         let max_volume = Volume::from_unit::<CubicMillimeter>(cubic_millimetres);
-        TetrahedralQualityCriteria::<f64>::try_new(1.0, 0.5, 0.5, Some(max_volume)).unwrap()
+        let half = Dimensionless::from_base(0.5);
+        TetrahedralQualityCriteria::<f64>::try_new_typed(
+            Dimensionless::from_base(1.0),
+            Angle::from_base(0.5),
+            half,
+            Some(max_volume),
+        )
+        .unwrap()
     };
     for unit in [MM, METRE, INCH] {
         let mesh = StructuredGridBuilder::new(1, 1, 1)
@@ -523,11 +530,17 @@ fn a_cell_as_large_as_the_limit_is_not_larger() {
     let mesh: IndexedMesh = builder.build();
     let accepts = |cubic_millimetres| {
         let max_volume = Volume::from_unit::<CubicMillimeter>(cubic_millimetres);
-        TetrahedralQualityCriteria::try_new(10.0, 0.0, 0.0, Some(max_volume))
-            .unwrap()
-            .assess(&mesh)
-            .unwrap()
-            .passed()
+        let ratio = Dimensionless::from_base;
+        TetrahedralQualityCriteria::try_new_typed(
+            ratio(10.0),
+            Angle::from_base(0.0),
+            ratio(0.0),
+            Some(max_volume),
+        )
+        .unwrap()
+        .assess(&mesh)
+        .unwrap()
+        .passed()
     };
     assert!(accepts(1.0));
     assert!(!accepts(1.0 - f64::EPSILON));
@@ -624,8 +637,15 @@ fn boxes_that_stand_apart_stay_apart() {
 
 #[test]
 fn channel_builders_make_metres_and_the_substrate_millimetres() {
-    let branching =
-        BranchingMeshBuilder::bifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 4).build_surface();
+    let branching = BranchingMeshBuilder::bifurcation_typed(
+        mm(4.0),
+        mm(20.0),
+        mm(2.0),
+        mm(15.0),
+        Angle::from_base(0.5),
+        4,
+    )
+    .build_surface();
     let venturi =
         VenturiMeshBuilder::new(0.010, 0.004, 0.020, 0.040, 0.010, 0.060, 0.020).build_surface();
     let substrate = SubstrateBuilder::well_plate_96(5.0).build_indexed();

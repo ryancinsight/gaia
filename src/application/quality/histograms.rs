@@ -13,6 +13,7 @@
 
 use crate::domain::core::scalar::Scalar;
 use eunomia::{FloatElement, NumericElement};
+use std::ops::{Add, Mul, Sub};
 
 /// Compute the exact p-th percentile (0.0 = min, 1.0 = max) from a slice of values.
 ///
@@ -49,24 +50,26 @@ pub(crate) fn exact_percentile_scalar<T: Scalar>(values: &[T], p: f64) -> Option
     Some(finite[target_idx])
 }
 
-// ── Public histogram (f64) ──────────────────────────────────────────────
+// ── Public histogram ────────────────────────────────────────────────────
 
-/// Fixed-width histogram over a set of scalar values.
+/// Fixed-width histogram over a set of values.
+///
+/// `Q` is what was measured: a bare number, or an aequitas quantity.
 ///
 /// `edges` has `n_bins + 1` elements: `edges[i]` is the left boundary of bin `i`,
 /// and `edges[n_bins]` is the right boundary of the last bin.
 /// `bins[i]` is the count of values in `[edges[i], edges[i+1])`.
 /// Values exactly equal to `max` fall into the last bin.
 #[derive(Clone, Debug)]
-pub struct Histogram {
+pub struct Histogram<Q = f64> {
     /// Per-bin counts.
     pub bins: Vec<usize>,
     /// Bin boundary values; length = `bins.len() + 1`.
-    pub edges: Vec<f64>,
+    pub edges: Vec<Q>,
     /// Minimum value observed.
-    pub min: f64,
+    pub min: Q,
     /// Maximum value observed.
-    pub max: f64,
+    pub max: Q,
 }
 
 impl Histogram {
@@ -81,25 +84,43 @@ impl Histogram {
         HistogramT::compute(values, n_bins).map(HistogramT::into_real_histogram)
     }
 
+    /// This histogram, with every value stated as the quantity `quantity` makes
+    /// of it.
+    pub(crate) fn typed<Q>(self, quantity: impl Fn(f64) -> Q) -> Histogram<Q> {
+        Histogram {
+            bins: self.bins,
+            min: quantity(self.min),
+            max: quantity(self.max),
+            edges: self.edges.into_iter().map(quantity).collect(),
+        }
+    }
+}
+
+impl<Q> Histogram<Q> {
     /// Number of bins.
     #[must_use]
     pub fn n_bins(&self) -> usize {
         self.bins.len()
     }
+}
 
+impl<Q> Histogram<Q>
+where
+    Q: Copy + Default + Add<Output = Q> + Sub<Output = Q> + Mul<f64, Output = Q>,
+{
     /// Bin width (uniform).
     #[must_use]
-    pub fn bin_width(&self) -> f64 {
+    pub fn bin_width(&self) -> Q {
         if self.edges.len() < 2 {
-            return 0.0;
+            return Q::default();
         }
         self.edges[1] - self.edges[0]
     }
 
     /// Bin midpoint for bin index `i`.
     #[must_use]
-    pub fn midpoint(&self, i: usize) -> f64 {
-        0.5 * (self.edges[i] + self.edges[i + 1])
+    pub fn midpoint(&self, i: usize) -> Q {
+        (self.edges[i] + self.edges[i + 1]) * 0.5
     }
 }
 

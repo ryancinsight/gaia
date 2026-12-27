@@ -37,8 +37,10 @@ pub use boundary::{
     BoundaryFacetQualityClass, BoundaryFacetQualityCriteria, BoundaryFacetQualityCriteriaError,
     BoundaryTetrahedralQualityAcceptance,
 };
+#[expect(deprecated, reason = "re-exported for the release that deprecates it")]
+pub use cell_quality::face_non_orthogonality;
 pub use cell_quality::{
-    cell_quality_report, face_non_orthogonality, face_skewness, CellQualityReport,
+    cell_quality_report, face_non_orthogonality_angle, face_skewness, CellQualityReport,
 };
 pub use curvature::vertex_mean_curvature;
 pub use histograms::Histogram;
