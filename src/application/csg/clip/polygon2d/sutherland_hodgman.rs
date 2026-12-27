@@ -102,11 +102,7 @@ pub(super) fn sh_clip_convex_by<T: Scalar>(
     let mut scratch = Vec::with_capacity(subject.len().saturating_add(1));
     for i in 0..n {
         let j = (i + 1) % n;
-        sh_clip_halfplane_into(
-            &result,
-            |p| distance(clip[i], clip[j], p),
-            &mut scratch,
-        );
+        sh_clip_halfplane_into(&result, |p| distance(clip[i], clip[j], p), &mut scratch);
         if scratch.len() < 3 {
             return Vec::new();
         }

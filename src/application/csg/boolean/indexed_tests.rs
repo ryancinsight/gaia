@@ -737,7 +737,7 @@ fn csg_boolean_nary_single_mesh_returns_clone() {
 #[test]
 fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() {
     let stable = Cube::unit().build().expect("stable cube");
-    let stable_transform = normalization_transform([&stable]);
+    let (stable_transform, _) = normalization_transform([&stable]);
     for (_, vertex) in stable.vertices.iter() {
         assert_eq!(stable_transform.apply(vertex.position), vertex.position);
     }
@@ -750,7 +750,7 @@ fn normalization_keeps_stable_operands_and_maps_scaled_operands_to_unit_frame() 
     }
     .build()
     .expect("scaled cube");
-    let scaled_transform = normalization_transform([&scaled]);
+    let (scaled_transform, _) = normalization_transform([&scaled]);
     let mut bb = crate::domain::geometry::aabb::Aabb::empty();
     for (_, vertex) in scaled.vertices.iter() {
         bb.expand(&scaled_transform.apply(vertex.position));

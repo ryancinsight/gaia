@@ -129,11 +129,7 @@ impl InputRounding {
     /// Each area vector is at most `R²` long, where `R` is the longest of the
     /// differences used, so `|D| > 4 δ R²` settles the sign without `G`. The
     /// rounding of `D` itself is below `16 ε R³`.
-    pub(crate) fn sides(
-        self,
-        plane: [&Point3r; 3],
-        triangle: [&Point3r; 3],
-    ) -> [Orientation; 3] {
+    pub(crate) fn sides(self, plane: [&Point3r; 3], triangle: [&Point3r; 3]) -> [Orientation; 3] {
         let [a, b, c] = plane;
         let (ab, ac) = (b - a, c - a);
         let normal = ab.cross(ac);
@@ -191,5 +187,115 @@ impl InputRounding {
         let slack = 4.0 * self.0;
         let [min_u, min_v, max_u, max_v] = bounds;
         [min_u - slack, min_v - slack, max_u + slack, max_v + slack]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::geometry::predicates::Orientation::{Degenerate, Negative, Positive};
+
+    fn p(x: f64, y: f64, z: f64) -> Point3r {
+        Point3r::new(x, y, z)
+    }
+
+    const TRIANGLE: [[f64; 2]; 3] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]];
+
+    #[test]
+    fn a_corner_off_a_plane_by_a_rounding_is_on_it() {
+        // 0.4 + 0.3 is one unit in the last place above 0.7.
+        let (stored, meant) = (0.4 + 0.3, 0.7);
+        assert_ne!(stored, meant);
+        let (a, b, c) = (p(meant, 0.5, 0.4), p(meant, 0.9, 0.4), p(meant, 0.9, 0.9));
+        let (q, above, below) = (
+            p(stored, 0.7, 0.3),
+            p(0.7 + 1e-12, 0.7, 0.3),
+            p(0.6, 0.7, 0.3),
+        );
+        let rounding = InputRounding::of_coordinates_up_to(0.9);
+        assert_eq!(
+            InputRounding::NONE.sides([&a, &b, &c], [&q, &above, &below]),
+            [Negative, Negative, Positive],
+            "the signs of the stored coordinates"
+        );
+        assert_eq!(
+            rounding.sides([&a, &b, &c], [&q, &above, &below]),
+            [Degenerate, Negative, Positive]
+        );
+    }
+
+    #[test]
+    fn the_decision_follows_powers_of_two() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut unit = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            f64::from(u32::try_from(seed >> 32).expect("32 bits")) / f64::from(u32::MAX)
+        };
+        for _ in 0..2000 {
+            let plane = [0; 3].map(|_| p(unit(), unit(), 0.5));
+            let near = [0; 3].map(|_| p(unit(), unit(), 0.5 + 4e-14 * (unit() - 0.5)));
+            let sides = |factor: f64| {
+                let [a, b, c] = plane.map(|q| p(q.x * factor, q.y * factor, q.z * factor));
+                let [d, e, f] = near.map(|q| p(q.x * factor, q.y * factor, q.z * factor));
+                InputRounding::of_coordinates_up_to(factor).sides([&a, &b, &c], [&d, &e, &f])
+            };
+            let here = sides(1.0);
+            for exponent in [-40, -3, 1, 40] {
+                assert_eq!(
+                    sides(2.0_f64.powi(exponent)),
+                    here,
+                    "scaled by 2^{exponent}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_small_face_says_little_about_a_point_far_away_on_its_plane() {
+        // Corners 1e-6 apart, each off by up to 1e-14, tilt the plane by 1e-8.
+        let (a, b, c) = (p(0.0, 0.0, 0.0), p(1e-6, 0.0, 0.0), p(0.0, 1e-6, 0.0));
+        let rounding = InputRounding::of_coordinates_up_to(1.0);
+        let side = |x: f64, z: f64| rounding.sides([&a, &b, &c], [&p(x, 0.0, z); 3])[0];
+        assert_eq!(side(1.0, 1e-9), Degenerate);
+        assert_eq!(side(1e-6, 1e-9), Negative);
+        assert_eq!(side(1.0, 1e-6), Negative);
+    }
+
+    #[test]
+    fn three_corners_on_one_line_span_no_plane() {
+        let rounding = InputRounding::of_coordinates_up_to(1.0);
+        let (a, b) = (p(0.0, 0.0, 0.0), p(1.0, 1.0, 1.0));
+        assert!(!rounding.spans_plane([&a, &b, &p(0.3, 0.1 + 0.2, 0.3)]));
+        assert!(rounding.spans_plane([&a, &b, &p(0.3, 0.3 + 1e-12, 0.3)]));
+    }
+
+    #[test]
+    fn a_triangle_holds_its_inside_and_boundary() {
+        for rounding in [
+            InputRounding::NONE,
+            InputRounding::of_coordinates_up_to(1.0),
+        ] {
+            assert!(rounding.triangle_holds(TRIANGLE, [0.25, 0.25]));
+            assert!(rounding.triangle_holds(TRIANGLE, [0.5, 0.0]));
+            assert!(!rounding.triangle_holds(TRIANGLE, [2.0, 2.0]));
+            assert!(!rounding.triangle_holds(TRIANGLE, [0.5, -1e-12]));
+        }
+        assert!(!InputRounding::NONE.triangle_holds(TRIANGLE, [0.5, -1e-16]));
+        assert!(InputRounding::of_coordinates_up_to(1.0).triangle_holds(TRIANGLE, [0.5, -1e-16]));
+    }
+
+    #[test]
+    fn a_triangle_without_area_holds_nothing() {
+        let (line, point) = ([[0.0, 0.0], [1.0, 0.0], [2.0, 0.0]], [[0.0, 0.0]; 3]);
+        for rounding in [
+            InputRounding::NONE,
+            InputRounding::of_coordinates_up_to(2.0),
+        ] {
+            assert!(!rounding.triangle_holds(line, [1.0, 0.0]));
+            assert!(!rounding.triangle_holds(line, [1.0, 1.0]));
+            assert!(!rounding.triangle_holds(point, [0.0, 0.0]));
+        }
     }
 }

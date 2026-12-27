@@ -8,10 +8,9 @@ use crate::application::csg::arrangement::result_finalization::finalize_boolean_
 use crate::application::csg::boolean::containment::{containment, Containment};
 use crate::application::csg::corefine::build_seam_vertex_map;
 use crate::application::csg::input_rounding::InputRounding;
-use crate::application::csg::intersect::{
-    intersect_rounded_triangles, IntersectionType, SnapSegment,
-};
+use crate::application::csg::intersect::{meet_rounded, FaceContact, SnapSegment};
 use crate::domain::core::error::{MeshError, MeshResult};
+use crate::domain::core::index::VertexId;
 use crate::domain::geometry::aabb::Aabb;
 use crate::infrastructure::spatial::bvh::with_bvh;
 use crate::infrastructure::storage::face_store::FaceData;
@@ -114,38 +113,12 @@ fn resolve_short_circuit_boolean(
     rounding: InputRounding,
 ) -> Option<MeshResult<Vec<FaceData>>> {
     // ── Coplanar flat-mesh fast-path ─────────────────────────────────────────
-    // If all N operands lie in the exact same 3D plane, dispatch directly
-    // to the robust Sutherland-Hodgman 2D pipeline rather than full 3D intersections.
-    let mut all_coplanar = true;
-    let mut reference_basis: Option<crate::application::csg::coplanar::basis::PlaneBasis> = None;
-
-    for mesh_faces in meshes {
-        if mesh_faces.is_empty() {
-            continue;
-        }
-        if let Some(basis) = crate::application::csg::coplanar::detect_flat_plane(mesh_faces, pool)
-        {
-            if let Some(ref ref_basis) = reference_basis {
-                let origin_diff = basis.origin - ref_basis.origin;
-                let cross = basis.normal.cross(ref_basis.normal).norm();
-                let dot_offset = origin_diff.dot(ref_basis.normal).abs();
-                // cross threshold is scale-free (unit normals); dot_offset is
-                // scale-relative to the distance between the two origins.
-                let origin_scale = origin_diff.norm().max(1e-30);
-                if cross > 1e-6 || dot_offset > 1e-6 * origin_scale {
-                    all_coplanar = false;
-                    break;
-                }
-            } else {
-                reference_basis = Some(basis);
-            }
-        } else {
-            all_coplanar = false;
-            break;
-        }
-    }
-
-    if all_coplanar && let Some(basis) = reference_basis {
+    // If all N operands lie in one plane, dispatch directly to the 2-D pipeline
+    // rather than full 3-D intersections.
+    let all_faces = meshes.iter().flatten();
+    if let Some(basis) =
+        crate::application::csg::coplanar::detect_flat_plane(all_faces, pool, rounding)
+    {
         // N-ary coplanar Boolean via balanced reduction tree.
         //
         // ## Algorithm — Balanced Pairwise Reduction
@@ -218,7 +191,7 @@ fn resolve_short_circuit_boolean(
     }
 
     if let [faces_a, faces_b] = meshes {
-        let result = match containment(faces_a, faces_b, pool) {
+        let result = match containment(faces_a, faces_b, pool, rounding) {
             Containment::BInsideA => match op {
                 BooleanOp::Union => faces_a.clone(),
                 BooleanOp::Intersection => faces_b.clone(),
@@ -268,19 +241,53 @@ fn collect_pair_intersections(
     segs: &mut [Vec<Vec<SnapSegment>>],
     coplanar_pairs: &mut Vec<(usize, usize, usize, usize)>,
 ) {
+    let cut =
+        |pair: &BooleanCandidatePair, segment: SnapSegment, segs: &mut [Vec<Vec<SnapSegment>>]| {
+            segs[pair.mesh_a][pair.face_a].push(segment);
+            segs[pair.mesh_b][pair.face_b].push(segment);
+        };
+    let mut along_edges = Vec::new();
     for pair in pairs {
         let fa = &meshes[pair.mesh_a][pair.face_a];
         let fb = &meshes[pair.mesh_b][pair.face_b];
-        match intersect_rounded_triangles(fa, pool, fb, pool, rounding) {
-            IntersectionType::Segment { start, end } => {
-                let snap = SnapSegment { start, end };
-                segs[pair.mesh_a][pair.face_a].push(snap);
-                segs[pair.mesh_b][pair.face_b].push(snap);
-            }
-            IntersectionType::Coplanar => {
+        match meet_rounded(fa, pool, fb, pool, rounding) {
+            FaceContact::Cut(segment) => cut(pair, segment, segs),
+            FaceContact::Coplanar => {
                 coplanar_pairs.push((pair.mesh_a, pair.face_a, pair.mesh_b, pair.face_b));
             }
-            IntersectionType::None => {}
+            FaceContact::AlongEdge { segment, edges } => along_edges.push((pair, segment, edges)),
+            FaceContact::Apart => {}
+        }
+    }
+    if along_edges.is_empty() {
+        return;
+    }
+
+    // An edge in the plane of a face is a cut, unless the face on its other side
+    // lies in that plane too: then the two are resolved as one plane, and the
+    // edge is part of the outline that is.
+    let mut partners: Vec<[(usize, usize); 2]> = coplanar_pairs
+        .iter()
+        .flat_map(|&(ma, fa, mb, fb)| [[(ma, fa), (mb, fb)], [(mb, fb), (ma, fa)]])
+        .collect();
+    partners.sort_unstable();
+    let bounds_plane = |edge: Option<[VertexId; 2]>, face: (usize, usize)| {
+        edge.is_some_and(|edge| {
+            let first = partners.partition_point(|pair| pair[0] < face);
+            partners[first..]
+                .iter()
+                .take_while(|pair| pair[0] == face)
+                .any(|&[_, (mesh, index)]| {
+                    let corners = meshes[mesh][index].vertices;
+                    edge.iter().all(|end| corners.contains(end))
+                })
+        })
+    };
+    for (pair, segment, [edge_a, edge_b]) in along_edges {
+        if !bounds_plane(edge_a, (pair.mesh_b, pair.face_b))
+            && !bounds_plane(edge_b, (pair.mesh_a, pair.face_a))
+        {
+            cut(pair, segment, segs);
         }
     }
 }
@@ -391,8 +398,7 @@ fn execute_arrangement_pass(
     }
 
     // ── Phase 2c: Coplanar Dispatches ───────────────────────────────────────────────
-    let coplanar_phase =
-        dispatch_boolean_coplanar(
+    let coplanar_phase = dispatch_boolean_coplanar(
         op,
         n_meshes,
         meshes,

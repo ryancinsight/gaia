@@ -1,36 +1,35 @@
 //! Floating-point line intersection math.
 
-use super::types::IntersectionType;
+use super::types::SnapSegment;
 use crate::domain::core::constants::{DEGENERATE_NORMAL_REL_SQ, INTERVAL_OVERLAP_REL};
 use crate::domain::core::scalar::Point3r;
+use crate::domain::geometry::predicates::Orientation;
 
-/// Compute the 3-D intersection segment for two triangles known to straddle
-/// each other's planes.
+/// Compute the segment that two triangles in different planes have in common.
+///
+/// `signs1` and `signs2` are the sides of the corners of one triangle on the plane
+/// of the other. They decide where an edge crosses that plane, and a corner on it
+/// is taken as it is; the distances only place the crossings in between.
+///
+/// Returns `None` if the triangles are apart or have one point in common.
 #[expect(
     clippy::many_single_char_names,
     reason = "standard triangle vertex naming for segment-intersection math"
 )]
 pub(crate) fn compute_segment(
-    a: &Point3r,
-    b: &Point3r,
-    c: &Point3r,
-    d: &Point3r,
-    e: &Point3r,
-    f: &Point3r,
-) -> IntersectionType {
+    t1: [&Point3r; 3],
+    signs1: [Orientation; 3],
+    t2: [&Point3r; 3],
+    signs2: [Orientation; 3],
+) -> Option<SnapSegment> {
+    let ([a, b, c], [d, e, f]) = (t1, t2);
     let n1 = (b - a).cross(c - a);
     let n2 = (e - d).cross(f - d);
 
     // Direction of the intersection line (L = n1 × n2).
     let dir = n1.cross(n2);
-    // Scale-relative: ‖n₁×n₂‖² vs ‖n₁‖²·‖n₂‖² detects near-parallel.
     let n1sq = n1.norm_squared();
     let n2sq = n2.norm_squared();
-    if dir.norm_squared() < DEGENERATE_NORMAL_REL_SQ * n1sq * n2sq {
-        // Planes are nearly parallel despite the straddling test passing.
-        // Treat as coplanar.
-        return IntersectionType::Coplanar;
-    }
 
     // Choose the axis with the largest |dir| component to maximise numerical
     // stability of the 1-D projection (Möller 1997 §3).
@@ -61,15 +60,10 @@ pub(crate) fn compute_segment(
     let (pa, pb, pc) = (coord(a), coord(b), coord(c));
     let (pd, pe, pf) = (coord(d), coord(e), coord(f));
 
-    let seg1 = edge_crossings_interval([a, b, c], [pa, pb, pc], [da, db, dc]);
-    let seg2 = edge_crossings_interval([d, e, f], [pd, pe, pf], [dd, de, df]);
-
-    let Some((t1_min, t1_max, pt1_enter, pt1_leave)) = seg1 else {
-        return IntersectionType::None;
-    };
-    let Some((t2_min, t2_max, pt2_enter, pt2_leave)) = seg2 else {
-        return IntersectionType::None;
-    };
+    let (t1_min, t1_max, pt1_enter, pt1_leave) =
+        edge_crossings_interval(t1, [pa, pb, pc], [da, db, dc], signs1)?;
+    let (t2_min, t2_max, pt2_enter, pt2_leave) =
+        edge_crossings_interval(t2, [pd, pe, pf], [dd, de, df], signs2)?;
 
     // Overlap of the two intervals.
     let t_enter = t1_min.max(t2_min);
@@ -81,7 +75,7 @@ pub(crate) fn compute_segment(
         .max((t2_max - t2_min).abs())
         .max(1e-30);
     if t_enter > t_leave + INTERVAL_OVERLAP_REL * span {
-        return IntersectionType::None;
+        return None;
     }
 
     // Select the 3-D endpoints from whichever triangle provides each bound.
@@ -99,10 +93,10 @@ pub(crate) fn compute_segment(
     // Scale-relative touching-point check: compare against edge scale.
     let edge_scale_sq = n1sq.max(n2sq).max(1e-30);
     if (end - start).norm_squared() < DEGENERATE_NORMAL_REL_SQ * edge_scale_sq {
-        return IntersectionType::None; // Touching at a single point only.
+        return None; // Touching at a single point only.
     }
 
-    IntersectionType::Segment { start, end }
+    Some(SnapSegment { start, end })
 }
 
 /// Compute the interval `[t_min, t_max]` where a triangle's edges cross the
@@ -114,42 +108,27 @@ fn edge_crossings_interval(
     verts: [&Point3r; 3],
     projs: [f64; 3],
     dists: [f64; 3],
+    signs: [Orientation; 3],
 ) -> Option<(f64, f64, Point3r, Point3r)> {
     let mut crossings = [(0.0, Point3r::default()); 3];
     let mut count = 0;
+    let mut push = |crossing| {
+        crossings[count] = crossing;
+        count += 1;
+    };
 
-    // Scale reference for on-plane vertex test: max |dist| across all vertices.
-    let dist_scale = dists[0]
-        .abs()
-        .max(dists[1].abs())
-        .max(dists[2].abs())
-        .max(1e-30);
-
+    // The three corners and the three edges make at most two crossings between
+    // them: each corner on the plane takes the crossings of its two edges.
     for i in 0..3 {
         let j = (i + 1) % 3;
-        let di = dists[i];
-        let dj = dists[j];
-
-        if di * dj < 0.0 {
-            // Edge crosses: di and dj have strictly opposite signs.
-            let denom = di - dj;
-            if denom.abs() < 1e-30 {
-                continue;
-            }
-            let t = di / denom; // parameter ∈ (0,1)
-            let tp = projs[i] + (projs[j] - projs[i]) * t;
-            if count < 3 {
-                crossings[count] = (tp, lerp(verts[i], verts[j], t));
-                count += 1;
-            }
-        } else if di.abs() < INTERVAL_OVERLAP_REL * dist_scale
-            && dj.abs() > INTERVAL_OVERLAP_REL * dist_scale
-        {
-            // Vertex i lies exactly on the plane; it is a crossing point.
-            if count < 3 {
-                crossings[count] = (projs[i], *verts[i]);
-                count += 1;
-            }
+        if signs[i].is_degenerate() {
+            push((projs[i], *verts[i]));
+        } else if !signs[j].is_degenerate() && signs[i] != signs[j] {
+            let t = (dists[i] / (dists[i] - dists[j])).clamp(0.0, 1.0);
+            push((
+                projs[i] + (projs[j] - projs[i]) * t,
+                lerp(verts[i], verts[j], t),
+            ));
         }
     }
 

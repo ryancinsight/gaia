@@ -31,8 +31,8 @@ pub mod exact;
 pub mod segment;
 pub mod types;
 
-pub(crate) use exact::intersect_rounded_triangles;
 pub use exact::intersect_triangles;
+pub(crate) use exact::{meet_rounded, FaceContact};
 pub use types::{IntersectionType, SnapSegment};
 
 // ── Tests ─────────────────────────────────────────────────────────────────────

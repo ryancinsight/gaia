@@ -315,7 +315,7 @@ fn process_triangle(
                     }
                     Some(_) => {
                         // Actual clip: fragment minus candidate triangle.
-                        let pieces = 
+                        let pieces =
                             boolean_clip_rounded(&poly, &b_poly, ClipOp::Difference, rounding);
                         for piece in pieces {
                             if piece.len() >= 3 {

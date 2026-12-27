@@ -147,8 +147,7 @@ pub(crate) fn dispatch_boolean_coplanar(
                 faces_by_mesh[mid].push(meshes[mid][fid]);
                 skipped_faces_by_mesh[mid].insert(fid);
             }
-            let res = 
-                resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, rounding, pool);
+            let res = resolve_oriented_coplanar_group(op, &faces_by_mesh, &basis, rounding, pool);
 
             if !res.is_empty() {
                 let mut seam_vids_sorted = boundary_vertex_ids(&res);

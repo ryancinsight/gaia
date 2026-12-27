@@ -1,11 +1,11 @@
 //! 2-D plane basis projection and exact flat-plane detection.
 //!
-//! ## Algorithm — Exact Coplanar Plane Detection
+//! ## Algorithm — Coplanar Plane Detection
 //!
 //! 1. Pick a representative non-degenerate triangle `(a,b,c)` from `faces`.
-//! 2. Build a projection basis from `(a,b,c)` (`PlaneBasis::from_triangle`).
-//! 3. For every vertex `p` in every face, evaluate `orient3d(a,b,c,p)`.
-//! 4. Return `Some(basis)` iff all orientations are exactly `Sign::Zero`.
+//! 2. For every vertex `p` in every face, evaluate `orient3d(a,b,c,p)` within the
+//!    rounding of the corners ([`InputRounding::sides`]).
+//! 3. If all are zero, build a projection basis from the largest triangle.
 //!
 //! ## Theorem — Coplanarity Equivalence
 //!
@@ -18,10 +18,10 @@
 //! non-collinear, that span is a unique plane. Therefore all-zero determinants
 //! are equivalent to global coplanarity. ∎
 
+use crate::application::csg::input_rounding::InputRounding;
 use crate::application::csg::predicates3d::triangle_is_degenerate_exact;
-use crate::domain::core::scalar::{Point3r, Scalar};
+use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::normal::{newell_normal, triangle_area_normal};
-use crate::domain::topology::predicates::{orient3d, Sign};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
 use leto::geometry::{Point3, Vector3};
@@ -147,37 +147,36 @@ pub(crate) fn basis_of_largest(
     PlaneBasis::from_triangle(&a, &b, &c)
 }
 
-pub(crate) fn detect_flat_plane(faces: &[FaceData], pool: &VertexPool) -> Option<PlaneBasis> {
-    let mut basis: Option<PlaneBasis> = None;
-    let mut rep_tri: Option<(Point3r, Point3r, Point3r)> = None;
-    for face in faces {
-        let a = *pool.position(face.vertices[0]);
-        let b = *pool.position(face.vertices[1]);
-        let c = *pool.position(face.vertices[2]);
-        if triangle_is_degenerate_exact(&a, &b, &c) {
-            continue;
-        }
-        if let Some(b0) = PlaneBasis::from_triangle(&a, &b, &c) {
-            basis = Some(b0);
-            rep_tri = Some((a, b, c));
-            break;
-        }
+/// Projection basis of the plane that all `faces` lie in, or `None` if there is
+/// none.
+///
+/// Solids are left after their second or third face.
+pub(crate) fn detect_flat_plane<'a>(
+    faces: impl Iterator<Item = &'a FaceData> + Clone,
+    pool: &VertexPool,
+    rounding: InputRounding,
+) -> Option<PlaneBasis> {
+    let corners = |face: &FaceData| face.vertices.map(|vertex| pool.position(vertex));
+    let plane = faces.clone().map(corners).find(|&[a, b, c]| {
+        !triangle_is_degenerate_exact(a, b, c) && rounding.spans_plane([a, b, c])
+    })?;
+    let flat = faces.clone().all(|face| {
+        rounding
+            .sides(plane, corners(face))
+            .iter()
+            .all(|side| side.is_degenerate())
+    });
+    if flat {
+        basis_of_largest(faces.copied(), pool)
+    } else {
+        None
     }
-    let basis = basis?;
-    let (ra, rb, rc) = rep_tri?;
-    for face in faces {
-        for &vid in &face.vertices {
-            if orient3d(&ra, &rb, &rc, pool.position(vid)) != Sign::Zero {
-                return None;
-            }
-        }
-    }
-    Some(basis)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::core::scalar::Point3r;
     use crate::infrastructure::storage::face_store::FaceData;
 
     fn p(x: f64, y: f64, z: f64) -> Point3r {
@@ -198,7 +197,12 @@ mod tests {
             FaceData::untagged(v0, v1, v2),
             FaceData::untagged(v0, v2, v3),
         ];
-        assert!(detect_flat_plane(&faces, &pool).is_some());
+        assert!(detect_flat_plane(
+            faces.iter(),
+            &pool,
+            InputRounding::of_coordinates_up_to(1.0)
+        )
+        .is_some());
     }
 
     #[test]
@@ -215,7 +219,12 @@ mod tests {
             FaceData::untagged(v0, v1, v2),
             FaceData::untagged(v0, v2, v3),
         ];
-        assert!(detect_flat_plane(&faces, &pool).is_none());
+        assert!(detect_flat_plane(
+            faces.iter(),
+            &pool,
+            InputRounding::of_coordinates_up_to(1.0)
+        )
+        .is_none());
     }
 
     #[test]
@@ -232,7 +241,12 @@ mod tests {
             FaceData::untagged(v0, v1, v2), // degenerate
             FaceData::untagged(v0, v1, v3), // valid plane seed
         ];
-        assert!(detect_flat_plane(&faces, &pool).is_some());
+        assert!(detect_flat_plane(
+            faces.iter(),
+            &pool,
+            InputRounding::of_coordinates_up_to(1.0)
+        )
+        .is_some());
     }
 
     #[test]

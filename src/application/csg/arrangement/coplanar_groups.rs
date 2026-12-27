@@ -252,7 +252,7 @@ fn basis_from_group(
             return Some(basis);
         }
     }
-    crate::application::csg::coplanar::detect_flat_plane(cap_a, pool)
+    crate::application::csg::coplanar::detect_flat_plane(cap_a.iter(), pool, InputRounding::NONE)
 }
 
 #[cfg(test)]

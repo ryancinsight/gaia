@@ -2,6 +2,7 @@
 
 use super::boolean_csg::{csg_boolean, BooleanOp};
 use crate::application::csg::boolean::containment::{containment, Containment};
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -96,7 +97,10 @@ fn binary_disjoint_union_uses_concat_semantics() {
     let mut pool = VertexPool::for_csg();
     let left = make_cube(&mut pool, Point3r::new(-5.0, 0.0, 0.0), 1.0);
     let right = make_cube(&mut pool, Point3r::new(5.0, 0.0, 0.0), 1.0);
-    assert_eq!(containment(&left, &right, &pool), Containment::Disjoint);
+    assert_eq!(
+        containment(&left, &right, &pool, InputRounding::NONE),
+        Containment::Disjoint
+    );
 
     let result = csg_boolean(BooleanOp::Union, &[left.clone(), right.clone()], &mut pool)
         .expect("disjoint union should succeed");
@@ -108,7 +112,10 @@ fn binary_contained_intersection_returns_inner_faces() {
     let mut pool = VertexPool::for_csg();
     let outer = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 2.0);
     let inner = make_cube(&mut pool, Point3r::new(0.0, 0.0, 0.0), 0.5);
-    assert_eq!(containment(&outer, &inner, &pool), Containment::BInsideA);
+    assert_eq!(
+        containment(&outer, &inner, &pool, InputRounding::NONE),
+        Containment::BInsideA
+    );
 
     let result = csg_boolean(BooleanOp::Intersection, &[outer, inner.clone()], &mut pool)
         .expect("contained intersection should succeed");

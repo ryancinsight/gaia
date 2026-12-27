@@ -5,6 +5,7 @@ use crate::application::csg::boolean::normalization::{
     denormalize_result, normalization_transform, CoordinateTransform,
 };
 use crate::application::csg::boolean::BooleanOp;
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::VertexId;
 use crate::domain::mesh::IndexedMesh;
@@ -61,9 +62,8 @@ pub fn csg_boolean(
     let mut combined = VertexPool::for_csg_with_scale(1.0);
     let faces_a = remap_face_soup(mesh_a, transform, &mut combined);
     let faces_b = remap_face_soup(mesh_b, transform, &mut combined);
-    let is_coplanar = crate::application::csg::coplanar::detect_flat_plane(&faces_a, &combined)
-        .is_some()
-        && crate::application::csg::coplanar::detect_flat_plane(&faces_b, &combined).is_some();
+    let is_coplanar =
+        is_flat(&faces_a, &combined, rounding) && is_flat(&faces_b, &combined, rounding);
     let result_faces = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
         op,
         &[faces_a, faces_b],
@@ -192,9 +192,9 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
         .iter()
         .map(|mesh| remap_face_soup(mesh, transform, &mut combined))
         .collect();
-    let is_coplanar = face_soups.iter().all(|faces| {
-        crate::application::csg::coplanar::detect_flat_plane(faces, &combined).is_some()
-    });
+    let is_coplanar = face_soups
+        .iter()
+        .all(|faces| is_flat(faces, &combined, rounding));
     let result_faces = crate::application::csg::arrangement::boolean_csg::csg_boolean_unfinalized(
         op,
         &face_soups,
@@ -203,6 +203,11 @@ pub fn csg_boolean_nary(op: BooleanOp, meshes: &[IndexedMesh]) -> MeshResult<Ind
     )?;
     postprocess_boolean_mesh(&result_faces, &combined, is_coplanar)
         .map(|mesh| denormalize_result(mesh, transform, unit))
+}
+
+/// Whether the faces of an operand lie in one plane.
+fn is_flat(faces: &[FaceData], pool: &VertexPool, rounding: InputRounding) -> bool {
+    crate::application::csg::coplanar::detect_flat_plane(faces.iter(), pool, rounding).is_some()
 }
 
 /// Weld one operand's vertices into the shared Boolean pool, in the

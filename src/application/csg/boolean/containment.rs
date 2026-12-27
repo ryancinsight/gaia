@@ -33,6 +33,7 @@
 //! pipeline's Phase 2c detects coplanar cap-vs-wall triangle pairs and runs the
 //! 2-D Boolean subtraction, correctly producing annular rings for coplanar faces.
 
+use crate::application::csg::input_rounding::InputRounding;
 use crate::domain::core::scalar::Point3r;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -77,6 +78,7 @@ pub(crate) fn containment(
     faces_a: &[FaceData],
     faces_b: &[FaceData],
     pool: &VertexPool,
+    rounding: InputRounding,
 ) -> Containment {
     use crate::domain::geometry::aabb::Aabb;
 
@@ -103,15 +105,17 @@ pub(crate) fn containment(
         return Containment::Disjoint;
     };
 
-    if !aabb_a.intersects(&aabb_b) {
+    // Boxes that touch or are flush up to the rounding of their corners do so.
+    let (reach_a, reach_b) = (rounding.grow(aabb_a), rounding.grow(aabb_b));
+    if !reach_a.intersects(&aabb_b) {
         return Containment::Disjoint;
     }
 
     // Check strict AABB containment: if neither AABB is fully inside the other,
     // the two surfaces must geometrically intersect → use the intersecting-mesh pipeline.
     // `aabb_x.contains_point(min)` and `contains_point(max)` of the other covers all 8 corners.
-    let b_in_aabb_a = aabb_a.contains_point(&aabb_b.min) && aabb_a.contains_point(&aabb_b.max);
-    let a_in_aabb_b = aabb_b.contains_point(&aabb_a.min) && aabb_b.contains_point(&aabb_a.max);
+    let b_in_aabb_a = reach_a.contains_point(&aabb_b.min) && reach_a.contains_point(&aabb_b.max);
+    let a_in_aabb_b = reach_b.contains_point(&aabb_a.min) && reach_b.contains_point(&aabb_a.max);
 
     if !b_in_aabb_a && !a_in_aabb_b {
         // Partial AABB overlap → surfaces intersect → use the intersecting-mesh pipeline.
