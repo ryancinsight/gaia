@@ -25,6 +25,9 @@
 
 ### Changed
 
+- The faces of a Boolean in a plane that operands share are new triangles between
+  the outlines. Corners inside a flat part, such as the centre of a cap, are gone,
+  and the number of faces and vertices differs from before.
 - Requires Aequitas 0.14.1, the first with a unit for the foot of 3MF and DXF.
 - `CellQualityReport` has a new field, `folded_face_count`, and is
   `#[non_exhaustive]`: code outside the crate can no longer build one or match it
@@ -61,6 +64,33 @@
 
 ### Fixed
 
+- Booleans give the right volume where faces should be coplanar and are so only up
+  to the rounding of their corners. Two boxes multiplied by 0.1 could lose 11% of
+  their union, watertight, and of boxes turned by any angle every third union or
+  difference was wrong. The first stage that compares two faces took the exact sign
+  of a rounding error for a gap or a crossing. Whether two faces lie in one plane is
+  now decided there, once, and for all later stages: they do if moving the corners
+  by 64 units of rounding of the largest coordinate can make it so. Planes farther
+  apart than that, 14 fm at 1 m, stay apart, and the decision is the same in every
+  unit of length. Bounding boxes, operands within operands and flat operands follow
+  the same bound.
+  See [#425](https://github.com/ryancinsight/gaia/issues/425).
+- The faces that operands have in one plane are resolved by one triangulation of
+  their outlines, and a piece belongs to the result if the Boolean fills one side of
+  it and not the other. Pieces of a shared plane inside a third operand are gone:
+  the union of three overlapping boxes was wrong in two cases of three at any scale.
+  Triangles may leave a concave region between corners inside it, and overlapping
+  disks no longer lose up to 45% of their union. The pieces meet along whole edges,
+  so flush parts need no repair: subtracting a flush cylinder of 256 sides from a
+  cube takes 7 ms instead of 85 ms.
+  See [#303](https://github.com/ryancinsight/gaia/issues/303) and
+  [#420](https://github.com/ryancinsight/gaia/issues/420).
+- A solid may be cut along its own edges. An edge in the plane of a face was no
+  intersection, so an octahedron cut by a cube through its corners came back whole
+  and their intersection had no volume.
+- A cut that ends inside a face is always an edge of the pieces. Its line was left
+  out of the triangulation of the face, and a piece across it was kept or dropped as
+  a whole: one in twenty unions of two boxes at arbitrary angles was wrong.
 - `write_3mf` states the unit of the mesh in the `unit` attribute instead of
   `millimeter` for all. A channel of 1 mm, which is built in metres, came out as
   1 µm.

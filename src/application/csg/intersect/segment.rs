@@ -124,7 +124,13 @@ fn edge_crossings_interval(
         if signs[i].is_degenerate() {
             push((projs[i], *verts[i]));
         } else if !signs[j].is_degenerate() && signs[i] != signs[j] {
-            let t = (dists[i] / (dists[i] - dists[j])).clamp(0.0, 1.0);
+            // The signs are exact and the distances rounded, so these may even agree.
+            let across = dists[i] - dists[j];
+            let t = if across == 0.0 {
+                0.5
+            } else {
+                (dists[i] / across).clamp(0.0, 1.0)
+            };
             push((
                 projs[i] + (projs[j] - projs[i]) * t,
                 lerp(verts[i], verts[j], t),

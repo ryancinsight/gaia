@@ -71,11 +71,11 @@ fn build_seam_position_hash(
 }
 
 /// Inject snap segments into barrel rim faces so they are corefined at every
-/// seam vertex produced by `boolean_coplanar`.
+/// seam vertex produced by `boolean_in_plane`.
 ///
 /// ## Problem
 ///
-/// `boolean_coplanar` clips cap triangles against each other in 2-D, producing
+/// `boolean_in_plane` overlays the outlines of the caps in 2-D, producing
 /// NEW intersection vertices (e.g., where an A-cap interior edge crosses a B-cap
 /// interior edge).  These vertices appear on the *cap* side of the mesh but NOT
 /// on the adjacent barrel face's rim edge, creating T-junctions → boundary edges

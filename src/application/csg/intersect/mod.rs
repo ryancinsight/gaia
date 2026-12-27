@@ -161,8 +161,7 @@ mod tests {
     #[test]
     fn planes_apart_by_a_rounding_are_one_and_by_a_thousand_are_two() {
         let at = |z: f64| [[0.1, 0.1, z], [0.9, 0.1, z], [0.1, 0.9, z]];
-        let next = 0.4 + 0.30000000000000004;
-        assert_ne!(next, 0.7);
+        let next = 0.7_f64.next_up();
         assert!(matches!(meet(at(next), true), FaceContact::Coplanar));
         assert!(matches!(meet(at(next), false), FaceContact::Apart));
         assert!(matches!(meet(at(0.7 + 1e-12), true), FaceContact::Apart));

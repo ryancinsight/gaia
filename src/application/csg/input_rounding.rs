@@ -1,8 +1,8 @@
 //! What the rounding of the operands' coordinates can do to a plane.
 //!
-//! A corner that should be at `0.7` is stored as `0.7` by one operand and as
-//! `0.4 + 0.3 = 0.7000000000000001` by the other, and a rotated face does not
-//! hold its own four corners exactly. The predicates of
+//! A corner that should be at 0.7 is stored as `0.5 + 0.2` by one operand and as
+//! `0.4 + 3.0 * 0.1`, one unit in the last place more, by the other. A rotated face
+//! does not even hold its own four corners exactly. The predicates of
 //! [`crate::domain::geometry::predicates`] give the exact sign for the stored
 //! coordinates, which is then the sign of a rounding error.
 //!
@@ -14,14 +14,14 @@
 //!
 //! Such a relation is not transitive, so stages that each evaluate it may still
 //! disagree. The arrangement asks it once per pair of candidate faces, in
-//! [`super::intersect::exact::intersect_rounded_triangles`], and hands the
-//! answer on: faces found coplanar are resolved as one plane, whichever corner
-//! is tested against whichever face later.
+//! [`super::intersect::meet_rounded`], and hands the answer on: faces found
+//! coplanar are resolved as one plane, and no later stage tests them again.
 //!
 //! ## Reference
 //!
 //! - Guibas, Salesin & Stolfi (1989), *Epsilon geometry: building robust
-//!   algorithms from imprecise computations*, SoCG '89.
+//!   algorithms from imprecise computations*, 5th Symposium on Computational
+//!   Geometry.
 
 use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::aabb::Aabb;
@@ -44,7 +44,7 @@ impl InputRounding {
     ///
     /// `origin + width` with scaled operands takes three of half a unit, and a
     /// rigid motion eight per axis. 64 leaves room for a chain of such steps. The
-    /// bound at coordinates of 1 m is 14 fm, a hundred-thousandth of an atom.
+    /// bound at coordinates of 1 m is 14 fm, the size of an atomic nucleus.
     const ROUNDINGS: f64 = 64.0;
 
     /// The coordinates are meant as they are stored.
@@ -132,9 +132,9 @@ impl InputRounding {
     /// with the distance of `q` from the triangle: a small face says little about
     /// a point far away on its plane. ∎
     ///
-    /// Each area vector is at most `R²` long, where `R` is the longest of the
-    /// differences used, so `|D| > 4 δ R²` settles the sign without `G`. The
-    /// rounding of `D` itself is below `16 ε R³`.
+    /// With `R` the longest of `b − a`, `c − a` and `q − a`, three of the area vectors
+    /// are at most `R²` long and the last one `4 R²`, so `|D| > 8 δ R²` settles the
+    /// sign without `G`. The rounding of `D` itself is below `16 ε R³`.
     pub(crate) fn sides(self, plane: [&Point3r; 3], triangle: [&Point3r; 3]) -> [Orientation; 3] {
         let [a, b, c] = plane;
         let (ab, ac) = (b - a, c - a);
@@ -172,9 +172,7 @@ mod tests {
 
     #[test]
     fn a_corner_off_a_plane_by_a_rounding_is_on_it() {
-        // 0.4 + 0.3 is one unit in the last place above 0.7.
-        let (stored, meant) = (0.4 + 0.30000000000000004, 0.7);
-        assert_ne!(stored, meant);
+        let (stored, meant) = (0.7_f64.next_up(), 0.7);
         let (a, b, c) = (p(meant, 0.5, 0.4), p(meant, 0.9, 0.4), p(meant, 0.9, 0.9));
         let (q, above, below) = (
             p(stored, 0.7, 0.3),
@@ -206,9 +204,9 @@ mod tests {
             let plane = [0; 3].map(|_| p(unit(), unit(), 0.5));
             let near = [0; 3].map(|_| p(unit(), unit(), 0.5 + 4e-14 * (unit() - 0.5)));
             let sides = |factor: f64| {
-                let [a, b, c] = plane.map(|q| p(q.x * factor, q.y * factor, q.z * factor));
-                let [d, e, f] = near.map(|q| p(q.x * factor, q.y * factor, q.z * factor));
-                InputRounding::of_coordinates_up_to(factor).sides([&a, &b, &c], [&d, &e, &f])
+                let [plane, near] = [plane, near]
+                    .map(|triangle| triangle.map(|q| p(q.x * factor, q.y * factor, q.z * factor)));
+                InputRounding::of_coordinates_up_to(factor).sides(plane.each_ref(), near.each_ref())
             };
             let here = sides(1.0);
             for exponent in [-40, -3, 1, 40] {

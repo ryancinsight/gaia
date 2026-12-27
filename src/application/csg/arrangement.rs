@@ -64,13 +64,12 @@
 //! |-------|------------|---------------|
 //! | 1 Broad phase | O(n log n) | BVH build |
 //! | 2 Narrow phase | O(k) | k = intersecting pairs |
-//! | 2c Coplanar 2-D Boolean | O(m·p) | m A-tris, p B-tris per plane (*) |
+//! | 2c Coplanar 2-D Boolean | O(v log v + c·m) | v corners, c cells, m triangles per plane (*) |
 //! | 3 CDT corefine | O(s log s) per face | s = snap segments per face |
 //! | 4 GWN classify | O(f·n) | f fragments, n reference tris |
 //!
-//! (*) With AABB per-fragment pre-screening (Phase 2c `process_triangle`), the
-//! effective complexity for circular cross-sections is O(m + p) since each
-//! source fragment overlaps O(1) opposing sector triangles.
+//! (*) One triangulation of the `v` corners and crossings of the outlines, in
+//! `O(v log v)`, and one search among the triangles per cell.
 //!
 //! ## Formal Theorems
 //!
@@ -303,8 +302,8 @@ pub fn boolean_intersecting_arrangement(
     }
 
     // Ã¢â€â‚¬Ã¢â€â‚¬ Phase 2c: run 2-D Boolean on each coplanar plane group Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
-    // For each plane that has faces in BOTH A and B, run `boolean_coplanar`
-    // (exact 2-D Sutherland-Hodgman) on those face subsets.
+    // For each plane that has faces in BOTH A and B, run `boolean_in_plane`
+    // (one triangulation of all outlines) on those face subsets.
     // The resulting fragments are exact: boundary edges are computed as true
     // 2-D edge intersections rather than staircase approximations.
     //

@@ -4,7 +4,7 @@
 //!
 //! 1. Pick a representative non-degenerate triangle `(a,b,c)` from `faces`.
 //! 2. For every vertex `p` in every face, evaluate `orient3d(a,b,c,p)` within the
-//!    rounding of the corners ([`InputRounding::sides`]).
+//!    rounding of the corners (`InputRounding::sides`).
 //! 3. If all are zero, build a projection basis from the largest triangle.
 //!
 //! ## Theorem — Coplanarity Equivalence
@@ -193,7 +193,7 @@ mod tests {
         let v2 = pool.insert_unique(p(1.0, 1.0, 0.0), n);
         let v3 = pool.insert_unique(p(0.0, 1.0, 0.0), n);
 
-        let faces = vec![
+        let faces = [
             FaceData::untagged(v0, v1, v2),
             FaceData::untagged(v0, v2, v3),
         ];
@@ -215,7 +215,7 @@ mod tests {
         let v2 = pool.insert_unique(p(0.0, 1.0, 0.0), n);
         let v3 = pool.insert_unique(p(0.25, 0.25, 1.0e-12), n);
 
-        let faces = vec![
+        let faces = [
             FaceData::untagged(v0, v1, v2),
             FaceData::untagged(v0, v2, v3),
         ];
@@ -237,7 +237,7 @@ mod tests {
         let v2 = pool.insert_unique(p(2.0, 0.0, 0.0), n); // collinear with v0,v1
         let v3 = pool.insert_unique(p(0.0, 1.0, 0.0), n);
 
-        let faces = vec![
+        let faces = [
             FaceData::untagged(v0, v1, v2), // degenerate
             FaceData::untagged(v0, v1, v3), // valid plane seed
         ];

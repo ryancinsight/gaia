@@ -74,10 +74,12 @@ fn assert_conforming(faces: &[FaceData], pool: &VertexPool) {
         let [a, b, c] = face.vertices;
         for (from, to) in [(a, b), (b, c), (c, a)] {
             for &corner in &corners {
-                let [p, q, r] = [from, to, corner].map(|vertex| pool.position(vertex));
+                let [start, end, point] = [from, to, corner].map(|vertex| pool.position(vertex));
                 assert!(
-                    corner == from || corner == to || point_on_segment_exact(p, q, r).is_none(),
-                    "corner {r:?} lies on the side {p:?} to {q:?}"
+                    corner == from
+                        || corner == to
+                        || point_on_segment_exact(start, end, point).is_none(),
+                    "corner {point:?} lies on the side {start:?} to {end:?}"
                 );
             }
         }
@@ -282,8 +284,7 @@ fn sheets_that_face_each_other_cancel() {
 /// Two squares side by side whose common side is off by one rounding.
 #[test]
 fn outlines_that_differ_by_a_rounding_are_one_line() {
-    let at = 0.4 + 0.30000000000000004;
-    assert_ne!(at, 0.7);
+    let at = 0.7_f64.next_up();
     let left = [
         [[0.0, 0.0], [0.7, 0.0], [0.7, 1.0]],
         [[0.0, 0.0], [0.7, 1.0], [0.0, 1.0]],

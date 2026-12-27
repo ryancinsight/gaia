@@ -348,7 +348,7 @@ fn cube_cylinder_coplanar_intersection_is_watertight() {
     assert_3d_watertight(result);
 }
 
-// ── disk × disk (coplanar — 2-D Sutherland-Hodgman pipeline) ───────────────
+// ── disk × disk (coplanar — 2-D overlay) ──────────────────────────────────
 // Disk operands are open surfaces; the coplanar path produces an open
 // surface result.  Only assert the operation completes without error.
 

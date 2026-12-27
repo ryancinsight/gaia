@@ -108,7 +108,7 @@ fn corefine_face_steiner_guard_triggers_midpoint_fallback() {
     );
 }
 
-/// The cut from `q` to `r` ends inside the face at both ends, where the cuts of
+/// The cut `from` … `to` ends inside the face at both ends, where the cuts of
 /// other faces go on. Two more cuts have ends closer to its middle than its own are,
 /// so that a Delaunay triangulation of the points alone joins these ends across it.
 #[test]
@@ -119,9 +119,9 @@ fn a_cut_that_ends_inside_a_face_is_an_edge_of_the_pieces() {
     let up = Vector3r::new(0.0, 0.0, 1.0);
     let corners = [p(0.0, 0.0, 0.0), p(8.0, 0.0, 0.0), p(0.0, 8.0, 0.0)];
     let [a, b, c] = corners.map(|corner| pool.insert_or_weld(corner, up));
-    let (q, r) = (p(1.0, 2.0, 0.0), p(3.0, 2.0, 0.0));
+    let (from, to) = (p(1.0, 2.0, 0.0), p(3.0, 2.0, 0.0));
     let cuts = [
-        (q, r),
+        (from, to),
         (p(2.0, 2.2, 0.0), p(2.0, 2.6, 0.0)),
         (p(2.0, 1.8, 0.0), p(2.0, 1.4, 0.0)),
     ]
@@ -135,10 +135,10 @@ fn a_cut_that_ends_inside_a_face_is_an_edge_of_the_pieces() {
         &mut CorefinerScratch::new(),
     );
 
-    let [q, r] = [q, r].map(|end| pool.insert_or_weld(end, up));
+    let [from, to] = [from, to].map(|end| pool.insert_or_weld(end, up));
     let sharing = pieces
         .iter()
-        .filter(|piece| piece.vertices.contains(&q) && piece.vertices.contains(&r))
+        .filter(|piece| piece.vertices.contains(&from) && piece.vertices.contains(&to))
         .count();
     assert_eq!(sharing, 2, "one piece on each side of the cut");
 }
