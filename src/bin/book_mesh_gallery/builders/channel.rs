@@ -1,4 +1,4 @@
-use aequitas::systems::si::quantities::Length;
+use aequitas::systems::si::{quantities::Length, units::Meter};
 
 use gaia::application::channel::{
     BranchingMeshBuilder, ChannelPath, ChannelProfile, SerpentineMeshBuilder, SubstrateBuilder,
@@ -9,11 +9,13 @@ use gaia::domain::core::scalar::Point3r;
 use gaia::domain::mesh::IndexedMesh;
 use gaia::infrastructure::storage::face_store::FaceData;
 use gaia::infrastructure::storage::vertex_pool::VertexPool;
+use gaia::LengthUnit;
 
 use super::super::model::{BuildBlocker, GalleryResult, MeshCase};
 
 fn face_soup_mesh(faces: &[FaceData], pool: &VertexPool) -> IndexedMesh {
     let mut mesh = IndexedMesh::with_capacity(pool.len(), faces.len(), 0);
+    mesh.convert_to_length_unit(pool.length_unit());
     for (_, vertex) in pool.iter() {
         mesh.add_vertex_unique(vertex.position, vertex.normal);
     }
@@ -86,8 +88,8 @@ pub(crate) fn cases() -> GalleryResult<(Vec<MeshCase>, Vec<BuildBlocker>)> {
         slug: "substrate",
         title: "Millifluidic substrate",
         source: "src/application/channel/substrate.rs",
-        parameters: "width=0.04, depth=0.03, height=0.004",
-        mesh: SubstrateBuilder::new(0.04, 0.03, 0.004).build_indexed()?,
+        parameters: "width=40 mm, depth=30 mm, height=4 mm",
+        mesh: SubstrateBuilder::new(40.0, 30.0, 4.0).build_indexed()?,
     });
 
     let path = ChannelPath::new(vec![
@@ -102,7 +104,9 @@ pub(crate) fn cases() -> GalleryResult<(Vec<MeshCase>, Vec<BuildBlocker>)> {
         corner_radius: Length::from_base(0.0005),
         corner_segments: 3,
     };
+    // The waypoints above are metres.
     let mut pool = VertexPool::default_millifluidic();
+    pool.convert_to_length_unit(LengthUnit::of::<Meter>());
     let faces = SweepMesher::new().sweep(&profile, &path, &mut pool, RegionId::from_usize(0));
     cases.push(MeshCase {
         slug: "profile-sweep",

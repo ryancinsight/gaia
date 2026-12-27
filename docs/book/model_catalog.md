@@ -54,7 +54,7 @@ For cross-repo visual QA, review these SVGs in Metis viewers and use RITK snapsh
 | `branching-trifurcation` | ![Branching trifurcation](figures/models/channel/branching-trifurcation.svg) | trifurcation, diameter=0.004, lengths=0.02, angle=0.5, resolution=6 | 909 | 1814 | 0 | `src/application/channel/branching.rs` |
 | `serpentine-channel` | ![Serpentine channel](figures/models/channel/serpentine-channel.svg) | diameter=0.002, amplitude=0.004, wavelength=0.01, periods=2, resolution=(12,4) | 386 | 768 | 0 | `src/application/channel/serpentine.rs` |
 | `venturi-channel` | ![Venturi channel](figures/models/channel/venturi-channel.svg) | diameters=(0.01,0.004), lengths=(0.02,0.04,0.01,0.06,0.02), resolution=(8,4) | 130 | 256 | 0 | `src/application/channel/venturi.rs` |
-| `substrate` | ![Millifluidic substrate](figures/models/channel/substrate.svg) | width=0.04, depth=0.03, height=0.004 | 8 | 12 | 0 | `src/application/channel/substrate.rs` |
+| `substrate` | ![Millifluidic substrate](figures/models/channel/substrate.svg) | width=40 mm, depth=30 mm, height=4 mm | 8 | 12 | 0 | `src/application/channel/substrate.rs` |
 | `profile-sweep` | ![Profile sweep](figures/models/channel/profile-sweep.svg) | rounded rectangular profile, four centerline waypoints | 66 | 128 | 0 | `src/application/channel/sweep.rs` |
 
 ## Topology and volume families
