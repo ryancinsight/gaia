@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `SpatialHashGrid::query_radius`, `query_radius_to` and `query_nearest` find every
+  point within the radius. They searched the 27 cells around the query only, so a
+  radius larger than the cell size missed points further away. They now visit the
+  cells the radius covers, at most 8 for a radius under half a cell, and the
+  occupied cells when that is fewer.
+- `CapsuleSdf` with coincident ends is a sphere. It divided zero by zero and gave
+  NaN at every point.
+
 ## [0.14.1] - 2026-12-27
 
 `gaia-mesh` 0.14.1. Boolean results change where 0.14.0 gave wrong ones, and the
