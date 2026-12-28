@@ -8,6 +8,12 @@
   segments, by `1 / cos(half the bend)` along the turn, so the channel keeps its
   width. The ring was the unscaled profile, so the walls pinched in at every bend:
   a channel at a right angle was 0.71 of its width there (#453).
+- `SerpentineMeshBuilder` puts each ring across the path instead of in a plane of
+  constant z, so the channel keeps its diameter where the path climbs. It was
+  `diameter / sqrt(1 + slope²)` across there, 46 % narrow at the steepest point of
+  a 2 mm channel with a 5 mm amplitude and 20 mm wavelength. Wall normals point
+  away from the path. The inlet and outlet still lie on z = 0 and z = length, as
+  the cut of the tube by those planes (#451).
 - `VenturiMeshBuilder` puts rings at the ends of the inlet, throat and divergent
   cone as well as at its even steps, so a throat shorter than the ring spacing keeps
   its diameter and the cone angles are those asked for. Wall normals on the cones
