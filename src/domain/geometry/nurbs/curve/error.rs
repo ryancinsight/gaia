@@ -20,6 +20,15 @@ pub enum CurveError {
         /// Number of knots expected (`n + p + 2`).
         expected: usize,
     },
+    /// Fewer than `degree + 1` control points: no parameter has `degree + 1`
+    /// basis functions to act on it.
+    #[error("{got} control points; degree needs {required}")]
+    TooFewControlPoints {
+        /// Number of control points provided.
+        got: usize,
+        /// `degree + 1`.
+        required: usize,
+    },
     /// Degree is zero — undefined for B-splines.
     #[error("degree must be ≥ 1")]
     ZeroDegree,

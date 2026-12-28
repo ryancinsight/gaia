@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- NURBS curves and surfaces with a knot vector that is not clamped are evaluated on
+  `[ξₚ, ξₙ₊₁]`, where they are defined. `domain()` returned the whole knot range, and
+  evaluating at its ends panicked on an index underflow or looped forever, so
+  `sample_uniform`, `aabb` and tessellation of such a curve never returned.
+  `KnotVector::active_domain` and `find_active_span` give that range and its spans.
+- A curve or surface with no more control points than its degree is an error,
+  `TooFewControlPoints`, from `new` and `clamped`. `BSplineSurface::clamped`
+  panicked, and `new` built a spline whose evaluation panicked. The new error
+  variants change the public enums `CurveError` and `SurfaceError`.
+
 ## [0.14.1] - 2026-12-27
 
 `gaia-mesh` 0.14.1. Boolean results change where 0.14.0 gave wrong ones, and the

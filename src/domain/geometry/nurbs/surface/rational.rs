@@ -100,7 +100,12 @@ impl<T: Scalar> NurbsSurface<T> {
     /// Parameter domain `((u_min, u_max), (v_min, v_max))`.
     #[must_use]
     pub fn domain(&self) -> ((T, T), (T, T)) {
-        (self.knots_u.domain(), self.knots_v.domain())
+        let n_u = self.control_grid.n_cols() - 1; // u = cols
+        let n_v = self.control_grid.n_rows() - 1; // v = rows
+        (
+            self.knots_u.active_domain(n_u, self.degree_u),
+            self.knots_v.active_domain(n_v, self.degree_v),
+        )
     }
 
     /// Evaluate the NURBS surface at `(u, v)`.
@@ -125,8 +130,8 @@ impl<T: Scalar> NurbsSurface<T> {
     pub fn point_and_derivs(&self, u: T, v: T) -> (Point3<T>, Vector3<T>, Vector3<T>) {
         let n_u = self.control_grid.n_cols() - 1; // u = cols
         let n_v = self.control_grid.n_rows() - 1; // v = rows
-        let su = self.knots_u.find_span(u, n_u);
-        let sv = self.knots_v.find_span(v, n_v);
+        let su = self.knots_u.find_active_span(u, n_u, self.degree_u);
+        let sv = self.knots_v.find_active_span(v, n_v, self.degree_v);
         let zero = <T as NumericElement>::ZERO;
         let mut bu_buf = [zero; 9];
         let mut dbu_buf = [zero; 9];
@@ -236,8 +241,8 @@ impl<T: Scalar> NurbsSurface<T> {
     fn rational_point(&self, u: T, v: T) -> Point3<T> {
         let n_u = self.control_grid.n_cols() - 1; // u = cols
         let n_v = self.control_grid.n_rows() - 1; // v = rows
-        let su = self.knots_u.find_span(u, n_u);
-        let sv = self.knots_v.find_span(v, n_v);
+        let su = self.knots_u.find_active_span(u, n_u, self.degree_u);
+        let sv = self.knots_v.find_active_span(v, n_v, self.degree_v);
         let zero = <T as NumericElement>::ZERO;
         let mut bu_buf = [zero; 9];
         let mut bv_buf = [zero; 9];
