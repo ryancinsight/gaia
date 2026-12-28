@@ -17,8 +17,8 @@
 //!
 //! ```text
 //! ∂F/∂x = k·(cos(kx)·cos(ky) − sin(kz)·sin(kx))
-//! ∂F/∂y = k·(−sin(kx)·sin(ky) + cos(ky)·cos(kz) − sin(ky)·cos(kx))
-//! ∂F/∂z = k·(−sin(ky)·sin(kz) + cos(kz)·cos(kx) − sin(kz)·cos(ky))  ← corrected
+//! ∂F/∂y = k·(cos(ky)·cos(kz) − sin(kx)·sin(ky))
+//! ∂F/∂z = k·(cos(kz)·cos(kx) − sin(ky)·sin(kz))
 //! ```
 
 use super::{KernelTpms, Tpms};
@@ -44,8 +44,8 @@ impl KernelTpms for Gyroid {
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
 
         let gx = k * (cx * cy - sz * sx);
-        let gy = k * (-sx * sy + cy * cz - sy * cx);
-        let gz = k * (-sy * sz + cz * cx - sz * cy);
+        let gy = k * (cy * cz - sx * sy);
+        let gz = k * (cz * cx - sy * sz);
 
         let len = (gx * gx + gy * gy + gz * gz).sqrt();
         if len > 1e-20 {

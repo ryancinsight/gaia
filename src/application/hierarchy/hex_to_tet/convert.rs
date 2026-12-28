@@ -76,10 +76,22 @@ impl HexToTetConverter {
 
                     let mut decomposed = false;
 
-                    // Prefer recovered topological ordering to avoid decomposition
-                    // bias from incidental face/vertex iteration order.
-                    if let Some(recovered_order) =
-                        Self::recover_hex_vertex_order(c, mesh, volume_tol)
+                    // Keep the cell's own face triangles where a corner allows it,
+                    // so neighbouring cells share their faces.
+                    if let Some(tets) =
+                        Self::face_conforming_cone(c, mesh, &hex_vertices, volume_tol)
+                    {
+                        for nodes in tets {
+                            Self::add_tet(&mut new_mesh, &mut face_map, nodes);
+                        }
+                        decomposed = true;
+                    }
+
+                    // Otherwise prefer recovered topological ordering to avoid
+                    // decomposition bias from incidental face/vertex iteration order.
+                    if !decomposed
+                        && let Some(recovered_order) =
+                            Self::recover_hex_vertex_order(c, mesh, volume_tol)
                         && let Some((tets, _)) =
                             Self::select_hex_decomposition(mesh, recovered_order, volume_tol)
                     {
@@ -140,6 +152,69 @@ impl HexToTetConverter {
         }
 
         new_mesh
+    }
+
+    /// Six tetrahedra that keep the hexahedron's own face triangles, or
+    /// `None` if no corner allows that.
+    ///
+    /// A hexahedron is given by twelve triangles, two per side, and its
+    /// neighbour holds the same two on a shared side. A decomposition that
+    /// splits a side along the other diagonal leaves a crack there: the
+    /// triangles of the two cells overlap without sharing an edge.
+    ///
+    /// The cone from a corner `v` over every triangle that does not hold `v`
+    /// keeps all twelve. A triangle that does not hold `v` but lies on a side
+    /// through `v` gives a flat cone, so `v` qualifies only if the diagonals
+    /// of its three sides pass through it. The remaining six triangles, two
+    /// on each far side, give six tetrahedra that fill a convex cell. Of the
+    /// corners that qualify, the one whose smallest tetrahedron is largest is
+    /// taken.
+    fn face_conforming_cone<T: Scalar>(
+        cell: &Cell,
+        mesh: &IndexedMesh<T>,
+        vertices: &[VertexId; 8],
+        volume_tol: T,
+    ) -> Option<[[VertexId; 4]; HEX_MAX_TETRAHEDRA]> {
+        const HEX_TRIANGLES: usize = 12;
+        if cell.faces.len() != HEX_TRIANGLES {
+            return None;
+        }
+        let triangles: [[VertexId; 3]; HEX_TRIANGLES] = core::array::from_fn(|index| {
+            mesh.faces
+                .get(FaceId::from_usize(cell.faces[index]))
+                .vertices
+        });
+        let mut best: Option<([[VertexId; 4]; HEX_MAX_TETRAHEDRA], T)> = None;
+        'apex: for &apex in vertices {
+            let mut tets = [[apex; 4]; HEX_MAX_TETRAHEDRA];
+            let mut count = 0;
+            let mut smallest: Option<T> = None;
+            for triangle in &triangles {
+                if triangle.contains(&apex) {
+                    continue;
+                }
+                let Some(slot) = tets.get_mut(count) else {
+                    continue 'apex;
+                };
+                let nodes = [apex, triangle[0], triangle[1], triangle[2]];
+                let Some(six_v) = Self::tet_six_volume_if_valid(mesh, nodes, volume_tol) else {
+                    continue 'apex;
+                };
+                *slot = nodes;
+                count += 1;
+                smallest = Some(smallest.map_or(six_v, |v| v.min_scalar(six_v)));
+            }
+            if count != HEX_MAX_TETRAHEDRA {
+                continue;
+            }
+            let Some(smallest) = smallest else {
+                continue;
+            };
+            if best.as_ref().is_none_or(|(_, quality)| smallest > *quality) {
+                best = Some((tets, smallest));
+            }
+        }
+        best.map(|(tets, _)| tets)
     }
 
     pub(super) fn collect_unique_hex_vertices(

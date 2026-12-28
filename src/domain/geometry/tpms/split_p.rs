@@ -36,22 +36,22 @@
 //!
 //! ```text
 //! ∂F/∂x = c·(2k·cos(2kx)·sin(kz)·cos(ky)
-//!             + k·sin(2ky)·sin(kx)·cos(kz)   ← wait, d(sin(kx))/dx = k·cos(kx)
+//!             + k·sin(2ky)·cos(kx)·cos(kz)
 //!             − k·sin(2kz)·sin(ky)·sin(kx))
 //!         − d·(−2k·sin(2kx)·cos(2ky) − 2k·sin(2kx)·cos(2kz))
-//!         − e·(2k·sin(2kx))
+//!         + e·(2k·sin(2kx))
 //!
 //! ∂F/∂y = c·(−k·sin(2kx)·sin(kz)·sin(ky)
 //!              + 2k·cos(2ky)·sin(kx)·cos(kz)
 //!              + k·sin(2kz)·cos(ky)·cos(kx))
 //!         − d·(−2k·cos(2kx)·sin(2ky) − 2k·sin(2ky)·cos(2kz))
-//!         − e·(2k·sin(2ky))
+//!         + e·(2k·sin(2ky))
 //!
-//! ∂F/∂z = c·(k·sin(2kx)·cos(kz)·cos(ky)    ← d/dz [sin(kz)] = k·cos(kz)
+//! ∂F/∂z = c·(k·sin(2kx)·cos(kz)·cos(ky)
 //!             − k·sin(2ky)·sin(kx)·sin(kz)
 //!             + 2k·cos(2kz)·sin(ky)·cos(kx))
 //!         − d·(−2k·cos(2ky)·sin(2kz) − 2k·cos(2kx)·sin(2kz))
-//!         − e·(2k·sin(2kz))
+//!         + e·(2k·sin(2kz))
 //! ```
 //!
 //! ## References
@@ -78,13 +78,12 @@ impl KernelTpms for SplitP {
     /// `(1.1, 0.2, 0.4)`.
     #[inline]
     fn field_mm(&self, x: f64, y: f64, z: f64, k: f64) -> f64 {
-        let (sx, _cx) = ((k * x).sin(), (k * x).cos());
+        let (sx, cx) = ((k * x).sin(), (k * x).cos());
         let (sy, cy) = ((k * y).sin(), (k * y).cos());
         let (sz, cz) = ((k * z).sin(), (k * z).cos());
         let (s2x, c2x) = ((2.0 * k * x).sin(), (2.0 * k * x).cos());
         let (s2y, c2y) = ((2.0 * k * y).sin(), (2.0 * k * y).cos());
         let (s2z, c2z) = ((2.0 * k * z).sin(), (2.0 * k * z).cos());
-        let cx: f64 = (k * x).cos();
 
         // Triple-product terms
         let pos = 1.1 * (s2x * sz * cy + s2y * sx * cz + s2z * sy * cx);
@@ -109,17 +108,17 @@ impl KernelTpms for SplitP {
         // ∂F/∂x
         let gx = 1.1 * k * (2.0 * c2x * sz * cy + s2y * cx * cz - s2z * sy * sx)
             - 0.2 * k * (-2.0 * s2x * c2y - 2.0 * s2x * c2z)
-            - 0.4 * k * 2.0 * s2x;
+            + 0.4 * k * 2.0 * s2x;
 
         // ∂F/∂y
         let gy = 1.1 * k * (-s2x * sz * sy + 2.0 * c2y * sx * cz + s2z * cy * cx)
             - 0.2 * k * (-2.0 * c2x * s2y - 2.0 * s2y * c2z)
-            - 0.4 * k * 2.0 * s2y;
+            + 0.4 * k * 2.0 * s2y;
 
         // ∂F/∂z
         let gz = 1.1 * k * (s2x * cz * cy - s2y * sx * sz + 2.0 * c2z * sy * cx)
             - 0.2 * k * (-2.0 * c2y * s2z - 2.0 * c2x * s2z)
-            - 0.4 * k * 2.0 * s2z;
+            + 0.4 * k * 2.0 * s2z;
 
         let len = (gx * gx + gy * gy + gz * gz).sqrt();
         if len > 1e-20 {

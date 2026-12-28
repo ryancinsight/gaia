@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The vertex normals of Gyroid and Split P meshes point along the gradient of their
+  field. The Gyroid's y and z derivatives had an extra term each, and the last term
+  of each Split P derivative had the wrong sign. On the surface, Gyroid normals were
+  off by 19° at the median and up to 41°, Split P normals by 52° at the median and
+  some pointed the opposite way.
+  A test now compares every TPMS gradient with central differences of its field.
+- `HexToTetConverter` gives a conforming mesh: neighbouring tetrahedra share whole
+  faces. Each cell was split into five tetrahedra along diagonals of its own choice,
+  which cut every side it shares with a neighbour along the other diagonal, so a
+  2 × 2 × 2 grid had 80 boundary triangles instead of 48. A cell is now split into
+  six tetrahedra that keep the triangles its sides are given in, from a corner
+  through which the diagonals of its three sides pass. Cells with no such corner
+  are split as before.
+
 ## [0.14.1] - 2026-12-27
 
 `gaia-mesh` 0.14.1. Boolean results change where 0.14.0 gave wrong ones, and the
