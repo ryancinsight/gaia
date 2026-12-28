@@ -221,3 +221,59 @@ pub fn build_tpms_sphere<S: Tpms>(
 
     Ok(mesh)
 }
+
+#[cfg(test)]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "coordinate and wavenumber names of the field formulas"
+)]
+mod gradient_tests {
+    use super::*;
+    use std::f64::consts::TAU;
+
+    /// Central-difference gradient of the raw field, normalised.
+    fn fd_normal<S: KernelTpms>(s: &S, x: f64, y: f64, z: f64, k: f64) -> Vector3r {
+        let h = 1e-6;
+        let gx = (s.field_mm(x + h, y, z, k) - s.field_mm(x - h, y, z, k)) / (2.0 * h);
+        let gy = (s.field_mm(x, y + h, z, k) - s.field_mm(x, y - h, z, k)) / (2.0 * h);
+        let gz = (s.field_mm(x, y, z + h, k) - s.field_mm(x, y, z - h, k)) / (2.0 * h);
+        let len = (gx * gx + gy * gy + gz * gz).sqrt();
+        Vector3r::new(gx / len, gy / len, gz / len)
+    }
+
+    fn check<S: KernelTpms>(name: &str, s: &S) {
+        let k = TAU / 2.5;
+        for i in 0..7 {
+            for j in 0..7 {
+                for l in 0..7 {
+                    let (x, y, z) = (
+                        0.137 + 0.31 * f64::from(i),
+                        0.271 + 0.29 * f64::from(j),
+                        0.053 + 0.37 * f64::from(l),
+                    );
+                    let a = s.gradient_mm(x, y, z, k);
+                    let b = fd_normal(s, x, y, z, k);
+                    let err = (a - b).norm();
+                    assert!(
+                        err < 1e-6,
+                        "{name} gradient at ({x},{y},{z}): {a:?} vs FD {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Every analytic gradient is the normalised derivative of its own field.
+    #[test]
+    fn analytic_gradients_match_central_differences() {
+        check("Gyroid", &Gyroid);
+        check("SchwarzP", &SchwarzP);
+        check("SchwarzD", &SchwarzD);
+        check("Neovius", &Neovius);
+        check("Lidinoid", &Lidinoid);
+        check("Iwp", &Iwp);
+        check("SplitP", &SplitP);
+        check("Frd", &Frd);
+        check("FischerKochCY", &FischerKochCY);
+    }
+}
