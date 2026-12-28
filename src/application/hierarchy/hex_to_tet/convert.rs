@@ -87,6 +87,18 @@ impl HexToTetConverter {
                         decomposed = true;
                     }
 
+                    // Otherwise cone the same triangles from the centroid.
+                    if !decomposed {
+                        decomposed = Self::centroid_cone(
+                            c,
+                            mesh,
+                            &mut new_mesh,
+                            &mut face_map,
+                            &hex_vertices,
+                            volume_tol,
+                        );
+                    }
+
                     // Otherwise prefer recovered topological ordering to avoid
                     // decomposition bias from incidental face/vertex iteration order.
                     if !decomposed
@@ -215,6 +227,72 @@ impl HexToTetConverter {
             }
         }
         best.map(|(tets, _)| tets)
+    }
+
+    /// Twelve tetrahedra from the centroid to the cell's twelve triangles,
+    /// added to `new_mesh`, or `false` with nothing added if one would be
+    /// flat or inverted.
+    ///
+    /// For a cell whose side diagonals leave no corner with all three (see
+    /// [`Self::face_conforming_cone`]), the five- and six-tetrahedron patterns
+    /// cut some side along the other diagonal and leave a crack. The cone
+    /// from an added centroid keeps every given triangle, and fills any cell
+    /// that is star-shaped from its centroid, which includes every convex
+    /// one.
+    fn centroid_cone<T: Scalar>(
+        cell: &Cell,
+        mesh: &IndexedMesh<T>,
+        new_mesh: &mut IndexedMesh<T>,
+        face_map: &mut HashMap<TriKey, FaceId>,
+        vertices: &[VertexId; 8],
+        volume_tol: T,
+    ) -> bool {
+        const HEX_TRIANGLES: usize = 12;
+        if cell.faces.len() != HEX_TRIANGLES {
+            return false;
+        }
+        let eighth = <T as Scalar>::from_f64(0.125);
+        let centroid = vertices
+            .iter()
+            .fold(leto::geometry::Vector3::<T>::zeros(), |sum, &vertex| {
+                sum + *mesh.vertices.position(vertex).coords()
+            })
+            * eighth;
+        let triangles: [[VertexId; 3]; HEX_TRIANGLES] = core::array::from_fn(|index| {
+            mesh.faces
+                .get(FaceId::from_usize(cell.faces[index]))
+                .vertices
+        });
+        // The centroid must lie strictly on the cell's side of every
+        // triangle: the side its corners lie on, whichever way the triangle
+        // is wound. The sum of the corners' cone volumes gives that side.
+        for triangle in &triangles {
+            let [a, b, c] = triangle.map(|vertex| *mesh.vertices.position(vertex).coords());
+            let normal = (b - a).cross(c - a);
+            let six_v = normal.dot(centroid - a);
+            let inner = vertices
+                .iter()
+                .fold(<T as eunomia::NumericElement>::ZERO, |sum, &v| {
+                    sum + normal.dot(*mesh.vertices.position(v).coords() - a)
+                });
+            let zero = <T as eunomia::NumericElement>::ZERO;
+            if eunomia::NumericElement::abs(six_v) <= volume_tol || (six_v > zero) != (inner > zero)
+            {
+                return false;
+            }
+        }
+        let apex = new_mesh.add_vertex_unique(
+            leto::geometry::Point3::from_coords(centroid),
+            leto::geometry::Vector3::zeros(),
+        );
+        for triangle in triangles {
+            Self::add_tet(
+                new_mesh,
+                face_map,
+                [apex, triangle[0], triangle[1], triangle[2]],
+            );
+        }
+        true
     }
 
     pub(super) fn collect_unique_hex_vertices(
