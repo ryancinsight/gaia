@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `SweepMesher` stretches the ring at a bend of the path into the miter of its two
+  segments, by `1 / cos(half the bend)` along the turn, so the channel keeps its
+  width. The ring was the unscaled profile, so the walls pinched in at every bend:
+  a channel at a right angle was 0.71 of its width there (#453).
 - `VenturiMeshBuilder` puts rings at the ends of the inlet, throat and divergent
   cone as well as at its even steps, so a throat shorter than the ring spacing keeps
   its diameter and the cone angles are those asked for. Wall normals on the cones
