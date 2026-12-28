@@ -3,7 +3,42 @@
 use crate::domain::core::scalar::Scalar;
 use hashbrown::HashMap;
 use leto::geometry::Point3;
-use rand::{rngs::StdRng, seq::SliceRandom, RngExt, SeedableRng};
+use tyche_core::sampling::{Counter, Seed, SplitMix64, UserDomain};
+
+type LatticeSeedDomain = UserDomain<0x4741_4941_4C41_5454>; // "GAIALATT"
+
+struct LatticeRng {
+    seed: Seed,
+    draw: u64,
+}
+
+impl LatticeRng {
+    const fn new(seed: u64) -> Self {
+        Self {
+            seed: Seed::new(seed),
+            draw: 0,
+        }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let word = Counter::<LatticeSeedDomain, SplitMix64>::word(self.seed, self.draw, 0);
+        self.draw = self.draw.wrapping_add(1);
+        word
+    }
+
+    fn shuffle<U>(&mut self, slice: &mut [U]) {
+        for i in (1..slice.len()).rev() {
+            let j = usize::try_from(self.next_u64() % ((i + 1) as u64)).unwrap_or(0);
+            slice.swap(i, j);
+        }
+    }
+
+    fn unit_signed(&mut self) -> f64 {
+        let u = Counter::<LatticeSeedDomain, SplitMix64>::unit::<f64>(self.seed, self.draw, 0);
+        self.draw = self.draw.wrapping_add(1);
+        2.0 * u - 1.0
+    }
+}
 
 use super::truncate_floor_to_int;
 
@@ -83,7 +118,7 @@ pub(super) fn weld_and_order_points<T: Scalar>(mut points: Vec<Point3<T>>, h: T)
     weld_points(&mut points, h);
 
     let unique_count = points.len();
-    let mut rng = StdRng::seed_from_u64(deterministic_point_seed(&points, h));
+    let mut rng = LatticeRng::new(deterministic_point_seed(&points, h));
     let macro_h = eunomia::NumericElement::to_f64(T::from_int(5) * h);
     let mut blocks: HashMap<[isize; 3], Vec<Point3<T>>> =
         HashMap::with_capacity((unique_count / 32).max(16));
@@ -96,19 +131,19 @@ pub(super) fn weld_and_order_points<T: Scalar>(mut points: Vec<Point3<T>>, h: T)
 
     let mut block_list: Vec<_> = blocks.into_iter().collect();
     block_list.sort_unstable_by_key(|(key, _)| *key);
-    block_list.shuffle(&mut rng);
+    rng.shuffle(&mut block_list);
 
     let mut ordered_points = Vec::with_capacity(unique_count);
     for (_, mut block) in block_list {
-        block.shuffle(&mut rng);
+        rng.shuffle(&mut block);
         ordered_points.extend(block);
     }
 
     let jitter_magnitude = <T as Scalar>::from_f64(1e-7) * h;
     for p in &mut ordered_points {
-        p.x += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
-        p.y += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
-        p.z += <T as Scalar>::from_f64(rng.random_range(-1.0..1.0)) * jitter_magnitude;
+        p.x += <T as Scalar>::from_f64(rng.unit_signed()) * jitter_magnitude;
+        p.y += <T as Scalar>::from_f64(rng.unit_signed()) * jitter_magnitude;
+        p.z += <T as Scalar>::from_f64(rng.unit_signed()) * jitter_magnitude;
     }
 
     ordered_points

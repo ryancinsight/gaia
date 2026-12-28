@@ -88,8 +88,8 @@ gaia-cartesian = { version = "0.6.1", path = "crates/gaia-cartesian" }
 # Logging
 tracing = "0.1.45"
 
-# Randomness
-rand = { version = "0.10.5", default-features = false, features = ["std_rng"] }
+# Deterministic PRNG
+tyche-core = { version = "0.7.14", default-features = false }
 
 # Concurrency and Allocator Integrations
 # Every provider resolves from crates.io so the published manifest is the one CI
@@ -99,6 +99,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", default-features
 moirai = { package = "moirai-runtime", version = "0.12.1", default-features = false, features = ["parallel"] }
 
 [dev-dependencies]
+rand = { version = "0.10.5", default-features = false, features = ["std_rng"] }
 proptest = "1.12.0"
 criterion = "0.8.2"
 mnemosyne = { package = "mnemosyne-memory", version = "0.11.0", default-features = false }
