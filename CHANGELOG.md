@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `VenturiMeshBuilder` puts rings at the ends of the inlet, throat and divergent
+  cone as well as at its even steps, so a throat shorter than the ring spacing keeps
+  its diameter and the cone angles are those asked for. Wall normals on the cones
+  tilt with the wall instead of pointing straight out from the axis (#449).
 - `BowyerWatson3D` keeps the convex hull of its points. Tetrahedra with a corner of
   the enclosing tetrahedron are dropped at the end, and with those corners 5 box
   sizes away, flat tetrahedra on the hull went with them: 1000 uniform points lost
@@ -15,7 +19,6 @@
   sides along the other diagonal, leaving a crack against its neighbour. It is now
   split into twelve tetrahedra from a vertex added at its centroid.
   See [#447](https://github.com/ryancinsight/gaia/issues/447).
-
 - `SpatialHashGrid::query_radius`, `query_radius_to` and `query_nearest` find every
   point within the radius. They searched the 27 cells around the query only, so a
   radius larger than the cell size missed points further away. They now visit the
