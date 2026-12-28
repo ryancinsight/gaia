@@ -115,6 +115,14 @@ impl SerpentineMeshBuilder {
     }
 }
 
+/// A point of the path with the unit direction across it in the y-z plane.
+struct Station {
+    y: f64,
+    z: f64,
+    across_y: f64,
+    across_z: f64,
+}
+
 fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, BuildError> {
     require_positive(
         "serpentine",
@@ -148,11 +156,27 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, Bu
     // Every vertex below is its own, so none is welded: channels of any size keep
     // their rings.
     let mut mesh = IndexedMesh::with_length_unit(LengthUnit::METRE);
-    let spine: Vec<(f64, f64, f64)> = (0..n_ax)
+    // Each ring lies in the plane across the path, so the channel keeps its
+    // diameter where the path climbs. The path y = A sin(2 pi z / wavelength) has
+    // the tangent (0, A cos, wavelength / 2 pi) up to scale; `across` is that
+    // turned a quarter in the y-z plane, and x is across the path everywhere.
+    let spine: Vec<Station> = (0..n_ax)
         .map(|i| {
             let z = proportion(total_len, f64::from_count(i), f64::from_count(n_ax - 1));
-            let y = b.amplitude * proportion(std::f64::consts::TAU, z, b.wavelength).sin();
-            (0.0, y, z)
+            let (sin_p, cos_p) = proportion(std::f64::consts::TAU, z, b.wavelength).sin_cos();
+            let (run, rise) = (b.wavelength / std::f64::consts::TAU, b.amplitude * cos_p);
+            let length = run.hypot(rise);
+            let (across_y, across_z) = if length > 0.0 {
+                (run / length, -rise / length)
+            } else {
+                (1.0, 0.0)
+            };
+            Station {
+                y: b.amplitude * sin_p,
+                z,
+                across_y,
+                across_z,
+            }
         })
         .collect();
 
@@ -160,13 +184,26 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, Bu
         Vec::with_capacity(n_ax * n_ang);
     let mut ring_offsets: Vec<usize> = Vec::with_capacity(n_ax + 1);
     ring_offsets.push(0);
-    for &(cx, cy, cz) in &spine {
+    // The end rings are the tube cut by the planes z = 0 and z = length, so the
+    // inlet and outlet stay flat across z. That cut is an ellipse, `r / across_y`
+    // wide in y; both ends have the same slope, so one check covers both.
+    let ends = spine[0].across_y;
+    require_positive("serpentine", &[("end half height", b.amplitude + r / ends)])?;
+    for (index, station) in spine.iter().enumerate() {
+        let is_end = index == 0 || index == n_ax - 1;
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
             let (sin_t, cos_t) = theta.sin_cos();
+            let normal = Vector3r::new(cos_t, sin_t * station.across_y, sin_t * station.across_z);
+            // On an end ring the point slides along the tube onto the end plane.
+            let (y, z) = if is_end {
+                ((r / station.across_y) * sin_t, 0.0)
+            } else {
+                (r * normal.y, r * normal.z)
+            };
             ring_values.push(mesh.add_vertex_unique_deferred(
-                Point3r::new(cx + r * cos_t, cy + r * sin_t, cz),
-                Vector3r::new(cos_t, sin_t, 0.0),
+                Point3r::new(r * normal.x, station.y + y, station.z + z),
+                normal,
             ));
         }
         ring_offsets.push(ring_values.len());
@@ -183,18 +220,23 @@ fn build_serpentine_surface(b: &SerpentineMeshBuilder) -> Result<IndexedMesh, Bu
         }
     }
 
-    let (icx, icy, icz) = spine[0];
-    let ic =
-        mesh.add_vertex_unique_deferred(Point3r::new(icx, icy, icz), Vector3r::new(0.0, 0.0, -1.0));
+    // The end rings lie on the end planes, so the caps are flat across z.
+    let first = &spine[0];
+    let ic = mesh.add_vertex_unique_deferred(
+        Point3r::new(0.0, first.y, first.z),
+        Vector3r::new(0.0, 0.0, -1.0),
+    );
     for ia in 0..n_ang {
         let ia1 = (ia + 1) % n_ang;
         mesh.add_face_with_region(ic, rings[0][ia1], rings[0][ia], inlet_region);
     }
 
     let last = n_ax - 1;
-    let (ocx, ocy, ocz) = spine[last];
-    let oc =
-        mesh.add_vertex_unique_deferred(Point3r::new(ocx, ocy, ocz), Vector3r::new(0.0, 0.0, 1.0));
+    let end = &spine[last];
+    let oc = mesh.add_vertex_unique_deferred(
+        Point3r::new(0.0, end.y, end.z),
+        Vector3r::new(0.0, 0.0, 1.0),
+    );
     for ia in 0..n_ang {
         let ia1 = (ia + 1) % n_ang;
         mesh.add_face_with_region(oc, rings[last][ia], rings[last][ia1], outlet_region);
@@ -232,22 +274,22 @@ mod tests {
             2 * n_ang * (n_ax - 1) + 2 * n_ang
         );
 
+        // Ring 0 is the tube cut by z = 0, where the path climbs at
+        // dy/dz = 2 pi A / wavelength: an ellipse stretched in y by that slope.
         let r = 0.002 / 2.0;
+        let slope = std::f64::consts::TAU * 0.005 / 0.020;
+        let across_y = 1.0 / slope.hypot(1.0);
         let eps = 1e-12; // several ULPs above f64 sin_cos error at this magnitude
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * ia as f64 / n_ang as f64;
             let (sin_t, cos_t) = theta.sin_cos();
+            let expected = [r * cos_t, r * sin_t / across_y, 0.0];
             let actual = mesh.vertices.position(VertexId::from_usize(ia));
             assert!(
-                (actual.x - r * cos_t).abs() < eps
-                    && (actual.y - r * sin_t).abs() < eps
-                    && actual.z.abs() < eps,
-                "ring-0 vertex {ia}: expected ({}, {}, 0.0), got ({}, {}, {})",
-                r * cos_t,
-                r * sin_t,
-                actual.x,
-                actual.y,
-                actual.z
+                (actual.x - expected[0]).abs() < eps
+                    && (actual.y - expected[1]).abs() < eps
+                    && (actual.z - expected[2]).abs() < eps,
+                "ring-0 vertex {ia}: expected {expected:?}, got {actual:?}"
             );
         }
 
@@ -269,6 +311,45 @@ mod tests {
                 VertexId::from_usize(n_ang + 1),
             ]
         );
+    }
+
+    /// Every ring between the ends is a circle of the channel's radius across
+    /// the path, so the channel keeps its diameter where the path climbs, and
+    /// the wall normals point away from the path. The end rings lie on the end
+    /// planes, on the same tube.
+    #[test]
+    fn rings_are_across_the_path() {
+        let (diameter, amplitude, wavelength) = (0.002, 0.005, 0.020);
+        let (n_ax, n_ang) = (16, 8);
+        let mesh = SerpentineMeshBuilder::new(diameter, amplitude, wavelength)
+            .with_periods(1)
+            .with_resolution(n_ax, 2)
+            .build_surface()
+            .expect("should succeed");
+        for ring in 0..n_ax {
+            let is_end = ring == 0 || ring == n_ax - 1;
+            let ids = (0..n_ang).map(|ia| VertexId::from_usize(ring * n_ang + ia));
+            let z = wavelength * ring as f64 / (n_ax - 1) as f64;
+            let phase = std::f64::consts::TAU * z / wavelength;
+            let centre = Point3r::new(0.0, amplitude * phase.sin(), z);
+            let slope = std::f64::consts::TAU * amplitude / wavelength * phase.cos();
+            let tangent = Vector3r::new(0.0, slope, 1.0).normalize();
+            for id in ids {
+                let mut offset = mesh.vertices.position(id) - centre;
+                let normal = mesh.vertices.normal(id);
+                if is_end {
+                    assert!(offset.z.abs() < 1e-15, "{ring}: {offset:?}");
+                    // Slide back along the tube onto the plane across the path.
+                    offset -= tangent * offset.dot(tangent);
+                }
+                assert!(
+                    (offset.norm() - diameter / 2.0).abs() < 1e-12,
+                    "{ring}: {offset:?}"
+                );
+                assert!(offset.dot(tangent).abs() < 1e-12, "{ring}: {offset:?}");
+                assert!((*normal - offset / (diameter / 2.0)).norm() < 1e-9);
+            }
+        }
     }
 
     /// Issue #316: no periods panicked, a wavelength of zero made NaN vertices,
