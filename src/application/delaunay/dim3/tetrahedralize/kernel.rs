@@ -8,6 +8,10 @@ use crate::domain::core::scalar::Scalar;
 use super::types::Tetrahedron;
 use super::BowyerWatson3D;
 
+/// Distance of the super-tetrahedron's corners from the box centre, in box
+/// sizes. See [`BowyerWatson3D::inject_super_tetrahedron`].
+const SUPER_SCALE: i32 = 10_000;
+
 impl<T: Scalar> BowyerWatson3D<T> {
     /// Initialize the state engine with an AABB bounding domain.
     pub fn new(min_bound: Point3<T>, max_bound: Point3<T>) -> Self {
@@ -57,11 +61,20 @@ impl<T: Scalar> BowyerWatson3D<T> {
     }
 
     /// Construct a super-tetrahedron spanning the minimum bounding box.
-    /// A minimum multiplier of 5.0 ensures boundary cavity retriangulations
-    /// do not hit the degenerate corners.
+    ///
+    /// [`Self::finalize`] drops every tetrahedron with a super corner. What
+    /// remains covers the convex hull of the points only if no super corner
+    /// lies inside the circumsphere of a tetrahedron of the hull's Delaunay
+    /// triangulation. Tetrahedra on the hull are often flat and their
+    /// circumspheres large: with corners at 5 box sizes, 200 uniform points
+    /// lost 0.5% of their hull volume and 1000 lost 1%, as concave notches in
+    /// the boundary. Corners at `SUPER_SCALE` box sizes keep the hull for
+    /// such clouds. The predicates are exact, so the large coordinates cost
+    /// no accuracy, but a hull tetrahedron flatter than `1 / SUPER_SCALE` can
+    /// still be lost.
     fn inject_super_tetrahedron(&mut self, min: Point3<T>, max: Point3<T>) {
         let d = max - min;
-        let d_max = (d.x).max_scalar(d.y).max_scalar(d.z) * T::from_int(5);
+        let d_max = (d.x).max_scalar(d.y).max_scalar(d.z) * T::from_int(SUPER_SCALE);
         let center = min + d / T::from_int(2);
 
         let p0 = center
