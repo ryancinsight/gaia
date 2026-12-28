@@ -11,6 +11,15 @@
   occupied cells when that is fewer.
 - `CapsuleSdf` with coincident ends is a sphere. It divided zero by zero and gave
   NaN at every point.
+- NURBS curves and surfaces with a knot vector that is not clamped are evaluated on
+  `[ξₚ, ξₙ₊₁]`, where they are defined. `domain()` returned the whole knot range, and
+  evaluating at its ends panicked on an index underflow or looped forever, so
+  `sample_uniform`, `aabb` and tessellation of such a curve never returned.
+  `KnotVector::active_domain` and `find_active_span` give that range and its spans.
+- A curve or surface with no more control points than its degree is an error,
+  `TooFewControlPoints`, from `new` and `clamped`. `BSplineSurface::clamped`
+  panicked, and `new` built a spline whose evaluation panicked. The new error
+  variants change the public enums `CurveError` and `SurfaceError`.
 - The vertex normals of Gyroid and Split P meshes point along the gradient of their
   field. The Gyroid's y and z derivatives had an extra term each, and the last term
   of each Split P derivative had the wrong sign. On the surface, Gyroid normals were

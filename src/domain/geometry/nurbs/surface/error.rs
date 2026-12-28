@@ -22,6 +22,17 @@ pub enum SurfaceError {
         /// Required number of knots (`n + degree + 2`).
         expected: usize,
     },
+    /// Fewer than `degree + 1` control points in the named direction: no
+    /// parameter has `degree + 1` basis functions to act on it.
+    #[error("{direction} direction has {got} control points; degree needs {required}")]
+    TooFewControlPoints {
+        /// Direction character: `'u'` or `'v'`.
+        direction: char,
+        /// Control points in that direction.
+        got: usize,
+        /// `degree + 1`.
+        required: usize,
+    },
     /// Weight grid dimensions differ from the control grid.
     #[error("weight grid dimensions differ from control grid")]
     WeightGridMismatch,

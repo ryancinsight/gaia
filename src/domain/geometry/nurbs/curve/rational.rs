@@ -72,6 +72,12 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
             }
         }
         let n = control_points.len() - 1;
+        if n < degree {
+            return Err(CurveError::TooFewControlPoints {
+                got: n + 1,
+                required: degree + 1,
+            });
+        }
         let expected = n + degree + 2;
         if knots.len() != expected {
             return Err(CurveError::KnotCountMismatch {
@@ -100,10 +106,13 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
         }
     }
 
-    /// The parameter domain `[t_min, t_max]`.
+    /// The parameter domain `[ξₚ, ξₙ₊₁]`, on which the curve is defined.
+    ///
+    /// For a clamped knot vector this is `[ξ₀, ξₘ]`.
     #[must_use]
     pub fn domain(&self) -> (T, T) {
-        self.knots.domain()
+        self.knots
+            .active_domain(self.control_points.len() - 1, self.degree)
     }
 
     /// Number of control points.
@@ -137,7 +146,7 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
     #[must_use]
     pub fn point(&self, t: T) -> SVector<T, D> {
         let n = self.control_points.len() - 1;
-        let span = self.knots.find_span(t, n);
+        let span = self.knots.find_active_span(t, n, self.degree);
         let zero = <T as NumericElement>::ZERO;
         let mut basis_buf = [zero; 9];
         let mut basis_vec;
@@ -166,7 +175,7 @@ impl<const D: usize, T: Scalar> NurbsCurve<D, T> {
     #[must_use]
     pub fn point_and_tangent(&self, t: T) -> (SVector<T, D>, SVector<T, D>) {
         let n = self.control_points.len() - 1;
-        let span = self.knots.find_span(t, n);
+        let span = self.knots.find_active_span(t, n, self.degree);
         let zero = <T as NumericElement>::ZERO;
         let mut basis_buf = [zero; 9];
         let mut dbasis_buf = [zero; 9];
