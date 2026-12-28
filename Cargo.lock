@@ -591,6 +591,7 @@ dependencies = [
  "slotmap",
  "thiserror",
  "tracing",
+ "tyche-core",
 ]
 
 [[package]]
@@ -1927,6 +1928,15 @@ dependencies = [
  "tracing",
  "tracing-core",
  "tracing-log",
+]
+
+[[package]]
+name = "tyche-core"
+version = "0.7.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7f555ceaa7e9e1e2bf1a53ef8c107a828f2cd776921defbfdfc6a6e6f9353ee"
+dependencies = [
+ "eunomia",
 ]
 
 [[package]]
