@@ -139,3 +139,101 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod twisted {
+    use crate::application::hierarchy::hex_to_tet::HexToTetConverter;
+    use crate::domain::core::index::FaceId;
+    use crate::domain::mesh::IndexedMesh;
+    use crate::domain::topology::{Cell, ElementType};
+    use leto::geometry::Point3;
+
+    /// A cube whose side diagonals leave no corner with all three: each
+    /// corner has at most two. Every five- or six-tetrahedron split cuts some
+    /// side along the other diagonal, so a neighbour sharing the given
+    /// triangles would meet it with a crack. The centroid cone keeps all
+    /// twelve.
+    #[test]
+    fn cell_without_a_qualifying_corner_keeps_its_triangles() {
+        let mut mesh = IndexedMesh::<f64>::new();
+        let ids: Vec<_> = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [1.0, 1.0, 1.0],
+            [0.0, 1.0, 1.0],
+        ]
+        .iter()
+        .map(|&[x, y, z]| mesh.add_vertex_pos(Point3::new(x, y, z)))
+        .collect();
+        let triangles = [
+            [0, 1, 3],
+            [1, 2, 3],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 4],
+            [1, 5, 4],
+            [3, 2, 6],
+            [3, 6, 7],
+            [0, 3, 7],
+            [0, 7, 4],
+            [1, 2, 5],
+            [2, 6, 5],
+        ];
+        let faces = triangles.map(|[a, b, c]| mesh.add_face(ids[a], ids[b], ids[c]).as_usize());
+        mesh.add_cell(Cell {
+            faces: faces.to_vec(),
+            element_type: ElementType::Hexahedron,
+            vertex_ids: Vec::new(),
+        });
+
+        let tet_mesh = HexToTetConverter::convert(&mesh);
+        let mut boundary: Vec<[usize; 3]> = tet_mesh
+            .boundary_faces()
+            .iter()
+            .map(|&face| {
+                let mut key = tet_mesh
+                    .faces
+                    .get(face)
+                    .vertices
+                    .map(crate::domain::core::index::VertexId::as_usize);
+                key.sort_unstable();
+                key
+            })
+            .collect();
+        boundary.sort_unstable();
+        let mut expected: Vec<[usize; 3]> = triangles
+            .iter()
+            .map(|t| {
+                let mut key = t.map(|i| ids[i].as_usize());
+                key.sort_unstable();
+                key
+            })
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(boundary, expected);
+
+        let volume: f64 = tet_mesh
+            .cells()
+            .iter()
+            .map(|cell| {
+                let mut corners = Vec::new();
+                for &face in &cell.faces {
+                    for vertex in tet_mesh.faces.get(FaceId::from_usize(face)).vertices {
+                        if !corners.contains(&vertex) {
+                            corners.push(vertex);
+                        }
+                    }
+                }
+                let [p0, p1, p2, p3] =
+                    [0, 1, 2, 3].map(|i| *tet_mesh.vertices.position(corners[i]));
+                (p1 - p0).cross(p2 - p0).dot(p3 - p0).abs() / 6.0
+            })
+            .sum();
+        assert_eq!(tet_mesh.cell_count(), 12);
+        assert!((volume - 1.0).abs() < 1e-12, "volume {volume}");
+    }
+}
