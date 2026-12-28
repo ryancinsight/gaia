@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `BranchingMeshBuilder` ends the parent tube at the junction. It ran on
+  1.5 parent radii past it, and its rim stuck out between the daughters as a
+  dead-end stub; the daughters already reach back into the parent for the union
+  (#455).
 - `VenturiMeshBuilder` puts rings at the ends of the inlet, throat and divergent
   cone as well as at its even steps, so a throat shorter than the ring spacing keeps
   its diameter and the cone angles are those asked for. Wall normals on the cones
