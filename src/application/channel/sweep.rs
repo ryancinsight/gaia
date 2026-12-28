@@ -3,9 +3,10 @@
 //! This is the core extrusion engine — the equivalent of blue2mesh's
 //! `ExtrusionEngine` but producing indexed mesh faces directly.
 
-use crate::application::channel::path::ChannelPath;
+use crate::application::channel::path::{ChannelPath, FrenetFrame};
 use crate::application::channel::profile::ChannelProfile;
 use crate::domain::core::index::{RegionId, VertexId};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::topology::PackedRows;
 use crate::infrastructure::storage::face_store::FaceData;
 use crate::infrastructure::storage::vertex_pool::VertexPool;
@@ -109,10 +110,17 @@ impl SweepMesher {
         ring_offsets.push(0);
         for (i, frame) in frames.iter().enumerate() {
             let scale_x = scale_x_fn(i);
+            let miter = miter_at(path.points(), i, frame);
             for pt2d in &profile_pts {
-                let pos =
-                    frame.position + frame.normal * (pt2d[0] * scale_x) + frame.binormal * pt2d[1];
-                let outward = (pos - frame.position).normalize();
+                let offset = frame.normal * (pt2d[0] * scale_x) + frame.binormal * pt2d[1];
+                let offset = match miter {
+                    Some((across, stretch)) => {
+                        offset + across * ((stretch - 1.0) * offset.dot(across))
+                    }
+                    None => offset,
+                };
+                let pos = frame.position + offset;
+                let outward = offset.normalize();
                 let vid = vertex_pool.insert_or_weld(pos, outward);
                 ring_values.push(vid);
             }
@@ -157,6 +165,28 @@ impl SweepMesher {
 
         faces
     }
+}
+
+/// The stretch of the ring at a bend, so that it is the miter of the two
+/// segments: the cut of a straight channel by the plane halfway between them.
+///
+/// The ring lies across the mean tangent, which meets each segment at half the
+/// bend angle, so a channel of constant width is `1 / cos(half)` wide there along
+/// the direction in which the path turns. Without it the walls pinch in at
+/// every bend. A bend that nearly doubles back has a long miter, as a channel of
+/// that shape does. `None` at the ends and where the path runs straight on.
+fn miter_at(points: &[Point3r], station: usize, frame: &FrenetFrame) -> Option<(Vector3r, f64)> {
+    let (before, here, after) = (
+        points.get(station.checked_sub(1)?)?,
+        points.get(station)?,
+        points.get(station + 1)?,
+    );
+    let incoming = (here - before).normalize();
+    let outgoing = (after - here).normalize();
+    let turn = outgoing - incoming;
+    let turn_length = turn.norm();
+    let half_cos = incoming.dot(frame.tangent);
+    (turn_length > 0.0 && half_cos > 0.0).then(|| (turn / turn_length, 1.0 / half_cos))
 }
 
 impl Default for SweepMesher {
@@ -310,5 +340,43 @@ mod tests {
 
         assert_eq!(faces.len(), 24);
         assert_eq!(vertex_pool.len(), 14);
+    }
+
+    /// The ring at a right-angle bend is the miter of the two segments, so the
+    /// walls of a 1 mm channel stay 0.5 mm from the path on either side.
+    #[test]
+    fn a_bend_keeps_the_channel_width() {
+        let path = ChannelPath::new(vec![
+            Point3r::origin(),
+            Point3r::new(10.0, 0.0, 0.0),
+            Point3r::new(10.0, 10.0, 0.0),
+        ])
+        .expect("valid path");
+        let profile = ChannelProfile::Rectangular {
+            width: Length::from_base(1e-3),
+            height: Length::from_base(1e-3),
+        };
+        let mut vertex_pool = VertexPool::default_millifluidic();
+        let _ =
+            SweepMesher::new().sweep(&profile, &path, &mut vertex_pool, RegionId::from_usize(0));
+        // Ring 1 is the bend: its corners are where the walls x = 10 +- 0.5 of
+        // the second segment meet the walls y = -+0.5 of the first.
+        let mut corners = (4..8)
+            .map(|id| {
+                let p = vertex_pool.position(VertexId::from_usize(id));
+                [p.x, p.y]
+            })
+            .collect::<Vec<_>>();
+        corners.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        for (actual, expected) in
+            corners
+                .iter()
+                .zip([[9.5, 0.5], [9.5, 0.5], [10.5, -0.5], [10.5, -0.5]])
+        {
+            assert!(
+                (actual[0] - expected[0]).abs() < 1e-12 && (actual[1] - expected[1]).abs() < 1e-12,
+                "{corners:?}"
+            );
+        }
     }
 }
