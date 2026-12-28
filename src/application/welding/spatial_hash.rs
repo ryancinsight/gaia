@@ -8,7 +8,7 @@
 
 use hashbrown::HashMap;
 
-use crate::domain::core::scalar::Point3r;
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::infrastructure::storage::CellIndices;
 
 /// Canonical 3-D grid cell key — re-exported from [`snap::GridCell`].
@@ -70,19 +70,16 @@ impl SpatialHashGrid {
         positions: &[Point3r],
         out: &mut Vec<u32>,
     ) {
-        let cell = GridCell::from_point(point, self.inv_cell_size);
         let radius_sq = radius * radius;
 
-        for neighbor in cell.neighborhood_27() {
-            if let Some(indices) = self.buckets.get(&neighbor) {
-                for &idx in indices {
-                    let dist_sq = (positions[idx as usize] - point).norm_squared();
-                    if dist_sq <= radius_sq {
-                        out.push(idx);
-                    }
+        self.for_each_bucket_within(point, radius, |indices| {
+            for &idx in indices {
+                let dist_sq = (positions[idx as usize] - point).norm_squared();
+                if dist_sq <= radius_sq {
+                    out.push(idx);
                 }
             }
-        }
+        });
     }
 
     /// Find the nearest point within `radius`, if any.
@@ -93,22 +90,57 @@ impl SpatialHashGrid {
         radius: f64,
         positions: &[Point3r],
     ) -> Option<u32> {
-        let cell = GridCell::from_point(point, self.inv_cell_size);
         let radius_sq = radius * radius;
         let mut best: Option<(u32, f64)> = None;
 
-        for neighbor in cell.neighborhood_27() {
-            if let Some(indices) = self.buckets.get(&neighbor) {
-                for &idx in indices {
-                    let dist_sq = (positions[idx as usize] - point).norm_squared();
-                    if dist_sq <= radius_sq && best.is_none_or(|(_, d)| dist_sq < d) {
-                        best = Some((idx, dist_sq));
+        self.for_each_bucket_within(point, radius, |indices| {
+            for &idx in indices {
+                let dist_sq = (positions[idx as usize] - point).norm_squared();
+                if dist_sq <= radius_sq && best.is_none_or(|(_, d)| dist_sq < d) {
+                    best = Some((idx, dist_sq));
+                }
+            }
+        });
+
+        best.map(|(idx, _)| idx)
+    }
+
+    /// Visit the buckets of the cells that meet the cube of half-width
+    /// `radius` around `point`.
+    ///
+    /// A fixed 27-cell neighbourhood holds every point within one cell size
+    /// only: a larger radius missed points in farther cells. The cells from
+    /// the one holding `point - radius` to the one holding `point + radius`
+    /// hold every point within `radius` for any radius, and are at most 8
+    /// for a radius under half a cell. When that box has more cells than the
+    /// grid has buckets, the occupied buckets are visited instead.
+    fn for_each_bucket_within(
+        &self,
+        point: &Point3r,
+        radius: f64,
+        mut visit: impl FnMut(&CellIndices),
+    ) {
+        let reach = Vector3r::new(radius, radius, radius);
+        let lo = GridCell::from_point(&(point - reach), self.inv_cell_size);
+        let hi = GridCell::from_point(&(point + reach), self.inv_cell_size);
+        let span =
+            |a: i64, b: i64| u64::try_from(i128::from(b) - i128::from(a) + 1).unwrap_or(u64::MAX);
+        let cells = span(lo.x, hi.x)
+            .saturating_mul(span(lo.y, hi.y))
+            .saturating_mul(span(lo.z, hi.z));
+        if cells > self.buckets.len() as u64 {
+            self.buckets.values().for_each(visit);
+            return;
+        }
+        for z in lo.z..=hi.z {
+            for y in lo.y..=hi.y {
+                for x in lo.x..=hi.x {
+                    if let Some(indices) = self.buckets.get(&GridCell { x, y, z }) {
+                        visit(indices);
                     }
                 }
             }
         }
-
-        best.map(|(idx, _)| idx)
     }
 
     /// Clear the grid.

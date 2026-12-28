@@ -162,7 +162,12 @@ impl<T: Scalar> Sdf3D<T> for CapsuleSdf<T> {
     fn eval(&self, p: &Point3<T>) -> T {
         let pa = p - self.a;
         let ba = self.b - self.a;
-        let h = (pa.dot(ba) / ba.norm_squared()).clamp(
+        let baba = ba.norm_squared();
+        if baba == <T as eunomia::NumericElement>::ZERO {
+            // Coincident ends: a sphere. `0 / 0` made every distance NaN.
+            return pa.norm() - self.radius;
+        }
+        let h = (pa.dot(ba) / baba).clamp(
             <T as eunomia::NumericElement>::ZERO,
             <T as eunomia::NumericElement>::ONE,
         );
@@ -341,5 +346,20 @@ impl<T: Scalar, A: Sdf3D<T>, B: Sdf3D<T>> Sdf3D<T> for SmoothUnionSdf<T, A, B> {
                 (max1.z).max_scalar(max2.z),
             ) + k_vec,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CapsuleSdf, Sdf3D};
+    use leto::geometry::Point3;
+
+    /// A capsule whose ends coincide is a sphere, not NaN everywhere.
+    #[test]
+    fn capsule_with_coincident_ends_is_a_sphere() {
+        let centre = Point3::new(1.0, 2.0, 3.0);
+        let capsule = CapsuleSdf::new(centre, centre, 0.5);
+        assert_eq!(capsule.eval(&Point3::new(1.0, 2.0, 5.0)), 1.5);
+        assert_eq!(capsule.eval(&centre), -0.5);
     }
 }

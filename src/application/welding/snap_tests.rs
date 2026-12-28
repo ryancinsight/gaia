@@ -484,3 +484,30 @@ fn grid_cell_round_trip_all_octants() {
         }
     }
 }
+
+/// A radius larger than the cell size reaches every cell it covers. The fixed
+/// 27-cell neighbourhood stopped one cell away and missed the far points.
+#[test]
+fn spatial_hash_radius_larger_than_cell_finds_far_points() {
+    use crate::application::welding::spatial_hash::SpatialHashGrid;
+    let positions = [
+        pt(0.0, 0.0, 0.0),
+        pt(2.5, 0.0, 0.0),
+        pt(0.0, -3.5, 0.0),
+        pt(9.0, 0.0, 0.0),
+    ];
+    let mut grid = SpatialHashGrid::new(1.0);
+    for (index, position) in positions.iter().enumerate() {
+        grid.insert(position, u32::try_from(index).unwrap());
+    }
+    let mut found = grid.query_radius(&pt(0.2, 0.0, 0.0), 4.0, &positions);
+    found.sort_unstable();
+    assert_eq!(found, [0, 1, 2]);
+    assert_eq!(
+        grid.query_nearest(&pt(5.5, 0.0, 0.0), 3.2, &positions),
+        Some(1)
+    );
+    let mut all = grid.query_radius(&pt(0.0, 0.0, 0.0), f64::INFINITY, &positions);
+    all.sort_unstable();
+    assert_eq!(all, [0, 1, 2, 3]);
+}
