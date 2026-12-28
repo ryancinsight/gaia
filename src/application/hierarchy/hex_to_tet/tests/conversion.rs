@@ -55,7 +55,7 @@ mod tests {
         let hex_mesh = StructuredHexGridBuilder::new(4, 4, 4).build();
         let tet_mesh = HexToTetConverter::convert(&hex_mesh);
 
-        assert_eq!(tet_mesh.cell_count(), 4 * 4 * 4 * 5);
+        assert_eq!(tet_mesh.cell_count(), 4 * 4 * 4 * 6);
         assert!(tet_mesh
             .cells()
             .iter()
@@ -103,11 +103,39 @@ mod tests {
         let hex_mesh = StructuredHexGridBuilder::new(6, 4, 4).build();
         let tet_mesh = HexToTetConverter::convert(&hex_mesh);
 
-        assert_eq!(tet_mesh.cell_count(), 6 * 4 * 4 * 5);
+        assert_eq!(tet_mesh.cell_count(), 6 * 4 * 4 * 6);
         assert!(tet_mesh
             .cells()
             .iter()
             .all(|c| c.element_type == ElementType::Tetrahedron));
         assert_no_degenerate_tets(&tet_mesh);
+    }
+
+    /// Neighbouring cells share the triangles of their common side, so the
+    /// tetrahedra meet face to face. Splitting each cell into five tetrahedra
+    /// cut every shared side along the other diagonal: 2 × 2 × 2 cells had 80
+    /// boundary triangles instead of 48.
+    #[test]
+    fn neighbouring_cells_share_their_faces() {
+        for (nx, ny, nz) in [(1, 1, 1), (2, 1, 1), (2, 2, 2), (3, 2, 4)] {
+            let tet_mesh =
+                HexToTetConverter::convert(&StructuredHexGridBuilder::new(nx, ny, nz).build());
+            let sides = 2 * (nx * ny + ny * nz + nz * nx);
+            assert_eq!(tet_mesh.boundary_faces().len(), 2 * sides, "{nx}x{ny}x{nz}");
+
+            let mut uses = vec![0_usize; tet_mesh.faces.len()];
+            let mut volume = 0.0;
+            for cell in tet_mesh.cells() {
+                for &face in &cell.faces {
+                    uses[face] += 1;
+                }
+                volume += tet_six_volume(&tet_mesh, cell) / 6.0;
+            }
+            assert!(uses.iter().all(|&count| count == 1 || count == 2));
+            assert!(
+                (volume - 1.0).abs() < 1e-12,
+                "{nx}x{ny}x{nz}: volume {volume}"
+            );
+        }
     }
 }
