@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `BranchingMeshBuilder` ends the parent tube at the junction. It ran on
+  1.5 parent radii past it, and its rim stuck out between the daughters as a
+  dead-end stub; the daughters already reach back into the parent for the union
+  (#455).
 - `SweepMesher` stretches the ring at a bend of the path into the miter of its two
   segments, by `1 / cos(half the bend)` along the turn, so the channel keeps its
   width. The ring was the unscaled profile, so the walls pinched in at every bend:

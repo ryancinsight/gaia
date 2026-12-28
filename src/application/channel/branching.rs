@@ -261,10 +261,12 @@ fn build_branching_union(b: &BranchingMeshBuilder) -> Result<IndexedMesh, BuildE
 
     let mut meshes = Vec::with_capacity(n_tubes);
 
-    // 1. Parent tube — extend slightly past l_parent.
+    // 1. Parent tube, ending at the junction. The daughters reach back into it,
+    // so the union overlaps; a parent that ran on past the junction left a
+    // dead-end stub between the daughters.
     let mesh_parent = tube::build_closed_tube(
         (0.0, 0.0, 0.0),
-        (0.0, 0.0, l_parent + overlap),
+        (0.0, 0.0, l_parent),
         r_parent,
         n_ax,
         true,
@@ -577,6 +579,42 @@ mod tests {
                 assert!(
                     mesh.faces.iter().any(|face| face.region == outlet_region),
                     "representative branch omitted outlet region {daughter}",
+                );
+            }
+        }
+    }
+
+    /// Past the junction there is nothing but daughters: every vertex beyond
+    /// `l_parent` is on or inside a daughter tube.
+    #[test]
+    fn nothing_of_the_parent_runs_on_past_the_junction() {
+        let builders = [
+            bifurcation(0.004, 0.020, 0.003, 0.015, 0.5, 4),
+            trifurcation(0.004, 0.020, 0.002, 0.015, 0.5, 6),
+        ];
+        for builder in builders {
+            let mesh = builder.build_surface().expect("branching mesh");
+            let r_daughter = builder.d_daughter / 2.0;
+            let half = (builder.n_daughters - 1) as f64 / 2.0;
+            let axes: Vec<_> = (0..builder.n_daughters)
+                .map(|d| {
+                    let angle = builder.branching_angle().into_base() * (d as f64 - half);
+                    crate::domain::core::scalar::Vector3r::new(angle.sin(), 0.0, angle.cos())
+                })
+                .collect();
+            let junction = crate::domain::core::scalar::Point3r::new(0.0, 0.0, builder.l_parent);
+            for p in mesh.vertices.positions() {
+                if p.z <= builder.l_parent * (1.0 + 1e-9) {
+                    continue;
+                }
+                let offset = p - junction;
+                let nearest = axes
+                    .iter()
+                    .map(|axis| (offset - *axis * offset.dot(*axis)).norm())
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    nearest <= r_daughter * (1.0 + 1e-6),
+                    "{p:?} is {nearest} from every daughter axis"
                 );
             }
         }
