@@ -159,17 +159,18 @@ fn a_triangle_soup_stays_one_until_it_is_joined() {
         .with_resolution(24, 8)
         .build_surface()
         .unwrap();
-    assert_eq!((channel.vertex_count(), channel.face_count()), (770, 1536));
+    // 24 even rings and the 4 profile breakpoints, 32 vertices each, and 2 caps.
+    assert_eq!((channel.vertex_count(), channel.face_count()), (898, 1792));
     let mut soup = IndexedMesh::with_length_unit(METRE);
     for corners in corners(&channel) {
         let [a, b, c] = corners.map(|corner| soup.add_vertex_unique(corner, Vector3r::zeros()));
         soup.add_face(a, b, c);
     }
     for mut read in round_trips(&soup, METRE) {
-        assert_eq!((read.vertex_count(), read.face_count()), (4608, 1536));
+        assert_eq!((read.vertex_count(), read.face_count()), (5376, 1792));
         assert!(!read.is_watertight());
         let mut joined = reconstruct_mesh(read.faces.as_slice(), &read.vertices);
-        assert_eq!((joined.vertex_count(), joined.face_count()), (770, 1536));
+        assert_eq!((joined.vertex_count(), joined.face_count()), (898, 1792));
         assert_eq!(joined.length_unit(), METRE);
         assert!(joined.is_watertight());
     }
