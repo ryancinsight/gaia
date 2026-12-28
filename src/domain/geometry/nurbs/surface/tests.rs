@@ -307,3 +307,45 @@ fn rational_surface_constant_infinite_coordinate_has_zero_partials() {
     assert_rational_surface_constant_infinite_coordinate_has_zero_partials::<f32>();
     assert_rational_surface_constant_infinite_coordinate_has_zero_partials::<f64>();
 }
+
+#[test]
+fn clamped_surface_with_too_few_control_points_is_an_error() {
+    let pts = [
+        pt(0.0, 0.0, 0.0),
+        pt(1.0, 0.0, 0.0),
+        pt(0.0, 1.0, 0.0),
+        pt(1.0, 1.0, 0.0),
+    ];
+    assert_eq!(
+        BSplineSurface::clamped(grid_2x2(&pts), 2, 1).unwrap_err(),
+        SurfaceError::TooFewControlPoints {
+            direction: 'u',
+            got: 2,
+            required: 3
+        }
+    );
+    assert_eq!(
+        NurbsSurface::clamped(grid_2x2(&pts), 1, 3).unwrap_err(),
+        SurfaceError::TooFewControlPoints {
+            direction: 'v',
+            got: 2,
+            required: 4
+        }
+    );
+}
+
+/// An unclamped knot vector defines the surface on `[ξₚ, ξₙ₊₁]` only.
+#[test]
+fn unclamped_surface_domain_is_the_active_span() {
+    let pts = [
+        pt(0.0, 0.0, 0.0),
+        pt(1.0, 0.0, 0.0),
+        pt(0.0, 1.0, 0.0),
+        pt(1.0, 1.0, 0.0),
+    ];
+    let kv = KnotVector::try_new(vec![0.0, 1.0, 2.0, 3.0]).unwrap();
+    let surf = BSplineSurface::new(grid_2x2(&pts), kv.clone(), kv, 1, 1).unwrap();
+    assert_eq!(surf.domain(), ((1.0, 2.0), (1.0, 2.0)));
+    let p = surf.point(1.5, 2.0);
+    assert!((p.x - 0.5).abs() < 1e-15 && (p.y - 1.0).abs() < 1e-15);
+}

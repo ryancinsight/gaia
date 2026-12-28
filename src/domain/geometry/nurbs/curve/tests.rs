@@ -469,3 +469,49 @@ fn f32_derivative_of_dyadic_linear_curve_is_exact() {
     assert_eq!(tan[1].to_bits(), 0.5_f32.to_bits());
     assert_eq!(tan[2].to_bits(), 0.25_f32.to_bits());
 }
+
+/// An unclamped knot vector defines the curve on `[ξₚ, ξₙ₊₁]` only.
+#[test]
+fn unclamped_curve_is_defined_on_its_active_span() {
+    let kv = KnotVector::try_new(vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0]).unwrap();
+    let cps = vec![
+        SVector::<f64, 2>::new(0.0, 0.0),
+        SVector::<f64, 2>::new(1.0, 1.0),
+        SVector::<f64, 2>::new(2.0, 0.0),
+    ];
+    let curve = BSplineCurve::new(cps, kv, 2).unwrap();
+    assert_eq!(curve.domain(), (2.0, 3.0));
+    // Uniform quadratic weights at the middle of a span are 1/8, 6/8, 1/8.
+    let mid = curve.point(2.5);
+    assert!((mid.x - 1.0).abs() < 1e-15 && (mid.y - 0.75).abs() < 1e-15);
+    // Every sample lies in the domain, including the right end.
+    assert_eq!(curve.sample_uniform(5).len(), 5);
+    let nurbs = NurbsCurve::from_bspline(curve.clone());
+    assert_eq!(nurbs.domain(), (2.0, 3.0));
+    assert_eq!(nurbs.point(3.0), curve.point(3.0));
+    assert!(std::panic::catch_unwind(|| curve.point(0.5)).is_err());
+    assert!(std::panic::catch_unwind(|| curve.point(4.0)).is_err());
+}
+
+#[test]
+fn fewer_control_points_than_order_is_an_error() {
+    let kv = KnotVector::try_new(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
+    let cps = vec![
+        SVector::<f64, 2>::new(0.0, 0.0),
+        SVector::<f64, 2>::new(1.0, 1.0),
+    ];
+    assert_eq!(
+        BSplineCurve::new(cps.clone(), kv.clone(), 3).unwrap_err(),
+        CurveError::TooFewControlPoints {
+            got: 2,
+            required: 4
+        }
+    );
+    assert_eq!(
+        NurbsCurve::new(cps, vec![1.0, 1.0], kv, 3).unwrap_err(),
+        CurveError::TooFewControlPoints {
+            got: 2,
+            required: 4
+        }
+    );
+}

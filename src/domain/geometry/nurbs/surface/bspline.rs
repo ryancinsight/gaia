@@ -1,6 +1,6 @@
 use super::super::basis::{eval_basis_and_deriv_to_slice, eval_basis_to_slice};
 use super::super::knot::KnotVector;
-use super::validate::validate_surface_dims;
+use super::validate::{validate_grid_degrees, validate_surface_dims};
 use super::{ControlGrid, SurfaceError};
 use crate::domain::core::scalar::Scalar;
 use eunomia::NumericElement;
@@ -61,16 +61,15 @@ impl<T: Scalar> BSplineSurface<T> {
     /// # Errors
     ///
     /// Returns [`SurfaceError::EmptyControlGrid`] if the control grid has no
-    /// rows or columns, or [`SurfaceError::ZeroDegree`] if either degree is
-    /// zero.
+    /// rows or columns, [`SurfaceError::ZeroDegree`] if either degree is
+    /// zero, or [`SurfaceError::TooFewControlPoints`] if a direction has no
+    /// more control points than its degree.
     pub fn clamped(
         control_grid: ControlGrid<T>,
         degree_u: usize,
         degree_v: usize,
     ) -> Result<Self, SurfaceError> {
-        if control_grid.n_rows() == 0 || control_grid.n_cols() == 0 {
-            return Err(SurfaceError::EmptyControlGrid);
-        }
+        validate_grid_degrees(&control_grid, degree_u, degree_v)?;
         let n_u = control_grid.n_cols() - 1; // u = cols
         let n_v = control_grid.n_rows() - 1; // v = rows
         let ku = KnotVector::clamped_uniform(n_u, degree_u);
@@ -81,7 +80,12 @@ impl<T: Scalar> BSplineSurface<T> {
     /// Parameter domain `((u_min, u_max), (v_min, v_max))`.
     #[must_use]
     pub fn domain(&self) -> ((T, T), (T, T)) {
-        (self.knots_u.domain(), self.knots_v.domain())
+        let n_u = self.control_grid.n_cols() - 1; // u = cols
+        let n_v = self.control_grid.n_rows() - 1; // v = rows
+        (
+            self.knots_u.active_domain(n_u, self.degree_u),
+            self.knots_v.active_domain(n_v, self.degree_v),
+        )
     }
 
     /// Evaluate the surface at `(u, v)`.
@@ -93,8 +97,8 @@ impl<T: Scalar> BSplineSurface<T> {
     pub fn point(&self, u: T, v: T) -> Point3<T> {
         let n_u = self.control_grid.n_cols() - 1; // u = cols
         let n_v = self.control_grid.n_rows() - 1; // v = rows
-        let su = self.knots_u.find_span(u, n_u);
-        let sv = self.knots_v.find_span(v, n_v);
+        let su = self.knots_u.find_active_span(u, n_u, self.degree_u);
+        let sv = self.knots_v.find_active_span(v, n_v, self.degree_v);
         let zero = <T as NumericElement>::ZERO;
         let mut bu_buf = [zero; 9];
         let mut bv_buf = [zero; 9];
@@ -136,8 +140,8 @@ impl<T: Scalar> BSplineSurface<T> {
     pub fn point_and_derivs(&self, u: T, v: T) -> (Point3<T>, Vector3<T>, Vector3<T>) {
         let n_u = self.control_grid.n_cols() - 1; // u = cols
         let n_v = self.control_grid.n_rows() - 1; // v = rows
-        let su = self.knots_u.find_span(u, n_u);
-        let sv = self.knots_v.find_span(v, n_v);
+        let su = self.knots_u.find_active_span(u, n_u, self.degree_u);
+        let sv = self.knots_v.find_active_span(v, n_v, self.degree_v);
         let zero = <T as NumericElement>::ZERO;
         let mut bu_buf = [zero; 9];
         let mut dbu_buf = [zero; 9];

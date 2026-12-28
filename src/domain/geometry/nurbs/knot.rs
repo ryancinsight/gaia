@@ -92,6 +92,23 @@ impl<T: Scalar> KnotVector<T> {
         Self { knots }
     }
 
+    /// [`Self::find_span`] for a spline of degree `p` with `n + 1` control
+    /// points. The span is at least `p`, so `span - p` indexes the first of
+    /// the `p + 1` control points that act at `t`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `t` is outside [`Self::active_domain`].
+    #[must_use]
+    pub fn find_active_span(&self, t: T, n: usize, p: usize) -> usize {
+        let (lo, hi) = self.active_domain(n, p);
+        assert!(
+            t >= lo && t <= hi,
+            "parameter {t} outside spline domain [{lo}, {hi}]"
+        );
+        self.find_span(t, n).max(p)
+    }
+
     /// Number of knots (= `n + p + 2` for a valid B-spline).
     #[inline]
     #[must_use]
@@ -140,19 +157,41 @@ impl<T: Scalar> KnotVector<T> {
         )
     }
 
+    /// The domain on which `n + 1` basis functions of degree `p` sum to one:
+    /// `[ξₚ, ξₙ₊₁]` (Piegl & Tiller, *The NURBS Book*, eq. 2.4).
+    ///
+    /// For a clamped knot vector this is [`Self::domain`]. For any other it
+    /// is narrower: outside it fewer than `p + 1` basis functions are nonzero
+    /// and a curve is not defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the vector has fewer than `n + 2` knots or `p > n + 1`.
+    #[must_use]
+    pub fn active_domain(&self, n: usize, p: usize) -> (T, T) {
+        assert!(
+            p <= n + 1 && n + 1 < self.knots.len(),
+            "invariant: degree {p} and last control index {n} fit {} knots",
+            self.knots.len()
+        );
+        (self.knots[p], self.knots[n + 1])
+    }
+
     /// Find the knot span index `i` such that `ξᵢ ≤ ξ < ξᵢ₊₁`.
     ///
     /// Uses binary search — O(log m).
     ///
-    /// At the right boundary (`ξ == ξₘ`), returns the last non-zero-length
+    /// At the right boundary (`ξ == ξₙ₊₁`), returns the last non-zero-length
     /// span.  This makes the parameter domain a half-open interval
-    /// `[ξ₀, ξₘ)` with a special-case for the right endpoint.
+    /// `[ξ₀, ξₙ₊₁)` with a special-case for the right endpoint.
     ///
     /// # Panics
-    /// Panics if `ξ` is outside `[ξ₀, ξₘ]`.
+    /// Panics if `ξ` is outside `[ξ₀, ξₙ₊₁]`. Past `ξₙ₊₁` no span among
+    /// the first `n + 1` holds the parameter.
     #[must_use]
     pub fn find_span(&self, t: T, n: usize) -> usize {
-        let (lo, hi) = self.domain();
+        let lo = self.domain().0;
+        let hi = self.knots[n + 1];
         assert!(
             t >= lo && t <= hi,
             "parameter {t} outside knot domain [{lo}, {hi}]"
