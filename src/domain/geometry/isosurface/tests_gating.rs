@@ -1,14 +1,71 @@
-//! Tests for per-cell validity and support gating in [`marching_cubes_gated`].
+//! Tests for validity and support gating in [`marching_cubes_gated`] and
+//! [`marching_cubes_masked`].
 
 use super::tests::{face_points, frame, topology, world, IDENTITY, MIRROR, ROTATION};
 use super::{
-    marching_cubes, marching_cubes_gated, Interior, IsoSurfaceError, IsoSurfaceOptions,
-    SampledField, VertexNormals,
+    marching_cubes, marching_cubes_gated, marching_cubes_masked, Interior, IsoSurfaceError,
+    IsoSurfaceOptions, SampledField, VertexNormals,
 };
 use crate::domain::mesh::indexed::NormalWeighting;
+use crate::domain::mesh::IndexedMesh;
+
+fn assert_meshes_bit_equal(a: &IndexedMesh<f64>, b: &IndexedMesh<f64>) {
+    assert_eq!(a.vertex_count(), b.vertex_count());
+    assert_eq!(a.face_count(), b.face_count());
+    for ((_, va), (_, vb)) in a.vertices.iter().zip(b.vertices.iter()) {
+        assert_eq!(va.position.x.to_bits(), vb.position.x.to_bits());
+        assert_eq!(va.position.y.to_bits(), vb.position.y.to_bits());
+        assert_eq!(va.position.z.to_bits(), vb.position.z.to_bits());
+        assert_eq!(va.normal.x.to_bits(), vb.normal.x.to_bits());
+        assert_eq!(va.normal.y.to_bits(), vb.normal.y.to_bits());
+        assert_eq!(va.normal.z.to_bits(), vb.normal.z.to_bits());
+    }
+    for (fa, fb) in a.faces.iter().zip(b.faces.iter()) {
+        assert_eq!(fa.vertices, fb.vertices);
+    }
+}
 
 fn idx(shape: [usize; 3], i: usize, j: usize, k: usize) -> usize {
     i + shape[0] * (j + shape[1] * k)
+}
+
+fn sphere_sdf_grid(
+    f: &super::OrthonormalGridFrame<f64, 3>,
+    shape: [usize; 3],
+    centre: [f64; 3],
+    radius: f64,
+    interior: Interior,
+) -> Vec<f64> {
+    let mut values = Vec::with_capacity(shape.iter().product());
+    for k in 0..shape[2] {
+        for j in 0..shape[1] {
+            for i in 0..shape[0] {
+                let p = world(f, [i, j, k]);
+                let d = (0..3)
+                    .map(|a| (p[a] - centre[a]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                values.push(match interior {
+                    Interior::Above => radius - d,
+                    Interior::Below => d - radius,
+                });
+            }
+        }
+    }
+    values
+}
+
+fn sphere_normal_dot(
+    v: &crate::infrastructure::storage::vertex_pool::VertexData,
+    centre: [f64; 3],
+) -> f64 {
+    let out = [
+        v.position.x - centre[0],
+        v.position.y - centre[1],
+        v.position.z - centre[2],
+    ];
+    let r = (out[0].powi(2) + out[1].powi(2) + out[2].powi(2)).sqrt();
+    (out[0] * v.normal.x + out[1] * v.normal.y + out[2] * v.normal.z) / r
 }
 
 fn cell_all_corners(
@@ -36,43 +93,18 @@ fn fully_valid_predicate_matches_marching_cubes_identically() {
     for (direction, interior) in [(ROTATION, Interior::Above), (MIRROR, Interior::Below)] {
         let f = frame(shape, [-2.0, 1.0, 3.0], [0.8, 1.1, 0.9], direction);
         let origin_centre = world(&f, [10, 9, 8]);
-        let mut values = Vec::with_capacity(shape.iter().product());
-        for k in 0..shape[2] {
-            for j in 0..shape[1] {
-                for i in 0..shape[0] {
-                    let p = world(&f, [i, j, k]);
-                    let d = (0..3)
-                        .map(|a| (p[a] - origin_centre[a]).powi(2))
-                        .sum::<f64>()
-                        .sqrt();
-                    let sdf = match interior {
-                        Interior::Above => radius - d,
-                        Interior::Below => d - radius,
-                    };
-                    values.push(sdf);
-                }
-            }
-        }
+        let values = sphere_sdf_grid(&f, shape, origin_centre, radius, interior);
         let field = SampledField::x_fastest(&values, f).expect("layout");
         let options = IsoSurfaceOptions::new(0.0).with_interior(interior);
         let baseline = marching_cubes::<f64, f64>(&field, &options).expect("extract");
         let gated = marching_cubes_gated::<f64, f64, _>(&field, &options, |_| true).expect("gated");
+        let masked =
+            marching_cubes_masked::<f64, f64, _>(&field, &options, |_| true).expect("masked");
 
         assert!(baseline.face_count() > 0);
-        assert_eq!(gated.vertex_count(), baseline.vertex_count());
-        assert_eq!(gated.face_count(), baseline.face_count());
         assert_eq!(face_points(&gated), face_points(&baseline));
-        for ((_, va), (_, vb)) in gated.vertices.iter().zip(baseline.vertices.iter()) {
-            assert_eq!(va.position.x.to_bits(), vb.position.x.to_bits());
-            assert_eq!(va.position.y.to_bits(), vb.position.y.to_bits());
-            assert_eq!(va.position.z.to_bits(), vb.position.z.to_bits());
-            assert_eq!(va.normal.x.to_bits(), vb.normal.x.to_bits());
-            assert_eq!(va.normal.y.to_bits(), vb.normal.y.to_bits());
-            assert_eq!(va.normal.z.to_bits(), vb.normal.z.to_bits());
-        }
-        for (fa, fb) in gated.faces.iter().zip(baseline.faces.iter()) {
-            assert_eq!(fa.vertices, fb.vertices);
-        }
+        assert_meshes_bit_equal(&gated, &baseline);
+        assert_meshes_bit_equal(&masked, &baseline);
     }
 }
 
@@ -391,4 +423,121 @@ fn degenerate_grid_non_finite_iso_and_normal_modes() {
         .vertices
         .iter()
         .all(|(_, v)| [v.normal.x, v.normal.y, v.normal.z] == [0.0; 3]));
+}
+
+#[test]
+fn masked_extraction_ignores_unmeasured_sentinels_and_preserves_boundary_normals() {
+    // Slab x in [start, cutoff) is measured on a sphere; outside holds
+    // arbitrary sentinels (+10, -10, NaN). Forward (i == start) and backward
+    // (i == cutoff - 1) one-sided differences must stay bit-exact across
+    // sentinel choices and remain aligned with the outward sphere normal.
+    let shape = [20, 20, 20];
+    let (start, cutoff) = (8_usize, 12_usize);
+    let f = frame(shape, [0.0; 3], [1.0; 3], IDENTITY);
+    let centre = [9.5, 9.5, 9.5];
+    let radius = 5.5;
+    let build = |sentinel: f64| {
+        let mut values = sphere_sdf_grid(&f, shape, centre, radius, Interior::Above);
+        let mut weights = vec![0.0_f64; shape.iter().product()];
+        for k in 0..shape[2] {
+            for j in 0..shape[1] {
+                for i in 0..shape[0] {
+                    let n = idx(shape, i, j, k);
+                    if (start..cutoff).contains(&i) {
+                        weights[n] = 2.0;
+                    } else {
+                        values[n] = sentinel;
+                    }
+                }
+            }
+        }
+        (values, weights)
+    };
+    let options = IsoSurfaceOptions::new(0.0);
+    let (vals_pos, weights) = build(10.0);
+    let (vals_neg, _) = build(-10.0);
+    let (vals_nan, _) = build(f64::NAN);
+    let is_valid = |[i, j, k]: [usize; 3]| weights[idx(shape, i, j, k)] > 0.0;
+
+    let field_pos = SampledField::x_fastest(&vals_pos, f).expect("layout");
+    let field_neg = SampledField::x_fastest(&vals_neg, f).expect("layout");
+    let field_nan = SampledField::x_fastest(&vals_nan, f).expect("layout");
+
+    let m_pos = marching_cubes_masked::<f64, f64, _>(&field_pos, &options, is_valid).expect("pos");
+    let m_neg = marching_cubes_masked::<f64, f64, _>(&field_neg, &options, is_valid).expect("neg");
+    let m_nan = marching_cubes_masked::<f64, f64, _>(&field_nan, &options, is_valid).expect("nan");
+    assert!(m_pos.face_count() > 0);
+    assert_meshes_bit_equal(&m_pos, &m_neg);
+    assert_meshes_bit_equal(&m_pos, &m_nan);
+
+    let (x_min, x_max) = (
+        f64::from(u32::try_from(start).expect("small")),
+        f64::from(u32::try_from(cutoff - 1).expect("small")),
+    );
+    let (mut saw_min_rim, mut saw_max_rim) = (false, false);
+    for (_, v) in m_pos.vertices.iter() {
+        assert!(v.position.x >= x_min && v.position.x <= x_max);
+        saw_min_rim |= (v.position.x - x_min).abs() < 1e-12;
+        saw_max_rim |= (v.position.x - x_max).abs() < 1e-12;
+        let dot = sphere_normal_dot(v, centre);
+        assert!(
+            dot > 0.98,
+            "boundary normal misaligned at {:?}: dot={dot:.4}",
+            v.position
+        );
+    }
+    assert!(saw_min_rim && saw_max_rim);
+
+    // Confirm cell-only gating IS poisoned by the finite sentinel +10.0 on the rim.
+    let gated_pos = marching_cubes_gated::<f64, f64, _>(&field_pos, &options, |cell| {
+        cell_all_corners(shape, cell, |n| weights[n] > 0.0)
+    })
+    .expect("gated");
+    let min_dot_gated = gated_pos
+        .vertices
+        .iter()
+        .map(|(_, v)| sphere_normal_dot(v, centre))
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        min_dot_gated < 0.2,
+        "expected sentinel poisoning in cell-only gating, got min dot={min_dot_gated}"
+    );
+}
+
+#[test]
+fn masked_single_node_hole_shares_edges_with_no_orphans() {
+    // Mask one NaN node on the sphere surface (dropping its incident cells) and
+    // verify no orphaned vertices, no non-manifold edges, and unit normals.
+    let shape = [16, 16, 16];
+    let f = frame(shape, [0.0; 3], [1.0; 3], IDENTITY);
+    let centre = [7.5, 7.5, 7.5];
+    let mut values = sphere_sdf_grid(&f, shape, centre, 4.5, Interior::Above);
+    let bad_node = [12, 7, 7];
+    values[idx(shape, bad_node[0], bad_node[1], bad_node[2])] = f64::NAN;
+    let field = SampledField::x_fastest(&values, f).expect("layout");
+    let mesh = marching_cubes_masked::<f64, f64, _>(&field, &IsoSurfaceOptions::new(0.0), |n| {
+        n != bad_node
+    })
+    .expect("masked");
+    let full = marching_cubes::<f64, f64>(&field, &IsoSurfaceOptions::new(0.0)).expect("full");
+    assert!(mesh.face_count() > 0 && mesh.face_count() < full.face_count());
+    let (closed, _) = topology(&mesh);
+    assert!(!closed, "single masked node opens the sphere");
+
+    let mut used = std::collections::HashSet::new();
+    let mut directed = std::collections::HashSet::new();
+    for face in mesh.faces.iter() {
+        let [a, b, c] = face.vertices.map(crate::domain::core::index::VertexId::raw);
+        for v in [a, b, c] {
+            used.insert(v);
+        }
+        for e in [(a, b), (b, c), (c, a)] {
+            assert!(directed.insert(e), "non-manifold directed edge {e:?}");
+        }
+    }
+    assert_eq!(used.len(), mesh.vertex_count(), "orphaned vertex emitted");
+    for (_, v) in mesh.vertices.iter() {
+        let len = (v.normal.x.powi(2) + v.normal.y.powi(2) + v.normal.z.powi(2)).sqrt();
+        assert!(len.is_finite() && (len - 1.0).abs() < 1e-12);
+    }
 }

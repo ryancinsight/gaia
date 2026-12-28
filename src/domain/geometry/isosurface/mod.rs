@@ -2,9 +2,9 @@
 //!
 //! This module owns gaia's one marching-cubes implementation: the lookup
 //! tables ([`tables`]), the cell loop with its exact edge-keyed vertex cache
-//! (`engine`), and the public sampled-grid extractors [`marching_cubes`] and
-//! [`marching_cubes_gated`]. The TPMS builders in [`super::tpms`] run on the
-//! same engine.
+//! (`engine`), and the public sampled-grid extractors [`marching_cubes`],
+//! [`marching_cubes_gated`], and [`marching_cubes_masked`]. The TPMS builders
+//! in [`super::tpms`] run on the same engine.
 //!
 //! ## Sampled grids
 //!
@@ -57,7 +57,8 @@ pub mod tables;
 pub(crate) use engine::{march, Lattice};
 pub use gaia_cartesian::{AffineGridFrame, GridFrame, OrthonormalGridFrame};
 pub use sampled::{
-    marching_cubes, marching_cubes_gated, IsoSurfaceError, IsoSurfaceOptions, SampledField,
+    marching_cubes, marching_cubes_gated, marching_cubes_masked, IsoSurfaceError,
+    IsoSurfaceOptions, SampledField,
 };
 
 use crate::domain::mesh::indexed::NormalWeighting;
@@ -79,7 +80,8 @@ pub enum Interior {
     Below,
 }
 
-/// Which normals [`marching_cubes`] stores on the vertices.
+/// Which normals [`marching_cubes`], [`marching_cubes_gated`], and
+/// [`marching_cubes_masked`] store on the vertices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum VertexNormals {
     /// Zero normals; nothing is computed.

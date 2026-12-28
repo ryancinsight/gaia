@@ -178,7 +178,8 @@ impl<'a, S: Copy, F: GridFrame<f64, 3>> SampledField<'a, S, F> {
     }
 }
 
-/// Parameters of [`marching_cubes`].
+/// Parameters of [`marching_cubes`], [`marching_cubes_gated`], and
+/// [`marching_cubes_masked`].
 ///
 /// The iso-value is an `f64` whatever the field's value type, because the
 /// level of a surface is a real number even when the samples are not: an
@@ -252,7 +253,7 @@ where
     S: Copy + Into<f64>,
     R: Scalar,
 {
-    marching_cubes_gated(field, options, |_| true)
+    extract_impl(field, options, |_| true, |_| true)
 }
 
 /// Extract the iso-surface of a sampled field with marching cubes, visiting
@@ -276,8 +277,12 @@ where
 /// [`VertexNormals::Gradient`] computes central finite differences across
 /// neighboring lattice nodes, including neighbors outside accepted cells. If
 /// unmeasured nodes hold `NaN` or non-finite values, the gradient fallback
-/// emits the outward edge direction instead of a `NaN` normal. Callers whose
-/// unmeasured nodes hold arbitrary finite sentinel values may prefer
+/// emits the outward edge direction instead of a `NaN` normal. However,
+/// **arbitrary finite sentinel values** stored in unmeasured nodes (such as
+/// TSDF truncation values `0.0` or `+1.0`) will corrupt boundary gradient
+/// normals. Callers with a per-node validity mask should prefer
+/// [`marching_cubes_masked`], which never reads invalid nodes for either
+/// classification or gradient normals; otherwise pass
 /// [`VertexNormals::Faces`] or [`VertexNormals::Zero`].
 ///
 /// # Errors
@@ -297,6 +302,70 @@ where
     S: Copy + Into<f64>,
     R: Scalar,
     C: FnMut([usize; 3]) -> bool,
+{
+    extract_impl(field, options, cell_valid, |_| true)
+}
+
+/// Extract the iso-surface of a sampled field with marching cubes using a
+/// per-node validity predicate.
+///
+/// Nodes are indexed by `[i, j, k]` with `0 <= i < nx`, `0 <= j < ny`, and
+/// `0 <= k < nz`. A cell is visited only when all eight of its corner nodes
+/// satisfy `node_valid`, and [`VertexNormals::Gradient`] uses one-sided finite
+/// differences at masked boundaries so invalid nodes are **never** read for
+/// either cell classification or normal estimation.
+///
+/// This eliminates boundary normal corruption caused by finite sentinel values
+/// (e.g. truncated TSDF values `0.0` or `1.0`) or `NaN`/`±Inf` stored in
+/// unmeasured voxels, while remaining zero-cost when monomorphised with
+/// `|_| true`.
+///
+/// # Errors
+///
+/// [`IsoSurfaceError::NonFiniteIsoValue`] when the iso-value is NaN or ±∞.
+///
+/// # Panics
+///
+/// Panics if the surface needs more vertices than [`IndexedMesh`]'s `u32`
+/// vertex index space holds.
+pub fn marching_cubes_masked<S, R, V>(
+    field: &SampledField<'_, S, impl GridFrame<f64, 3>>,
+    options: &IsoSurfaceOptions,
+    node_valid: V,
+) -> Result<IndexedMesh<R>, IsoSurfaceError>
+where
+    S: Copy + Into<f64>,
+    R: Scalar,
+    V: Fn([usize; 3]) -> bool,
+{
+    extract_impl(
+        field,
+        options,
+        |[i, j, k]| {
+            node_valid([i, j, k])
+                && node_valid([i + 1, j, k])
+                && node_valid([i, j + 1, k])
+                && node_valid([i + 1, j + 1, k])
+                && node_valid([i, j, k + 1])
+                && node_valid([i + 1, j, k + 1])
+                && node_valid([i, j + 1, k + 1])
+                && node_valid([i + 1, j + 1, k + 1])
+        },
+        &node_valid,
+    )
+}
+
+fn extract_impl<S, R, C, V>(
+    field: &SampledField<'_, S, impl GridFrame<f64, 3>>,
+    options: &IsoSurfaceOptions,
+    cell_valid: C,
+    node_valid: V,
+) -> Result<IndexedMesh<R>, IsoSurfaceError>
+where
+    S: Copy + Into<f64>,
+    R: Scalar,
+    C: FnMut([usize; 3]) -> bool,
+    V: Fn([usize; 3]) -> bool,
 {
     let iso = options.iso_value;
     if !iso.is_finite() {
@@ -321,7 +390,7 @@ where
         |crossing: &Crossing| {
             let world = placement.point(crossing.index_position());
             let normal = if with_gradient {
-                placement.outward_normal(&lattice, crossing, gradient_sign)
+                placement.outward_normal(&lattice, crossing, gradient_sign, &node_valid)
             } else {
                 [0.0; 3]
             };
@@ -406,14 +475,15 @@ impl Placement {
         lattice: &Lattice<'_, S>,
         crossing: &Crossing,
         sign: f64,
+        node_valid: &impl Fn([usize; 3]) -> bool,
     ) -> [f64; 3]
     where
         S: Copy + Into<f64>,
     {
         let mut upper = crossing.node;
         upper[crossing.axis] += 1;
-        let g0 = index_gradient(lattice, crossing.node);
-        let g1 = index_gradient(lattice, upper);
+        let g0 = index_gradient(lattice, crossing.node, node_valid);
+        let g1 = index_gradient(lattice, upper, node_valid);
         let t = crossing.t;
         let local: [f64; 3] =
             core::array::from_fn(|c| (g0[c] + (g1[c] - g0[c]) * t) / self.spacing[c]);
@@ -433,9 +503,14 @@ impl Placement {
     }
 }
 
-/// Finite-difference gradient at a node in index units: central inside the
-/// grid, one-sided on its boundary, zero along an axis with a single node.
-fn index_gradient<S: Copy + Into<f64>>(lattice: &Lattice<'_, S>, node: [usize; 3]) -> [f64; 3] {
+/// Finite-difference gradient at a node in index units: central when both
+/// neighbors are in-bounds and valid, one-sided on a grid or mask boundary,
+/// zero when neither neighbor is valid. Invalid nodes are never read.
+fn index_gradient<S: Copy + Into<f64>>(
+    lattice: &Lattice<'_, S>,
+    node: [usize; 3],
+    node_valid: &impl Fn([usize; 3]) -> bool,
+) -> [f64; 3] {
     let dims = lattice.dims();
     let value = |n: [usize; 3]| -> f64 { lattice.at(n[0], n[1], n[2]).into() };
     core::array::from_fn(|axis| {
@@ -444,19 +519,35 @@ fn index_gradient<S: Copy + Into<f64>>(lattice: &Lattice<'_, S>, node: [usize; 3
         if n < 2 {
             return 0.0;
         }
-        let mut lo = node;
-        let mut hi = node;
-        let half = if i == 0 {
-            hi[axis] = 1;
-            1.0
-        } else if i == n - 1 {
-            lo[axis] = n - 2;
-            1.0
-        } else {
+        let has_lo = i > 0 && {
+            let mut lo = node;
             lo[axis] = i - 1;
-            hi[axis] = i + 1;
-            0.5
+            node_valid(lo)
         };
-        (value(hi) - value(lo)) * half
+        let has_hi = i + 1 < n && {
+            let mut hi = node;
+            hi[axis] = i + 1;
+            node_valid(hi)
+        };
+        match (has_lo, has_hi) {
+            (true, true) => {
+                let mut lo = node;
+                let mut hi = node;
+                lo[axis] = i - 1;
+                hi[axis] = i + 1;
+                (value(hi) - value(lo)) * 0.5
+            }
+            (false, true) => {
+                let mut hi = node;
+                hi[axis] = i + 1;
+                value(hi) - value(node)
+            }
+            (true, false) => {
+                let mut lo = node;
+                lo[axis] = i - 1;
+                value(node) - value(lo)
+            }
+            (false, false) => 0.0,
+        }
     })
 }
