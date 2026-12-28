@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- `VenturiMeshBuilder` puts rings at the ends of the inlet, throat and divergent
+  cone as well as at its even steps, so a throat shorter than the ring spacing keeps
+  its diameter and the cone angles are those asked for. Wall normals on the cones
+  tilt with the wall instead of pointing straight out from the axis (#449).
 - `SpatialHashGrid::query_radius`, `query_radius_to` and `query_nearest` find every
   point within the radius. They searched the 27 cells around the query only, so a
   radius larger than the cell size missed points further away. They now visit the

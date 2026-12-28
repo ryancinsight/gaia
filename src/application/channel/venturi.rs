@@ -191,9 +191,11 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildErr
         b.l_divergent,
         b.l_outlet,
     );
+    // The axial samples are `resolution_x` even steps plus the four profile
+    // breakpoints, so the table is checked for that many rings.
     let (nx, n_ang) = ring_table(
         "venturi",
-        Some(b.resolution_x.max(2)),
+        b.resolution_x.max(2).checked_add(4),
         if b.circular {
             b.resolution_y.max(2).checked_mul(4)
         } else {
@@ -208,14 +210,14 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildErr
     let inlet_region = RegionId::from_usize(1);
     let outlet_region = RegionId::from_usize(2);
 
+    let (r_in, r_th) = (d_in / 2.0, d_th / 2.0);
+    let (z1, z2, z3, z4) = (
+        inlet_length,
+        inlet_length + convergent_length,
+        inlet_length + convergent_length + throat_length,
+        inlet_length + convergent_length + throat_length + divergent_length,
+    );
     let radius_at = |z: f64| -> f64 {
-        let (r_in, r_th) = (d_in / 2.0, d_th / 2.0);
-        let (z1, z2, z3, z4) = (
-            inlet_length,
-            inlet_length + convergent_length,
-            inlet_length + convergent_length + throat_length,
-            inlet_length + convergent_length + throat_length + divergent_length,
-        );
         if z <= z1 {
             r_in
         } else if z <= z2 {
@@ -235,15 +237,55 @@ fn build_venturi_surface(b: &VenturiMeshBuilder) -> Result<IndexedMesh, BuildErr
     let mut ring_values: Vec<crate::domain::core::index::VertexId> = Vec::with_capacity(nx * n_ang);
     let mut ring_offsets: Vec<usize> = Vec::with_capacity(nx + 1);
     ring_offsets.push(0);
-    for i in 0..nx {
-        let z = proportion(total_l, f64::from_count(i), f64::from_count(nx - 1));
+    // Even steps alone can miss a short throat and cut the cone kinks, so the
+    // breakpoints where the profile changes slope are rings too.
+    let steps = nx - 4;
+    let mut zs: Vec<f64> = (0..steps)
+        .map(|i| proportion(total_l, f64::from_count(i), f64::from_count(steps - 1)))
+        .chain(
+            [z1, z2, z3, z4]
+                .into_iter()
+                .filter(|&z| z > 0.0 && z < total_l),
+        )
+        .collect();
+    zs.sort_by(f64::total_cmp);
+    let tolerance = total_l * 1e-9;
+    zs.dedup_by(|later, earlier| *later - *earlier <= tolerance);
+    let nx = zs.len();
+    // The outward normal of the surface of revolution r(z) has a radial part
+    // `dz` and an axial part `-dr` along the wall. Each section gives its own
+    // unit pair from its length and change of radius, so a section of any
+    // length stays finite; a ring on a kink takes the mean of the two sides.
+    let normal_at = |z: f64| -> (f64, f64) {
+        let side = |z: f64| -> (f64, f64) {
+            let (length, rise) = if z > z1 && z < z2 {
+                (convergent_length, r_th - r_in)
+            } else if z > z3 && z < z4 {
+                (divergent_length, r_in - r_th)
+            } else {
+                return (1.0, 0.0);
+            };
+            let norm = length.hypot(rise);
+            (length / norm, -rise / norm)
+        };
+        let (before, after) = (side(z - tolerance), side(z + tolerance));
+        let (radial, axial) = (before.0 + after.0, before.1 + after.1);
+        let norm = radial.hypot(axial);
+        if norm > 0.0 {
+            (radial / norm, axial / norm)
+        } else {
+            (1.0, 0.0)
+        }
+    };
+    for &z in &zs {
         let r = radius_at(z);
+        let (radial, axial) = normal_at(z);
         for ia in 0..n_ang {
             let theta = std::f64::consts::TAU * f64::from_count(ia) / f64::from_count(n_ang);
             let (sin_t, cos_t) = theta.sin_cos();
             ring_values.push(mesh.add_vertex_unique_deferred(
                 Point3r::new(r * cos_t, r * sin_t, z),
-                Vector3r::new(cos_t, sin_t, 0.0),
+                Vector3r::new(cos_t * radial, sin_t * radial, axial),
             ));
         }
         ring_offsets.push(ring_values.len());
@@ -298,9 +340,10 @@ mod tests {
             .build_surface()
             .expect("should succeed");
 
-        // nx = resolution_x.max(2) = 4.
+        // Four even steps (z = 0, 0.05, 0.10, 0.15) plus the breakpoints
+        // 0.02, 0.06, 0.07 and 0.13 give eight rings.
         // n_ang = if circular { resolution_y.max(2) * 4 } = 8.
-        let nx = 4usize;
+        let nx = 8usize;
         let n_ang = 8usize;
         assert_eq!(mesh.vertices.len(), nx * n_ang + 2);
         assert_eq!(
@@ -345,6 +388,42 @@ mod tests {
                 VertexId::from_usize(n_ang),
             ]
         );
+    }
+
+    /// A throat shorter than the ring spacing still gets its own rings, so the
+    /// narrowest ring is the throat and the cone normals tilt with the wall.
+    #[test]
+    fn short_throat_keeps_its_radius_and_cone_normals() {
+        let (d_in, d_th) = (0.010, 0.004);
+        let mesh = VenturiMeshBuilder::new(d_in, d_th, 0.020, 0.040, 0.002, 0.060, 0.020)
+            .build_surface()
+            .expect("should succeed");
+        let narrowest = mesh
+            .vertices
+            .iter()
+            .map(|(_, v)| v.position.x.hypot(v.position.y))
+            .filter(|&r| r > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            (narrowest - d_th / 2.0).abs() < 1e-12,
+            "narrowest ring radius {narrowest}, throat radius {}",
+            d_th / 2.0
+        );
+
+        // Mid convergent cone: dr/dz = (0.002 - 0.005) / 0.040.
+        let slope: f64 = (d_th - d_in) / 2.0 / 0.040;
+        let expected_nz = -slope / slope.hypot(1.0);
+        let mid_cone = mesh
+            .vertices
+            .iter()
+            .map(|(_, v)| (v.position, v.normal))
+            .filter(|(p, _)| p.z > 0.021 && p.z < 0.059 && p.x.hypot(p.y) > 0.0)
+            .collect::<Vec<_>>();
+        assert!(!mid_cone.is_empty());
+        for (_, n) in mid_cone {
+            assert!((n.z - expected_nz).abs() < 1e-12, "normal z {}", n.z);
+            assert!((n.norm() - 1.0).abs() < 1e-12);
+        }
     }
 
     /// Issue #316: all of these made a mesh, some with NaN vertices.
