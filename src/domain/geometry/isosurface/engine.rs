@@ -1,11 +1,12 @@
 //! The one marching-cubes cell loop shared by every extractor in gaia.
 //!
-//! [`march`] walks the cells of a node lattice slab by slab, classifies the
-//! eight corners against the iso-value, creates one vertex per crossed lattice
-//! edge, and emits the table triangles wound so that their right-hand normal
-//! points from the interior to the exterior. Callers supply only what differs
-//! between extractors: where a crossing lands in space and which normal it
-//! carries ([`march`]'s `place`), and which triangles to keep (`keep`).
+//! [`march`] and [`march_gated`] walk the cells of a node lattice slab by slab,
+//! classifies the eight corners against the iso-value, creates one vertex per
+//! crossed lattice edge, and emits the table triangles wound so that their
+//! right-hand normal points from the interior to the exterior. Callers supply
+//! only what differs between extractors: which cells are valid
+//! ([`march_gated`]'s `cell_valid`), where a crossing lands in space and which
+//! normal it carries (`place`), and which triangles to keep (`keep`).
 //!
 //! ## Edge cache
 //!
@@ -228,14 +229,58 @@ pub(crate) fn march<S, R, P, K>(
     P: FnMut(&Crossing) -> (Point3<R>, Vector3<R>),
     K: FnMut(&IndexedMesh<R>, [VertexId; 3]) -> bool,
 {
+    march_gated(
+        lattice,
+        iso,
+        interior,
+        mirrored,
+        mesh,
+        |_| true,
+        place,
+        keep,
+    );
+}
+
+/// Run marching cubes over the valid cells of `lattice` and append the surface
+/// to `mesh`.
+///
+/// Identical to [`march`], except `cell_valid([i, j, k])` is evaluated before
+/// sampling each cell's eight corners. Returning `false` skips the cell
+/// completely: its corner values are not read, no vertex is created solely for
+/// it, and no triangle is emitted from it. Because `cell_valid` is
+/// monomorphised, [`march`] passes `|_| true` with zero runtime overhead.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal engine entry point mirrors `march` with a cell-validity predicate"
+)]
+pub(crate) fn march_gated<S, R, C, P, K>(
+    lattice: &Lattice<'_, S>,
+    iso: f64,
+    interior: Interior,
+    mirrored: bool,
+    mesh: &mut IndexedMesh<R>,
+    cell_valid: C,
+    place: P,
+    keep: K,
+) where
+    S: Copy + Into<f64>,
+    R: Scalar,
+    C: FnMut([usize; 3]) -> bool,
+    P: FnMut(&Crossing) -> (Point3<R>, Vector3<R>),
+    K: FnMut(&IndexedMesh<R>, [VertexId; 3]) -> bool,
+{
     // One cell loop per side, so classification is a single comparison with
     // no per-corner branch on `interior`.
     match interior {
         Interior::Above => {
-            march_side::<S, R, P, K, true>(lattice, iso, mirrored, mesh, place, keep);
+            march_side::<S, R, C, P, K, true>(
+                lattice, iso, mirrored, mesh, cell_valid, place, keep,
+            );
         }
         Interior::Below => {
-            march_side::<S, R, P, K, false>(lattice, iso, mirrored, mesh, place, keep);
+            march_side::<S, R, C, P, K, false>(
+                lattice, iso, mirrored, mesh, cell_valid, place, keep,
+            );
         }
     }
 }
@@ -251,16 +296,18 @@ fn inside<const ABOVE: bool>(v: f64, iso: f64) -> bool {
     }
 }
 
-fn march_side<S, R, P, K, const ABOVE: bool>(
+fn march_side<S, R, C, P, K, const ABOVE: bool>(
     lattice: &Lattice<'_, S>,
     iso: f64,
     mirrored: bool,
     mesh: &mut IndexedMesh<R>,
+    mut cell_valid: C,
     mut place: P,
     mut keep: K,
 ) where
     S: Copy + Into<f64>,
     R: Scalar,
+    C: FnMut([usize; 3]) -> bool,
     P: FnMut(&Crossing) -> (Point3<R>, Vector3<R>),
     K: FnMut(&IndexedMesh<R>, [VertexId; 3]) -> bool,
 {
@@ -273,6 +320,9 @@ fn march_side<S, R, P, K, const ABOVE: bool>(
     for k in 0..nz - 1 {
         for j in 0..ny - 1 {
             for i in 0..nx - 1 {
+                if !cell_valid([i, j, k]) {
+                    continue;
+                }
                 let mut values = [0.0_f64; 8];
                 let mut config = 0_usize;
                 for (corner, offset) in CORNER_OFFSET.iter().enumerate() {

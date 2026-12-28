@@ -4,7 +4,7 @@ use aequitas::systems::si::units::Millimeter;
 use gaia_cartesian::{GridFrame, OrthonormalGridFrame};
 use leto::geometry::{Point3, Vector3};
 
-use super::engine::{march, Crossing, Lattice};
+use super::engine::{march_gated, Crossing, Lattice};
 use super::{Interior, VertexNormals};
 use crate::domain::core::scalar::Scalar;
 use crate::domain::mesh::IndexedMesh;
@@ -252,6 +252,52 @@ where
     S: Copy + Into<f64>,
     R: Scalar,
 {
+    marching_cubes_gated(field, options, |_| true)
+}
+
+/// Extract the iso-surface of a sampled field with marching cubes, visiting
+/// only cells accepted by `cell_valid`.
+///
+/// Cells are indexed by their lower node `[i, j, k]` with
+/// `0 <= i < nx - 1`, `0 <= j < ny - 1`, and `0 <= k < nz - 1`, spanning the
+/// eight corners `[i + di, j + dj, k + dk]` for `di, dj, dk ∈ {0, 1}`.
+/// When `cell_valid([i, j, k])` returns `false`, the cell is skipped before
+/// its eight corner values are read: it creates no vertices solely for itself
+/// and emits no triangles.
+///
+/// This is intended for partially observed grids such as TSDF volumes, where
+/// callers gate out cells containing unmeasured (`weight <= 0`) or low-support
+/// corners so unobserved boundaries do not emit spurious back-of-surface faces.
+/// `cell_valid` is monomorphised, so [`marching_cubes`] (which passes
+/// `|_| true`) pays zero overhead.
+///
+/// # Normals near masked boundaries
+///
+/// [`VertexNormals::Gradient`] computes central finite differences across
+/// neighboring lattice nodes, including neighbors outside accepted cells. If
+/// unmeasured nodes hold `NaN` or non-finite values, the gradient fallback
+/// emits the outward edge direction instead of a `NaN` normal. Callers whose
+/// unmeasured nodes hold arbitrary finite sentinel values may prefer
+/// [`VertexNormals::Faces`] or [`VertexNormals::Zero`].
+///
+/// # Errors
+///
+/// [`IsoSurfaceError::NonFiniteIsoValue`] when the iso-value is NaN or ±∞.
+///
+/// # Panics
+///
+/// Panics if the surface needs more vertices than [`IndexedMesh`]'s `u32`
+/// vertex index space holds.
+pub fn marching_cubes_gated<S, R, C>(
+    field: &SampledField<'_, S, impl GridFrame<f64, 3>>,
+    options: &IsoSurfaceOptions,
+    cell_valid: C,
+) -> Result<IndexedMesh<R>, IsoSurfaceError>
+where
+    S: Copy + Into<f64>,
+    R: Scalar,
+    C: FnMut([usize; 3]) -> bool,
+{
     let iso = options.iso_value;
     if !iso.is_finite() {
         return Err(IsoSurfaceError::NonFiniteIsoValue);
@@ -265,12 +311,13 @@ where
     let with_gradient = options.normals == VertexNormals::Gradient;
 
     let mut mesh = IndexedMesh::<R>::new();
-    march(
+    march_gated(
         &lattice,
         iso,
         options.interior,
         placement.mirrored,
         &mut mesh,
+        cell_valid,
         |crossing: &Crossing| {
             let world = placement.point(crossing.index_position());
             let normal = if with_gradient {
