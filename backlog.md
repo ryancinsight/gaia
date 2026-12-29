@@ -1,5 +1,7 @@
 # Backlog
 
+[patch] Keep the [release API check](.github/workflows/rust-release.yml) reproducible when a transitive update breaks an old build.
+
 [patch] Gaia Cartesian 0.6.3 and Gaia Mesh 0.14.2 — Preserve SI conversions across provider versions for [RITK #1920](https://github.com/ryancinsight/ritk/issues/1920). Check an external consumer after each publication.
 
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
