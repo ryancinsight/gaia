@@ -16,7 +16,7 @@
 //! `Vec`-backed stores indexed by a plain `u32`.
 //!
 //! All `*Id` types are `#[repr(transparent)]` over `u32`, guaranteeing that
-//! `bytemuck` transmutation and FFI use are sound.
+//! `eunomia::layout` transmutation and FFI use are sound.
 //!
 //! # Key Invariant
 //!

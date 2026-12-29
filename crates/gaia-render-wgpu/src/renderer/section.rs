@@ -195,7 +195,7 @@ impl GpuRenderer {
             #[cfg(target_endian = "big")]
             let bytes = source_bytes.as_slice();
             #[cfg(target_endian = "little")]
-            let bytes = bytemuck::cast_slice(source.as_ref());
+            let bytes = eunomia::layout::cast_slice(source.as_ref());
             self.queue.write_texture(
                 entry.texture.as_image_copy(),
                 bytes,
@@ -209,7 +209,7 @@ impl GpuRenderer {
             entry.source = Some(Arc::clone(source));
         }
         self.queue
-            .write_buffer(&entry.geometry, 0, bytemuck::cast_slice(&geometry));
+            .write_buffer(&entry.geometry, 0, eunomia::layout::cast_slice(&geometry));
         stack.active += 1;
         Ok(())
     }
