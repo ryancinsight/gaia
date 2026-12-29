@@ -1,6 +1,14 @@
 use crate::domain::core::scalar::Scalar;
 use aequitas::systems::si::{quantities::Angle, units::Degree};
 
+// Preserve the native UnitScalar operation when the quantity crate
+// depends on a different Eunomia release.
+#[inline]
+fn degrees<T: Scalar>(value: T) -> Angle<T> {
+    use aequitas::{systems::si::dimensions, unit::Unit};
+    Angle::from_base(value.scale_by_factor(<Degree as Unit<dimensions::Angle>>::SCALE))
+}
+
 // TessellationOptions
 // ---------------------------------------------------------------------------
 
@@ -42,7 +50,7 @@ pub struct TessellationOptions<T = f64> {
 impl<T: Scalar> Default for TessellationOptions<T> {
     fn default() -> Self {
         Self {
-            angular_tolerance: Angle::from_unit::<Degree>(T::from_int(5)),
+            angular_tolerance: degrees(T::from_int(5)),
             min_segments: 4,
             max_depth: 6,
         }
@@ -71,7 +79,7 @@ impl<T: Scalar> TessellationOptions<T> {
     )]
     #[must_use]
     pub fn with_max_angle(self, deg: T) -> Self {
-        self.with_angular_tolerance(Angle::from_unit::<Degree>(deg))
+        self.with_angular_tolerance(degrees(deg))
     }
 
     /// Set the minimum number of parameter segments (builder pattern).

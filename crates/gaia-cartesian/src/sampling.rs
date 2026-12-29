@@ -102,7 +102,10 @@ impl<T: FloatElement, U: Unit<dimensions::Length>, const D: usize> CartesianSamp
             ShapeError::Overflow => CartesianSamplingError::SampleCountOverflow,
         })?;
 
-        let spacing = spacing.map(|length| length.in_unit::<U>());
+        // Aequitas stores SI metres. Apply the same single division as
+        // Quantity::in_unit through this crate's UnitScalar bound. Compatible
+        // Aequitas releases can rely on a different Eunomia trait identity.
+        let spacing = spacing.map(|length| length.into_base().divide_by_factor(U::SCALE));
         for (axis, &value) in spacing.iter().enumerate() {
             if !value.is_finite() || value <= T::ZERO {
                 return Err(CartesianSamplingError::InvalidSpacing { axis, value });

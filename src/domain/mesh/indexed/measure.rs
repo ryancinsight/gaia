@@ -50,7 +50,9 @@ impl<T: Scalar> IndexedMesh<T> {
     #[must_use]
     pub fn area(&self) -> Area<T> {
         let area = measure::wide_surface_area(self.triangles());
-        self.length_unit().area(area).cast()
+        Area::from_base(<T as Scalar>::from_f64(
+            self.length_unit().area(area).into_base(),
+        ))
     }
 
     /// Volume, positive for a closed mesh with outward faces and negative for one
@@ -65,7 +67,9 @@ impl<T: Scalar> IndexedMesh<T> {
     #[must_use]
     pub fn volume(&self) -> Volume<T> {
         let volume = measure::wide_signed_volume(self.triangles());
-        self.length_unit().volume(volume).cast()
+        Volume::from_base(<T as Scalar>::from_f64(
+            self.length_unit().volume(volume).into_base(),
+        ))
     }
 
     /// Total surface area of all triangles, in the square of the unit of the mesh.
