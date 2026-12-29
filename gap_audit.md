@@ -1,5 +1,14 @@
 # Gaia provider compatibility audit
 
+## [patch] Reproduce the published API
+
+The [release rehearsal](https://github.com/ryancinsight/gaia/actions/runs/52585989342)
+resolved Mesh 0.14.1 against a newer unit provider and failed in Cartesian
+0.6.2 before comparison. The [release gate](.github/workflows/rust-release.yml)
+checks the checksum and lock of each previous archive. On a maintenance
+line, the baseline is the highest stable, unyanked version below the candidate.
+Independent clients still resolve current compatible dependencies.
+
 ## [patch] Scalar traits across Aequitas releases
 
 Cartesian 0.6.2 and Mesh 0.14.1 failed to build with Aequitas 0.14.4.

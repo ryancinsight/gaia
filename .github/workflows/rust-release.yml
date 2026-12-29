@@ -1,6 +1,9 @@
 name: Crates.io Release
 
 on:
+  pull_request:
+    branches: [main, release/gaia-mesh-0.14.x]
+    paths: ['.github/workflows/rust-release.yml']
   release:
     types: [published]
   push:
@@ -22,23 +25,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: crates-release-${{ github.event.release.tag_name || inputs.package || github.event_name }}
+  group: crates-release-${{ github.event.release.tag_name || inputs.package || github.head_ref || github.event_name }}
   cancel-in-progress: false
 
 jobs:
-  # A public-surface break the manifest version does not cover
-  # stops the release here. The baseline is the latest published
-  # version, so the list is the crates the registry carries.
-  # Atlas ATLAS-SEMVER-GATE-FLEETWIDE-2026-08-28.
+  # Compare each stable version with the preceding archive on its line.
+  # Fresh resolution belongs in the independent unit consumer in CI.
   semver:
     name: SemVer gate (release)
     if: >-
+      github.event_name == 'pull_request' ||
       github.event_name == 'workflow_dispatch' ||
       startsWith(github.event.release.tag_name, 'crate-')
-    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@50802ef4c975bdb1e668b94a700d8310f0348e9c
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@4afb6483587438cb41aba1aa11adde826da29bda
     with:
       release-gate: true
-      package: gaia-mesh
+      package: gaia-cartesian,gaia-mesh
+      baseline-source: locked-registry
+      atlas-ref: 4afb6483587438cb41aba1aa11adde826da29bda
       rust-toolchain: 1.97.0
     permissions:
       contents: read
@@ -65,9 +69,10 @@ jobs:
   publish-pending:
     name: Publish pending versions
     if: github.event_name == 'push' || github.event_name == 'schedule'
-    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@50802ef4c975bdb1e668b94a700d8310f0348e9c
+    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@1bf5e7456114e89c4f53eee3d26bb11cb045e6df
     permissions:
       contents: write # release tags for the published versions
       id-token: write # OIDC trusted publishing; no stored registry token.
     with:
       rust-toolchain: "1.97.0"
+      semver-baseline-source: locked-registry
