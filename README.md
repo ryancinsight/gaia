@@ -11,16 +11,15 @@ import path stays `gaia` via the `[lib] name`, so rename the dependency and no
 
 ```toml
 [dependencies]
-gaia = { package = "gaia-mesh", version = "0.14.0" }
+gaia = { package = "gaia-mesh", version = "0.16.2" }
 ```
 
-Gaia 0.14 exposes geometry types from Leto 0.56 and its render colour from
-Iris 0.4 (`render::Rgba8` is `iris::color::Rgba8`), and requires
-Aequitas 0.14.1 and Eunomia 0.13.6. Applications that pass points or vectors
-into Gaia need the same Leto version, and those that pass lengths or other
-quantities the same Aequitas version. Gaia 0.14 uses Moirai 0.12.1 for
-scheduling and Consus 0.5 to write 3MF archives. Every provider resolves
-from crates.io.
+Gaia Mesh 0.16 uses Leto 0.58 for geometry, Iris 0.4 for render colours,
+Aequitas 0.14 for quantities and Eunomia 0.14 for scalar traits. Use these
+same versions where your application exchanges those types. Moirai 0.12
+schedules work and Consus ZIP 0.6 writes 3MF archives.
+
+Mesh 0.16.2 requires at least Cartesian 0.7.1. Both accept Aequitas 0.14.4.
 
 The crate has no cargo features: every format module and the moirai-backed
 concurrency are built unconditionally — moirai picks the concurrency method at

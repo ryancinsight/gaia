@@ -6,11 +6,10 @@ use super::super::parameter::uniform_parameter;
 use super::super::surface::{ControlGrid, NurbsSurface};
 use super::*;
 use crate::domain::core::scalar::Point3r;
-use aequitas::systems::si::units::Degree;
 use leto::geometry::Vector as SVector;
 
 fn degrees<T: Scalar>(angle: T) -> Angle<T> {
-    Angle::from_unit::<Degree>(angle)
+    Angle::from_base(angle.scale_by_factor(1.0_f64.to_radians()))
 }
 
 type V3 = SVector<f64, 3>;

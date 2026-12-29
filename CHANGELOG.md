@@ -1,5 +1,15 @@
 # Changelog
 
+## Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2 — 2026-12-29
+
+### Fixed
+
+- [patch] Preserve the public scalar bounds when converting SI spacing and
+  angular tolerances. Apply each unit scale once through the scalar's own
+  provider. Round surface area and signed volume once after SI conversion.
+  [RITK #1920](https://github.com/ryancinsight/ritk/issues/1920) records the
+  failure on older clients with Aequitas 0.14.4.
+
 ## [Unreleased]
 
 ### Fixed
