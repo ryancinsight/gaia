@@ -118,3 +118,41 @@ fn streaming_unknown_row_count_grows_sublinearly() {
     assert!(packed.iter().eq((0..ROWS).map(row)));
     println!("{ROWS} streamed rows: {allocs} allocation events");
 }
+
+#[test]
+fn contour_storage_and_scratch_do_not_allocate_per_crossing() {
+    const N: usize = 4096;
+    use gaia::domain::geometry::{
+        contour::{IndexPoint, Length, Millimeter, WorldPoint},
+        isosurface::{marching_squares, marching_squares_index, IsoContourOptions, SampledField2D},
+        simplify_polyline,
+    };
+    use gaia_cartesian::{AxisSpacing, OrthonormalGridFrame, WorldPosition};
+    assert_eq!(size_of::<WorldPoint<f32>>(), size_of::<[f32; 2]>());
+    assert_eq!(size_of::<IndexPoint<f32>>(), size_of::<[f32; 2]>());
+    assert_eq!(size_of::<WorldPoint>(), size_of::<[f64; 2]>());
+    assert_eq!(size_of::<IndexPoint>(), size_of::<[f64; 2]>());
+    let data = [0_u8, 1].repeat(N);
+    let mm = Length::<f64>::from_unit::<Millimeter>;
+    let frame = OrthonormalGridFrame::try_new(
+        [2, N],
+        [WorldPosition::from_length(mm(0.)); 2],
+        [AxisSpacing::from_length(mm(1.)); 2],
+        [[1., 0.], [0., 1.]],
+    )
+    .expect("frame");
+    let field = SampledField2D::x_fastest(&data, frame).expect("dense");
+    let options = IsoContourOptions::new(0.5);
+    let (index_allocs, index) = measure(|| {
+        marching_squares_index::<_, f64>(&data, [2, N], [1, 2], &options).expect("index")
+    });
+    let (world_allocs, world) =
+        measure(|| marching_squares::<_, f64>(&field, &options).expect("world"));
+    assert_eq!((index.len(), index[0].len()), (1, N));
+    assert_eq!((world.len(), world[0].len()), (1, N));
+    assert!(index_allocs < 64, "{index_allocs}");
+    assert_eq!(world_allocs, index_allocs);
+    let (rdp_allocs, simple) = measure(|| simplify_polyline(&world[0], mm(0.1)));
+    assert_eq!(simple, [world[0][0], world[0][N - 1]]);
+    assert!(rdp_allocs <= 3, "{rdp_allocs}");
+}

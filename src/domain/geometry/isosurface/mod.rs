@@ -20,8 +20,12 @@
 //! where column `c` of the direction matrix `D` is the world direction of index
 //! axis `c` and `spacing[c]` is the node pitch along it. An [`AffineGridFrame`]
 //! serves directions that are invertible but not orthonormal, such as rounded
-//! cosines from an image file or the shear of a gantry tilt. Output coordinates are
-//! millimetre counts, gaia's mesh coordinate unit.
+//! cosines from an image file or the shear of a gantry tilt. 3-D mesh vertices use millimetre counts.
+//!
+//! [`marching_squares`] returns Aequitas physical positions and
+//! [`marching_squares_index`] returns continuous lattice positions.
+//! Convert a world point with `p.map(|x| x.in_unit::<Millimeter>())`
+//! when comparing it with a default mesh. Never scale an index as a length.
 //!
 //! ## Output contract
 //!

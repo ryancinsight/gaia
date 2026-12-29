@@ -7,8 +7,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use crate::domain::geometry::contour::{IndexPoint, IndexPosition, Position, WorldPoint};
 use gaia_cartesian::{GridFrame, OrthonormalGridFrame};
-use leto::geometry::Point2;
 
 use super::sampled::IsoSurfaceError;
 use super::Interior;
@@ -262,25 +262,39 @@ fn cell_segments(
 /// Chain edge-keyed segments into open or closed polylines in `O(N)`.
 ///
 /// Closed loops repeat their initial vertex at the end (`first == last`).
-fn chain_segments(segments: &[(EdgeKey, EdgeKey)]) -> Vec<Vec<EdgeKey>> {
+fn chain_segments<P>(segments: &[(EdgeKey, EdgeKey)], place: impl Fn(EdgeKey) -> P) -> Vec<Vec<P>> {
     if segments.is_empty() {
         return Vec::new();
     }
-    let mut adj: HashMap<EdgeKey, Vec<(usize, EdgeKey)>> = HashMap::new();
-    for (seg_idx, &(a, b)) in segments.iter().enumerate() {
-        adj.entry(a).or_default().push((seg_idx, b));
-        adj.entry(b).or_default().push((seg_idx, a));
+    // Each lattice edge borders at most two cells. Each cell uses that
+    // edge at most once, including both saddle cases. Store the two
+    // incident segment indices inline instead of allocating per crossing.
+    let mut adj = HashMap::with_capacity(segments.len());
+    for (idx, &(a, b)) in segments.iter().enumerate() {
+        for edge in [a, b] {
+            let pair = adj.entry(edge).or_insert([usize::MAX; 2]);
+            pair[usize::from(pair[0] != usize::MAX)] = idx;
+        }
     }
+    let next_unused = |curr: EdgeKey, used: &[bool]| {
+        let idx = adj
+            .get(&curr)?
+            .iter()
+            .copied()
+            .find(|&k| k != usize::MAX && !used[k])?;
+        let (a, b) = segments[idx];
+        Some((idx, if a == curr { b } else { a }))
+    };
     let mut used = vec![false; segments.len()];
     let mut chains = Vec::new();
 
+    let mut chain = VecDeque::new();
     for start_idx in 0..segments.len() {
         if used[start_idx] {
             continue;
         }
         used[start_idx] = true;
         let (a0, b0) = segments[start_idx];
-        let mut chain = VecDeque::new();
         chain.push_back(a0);
         chain.push_back(b0);
 
@@ -289,10 +303,7 @@ fn chain_segments(segments: &[(EdgeKey, EdgeKey)]) -> Vec<Vec<EdgeKey>> {
             if curr == a0 {
                 break;
             }
-            let next_opt = adj
-                .get(&curr)
-                .and_then(|neighbors| neighbors.iter().copied().find(|(idx, _)| !used[*idx]));
-            let Some((seg_idx, next)) = next_opt else {
+            let Some((seg_idx, next)) = next_unused(curr, &used) else {
                 break;
             };
             used[seg_idx] = true;
@@ -304,17 +315,16 @@ fn chain_segments(segments: &[(EdgeKey, EdgeKey)]) -> Vec<Vec<EdgeKey>> {
             let Some(&curr) = chain.front() else {
                 break;
             };
-            let next_opt = adj
-                .get(&curr)
-                .and_then(|neighbors| neighbors.iter().copied().find(|(idx, _)| !used[*idx]));
-            let Some((seg_idx, next)) = next_opt else {
+            let Some((seg_idx, next)) = next_unused(curr, &used) else {
                 break;
             };
             used[seg_idx] = true;
             chain.push_front(next);
         }
 
-        chains.push(chain.into_iter().collect());
+        // Only the closing key can occur twice. Canonical interpolation
+        // repeats exactly, so a second hash table would cache only that hit.
+        chains.push(chain.drain(..).map(&place).collect());
     }
     chains
 }
@@ -333,7 +343,19 @@ pub fn marching_squares_index<S: Copy + Into<f64>, R: Scalar>(
     shape: [usize; 2],
     strides: [usize; 2],
     options: &IsoContourOptions,
-) -> Result<Vec<Vec<Point2<R>>>, IsoSurfaceError> {
+) -> Result<Vec<Vec<IndexPoint<R>>>, IsoSurfaceError> {
+    extract(values, shape, strides, options, |pt| {
+        pt.map(|x| IndexPosition::from_base(<R as Scalar>::from_f64(x)))
+    })
+}
+
+fn extract<S: Copy + Into<f64>, P>(
+    values: &[S],
+    shape: [usize; 2],
+    strides: [usize; 2],
+    options: &IsoContourOptions,
+    place: impl Fn([f64; 2]) -> P,
+) -> Result<Vec<Vec<P>>, IsoSurfaceError> {
     if !options.iso_value.is_finite() {
         return Err(IsoSurfaceError::NonFiniteIsoValue);
     }
@@ -356,29 +378,20 @@ pub fn marching_squares_index<S: Copy + Into<f64>, R: Scalar>(
             }
         }
     }
-    let key_chains = chain_segments(&segments);
-    let mut edge_cache: HashMap<EdgeKey, [f64; 2]> = HashMap::new();
-    let contours = key_chains
-        .into_iter()
-        .map(|chain| {
-            chain
-                .into_iter()
-                .map(|edge| {
-                    let pt = *edge_cache.entry(edge).or_insert_with(|| {
-                        interpolate_edge(values, strides, edge, options.iso_value)
-                    });
-                    Point2::new(
-                        <R as Scalar>::from_f64(pt[0]),
-                        <R as Scalar>::from_f64(pt[1]),
-                    )
-                })
-                .collect()
-        })
-        .collect();
-    Ok(contours)
+    Ok(chain_segments(&segments, |edge| {
+        place(interpolate_edge(values, strides, edge, options.iso_value))
+    }))
 }
 
-/// Extract 2-D iso-contours transformed into the world coordinate frame of `field`.
+/// Extract world contours. Keep the Aequitas positions until the output
+/// boundary. For a default 3-D mesh use `p.map(|x| x.in_unit::<Millimeter>())`.
+///
+/// ```compile_fail,E0308
+/// use gaia::domain::geometry::{contour::WorldPoint, isosurface::*};
+/// let paths = marching_squares_index::<_, f64>(&[0., 1., 0., 1.], [2,2], [1,2],
+///     &IsoContourOptions::new(0.5)).unwrap();
+/// let _: &[WorldPoint] = &paths[0];
+/// ```
 ///
 /// # Errors
 /// Returns [`IsoSurfaceError::NonFiniteIsoValue`] if `options.iso_value` is
@@ -386,33 +399,21 @@ pub fn marching_squares_index<S: Copy + Into<f64>, R: Scalar>(
 pub fn marching_squares<S: Copy + Into<f64>, R: Scalar>(
     field: &SampledField2D<'_, S, impl GridFrame<f64, 2>>,
     options: &IsoContourOptions,
-) -> Result<Vec<Vec<Point2<R>>>, IsoSurfaceError> {
+) -> Result<Vec<Vec<WorldPoint<R>>>, IsoSurfaceError> {
     let frame = field.frame();
-    let idx_contours: Vec<Vec<Point2<f64>>> =
-        marching_squares_index(field.values(), frame.shape(), field.strides(), options)?;
     let origin = frame.origin();
     let spacing = frame.spacing();
-    let dir = frame.direction();
-    let ox = origin[0].base();
-    let oy = origin[1].base();
-    let sx = spacing[0].base();
-    let sy = spacing[1].base();
-    let mapped = idx_contours
-        .into_iter()
-        .map(|contour| {
-            contour
-                .into_iter()
-                .map(|p| {
-                    let px = p.x * sx;
-                    let py = p.y * sy;
-                    let wx = ox + dir[0][0] * px + dir[0][1] * py;
-                    let wy = oy + dir[1][0] * px + dir[1][1] * py;
-                    Point2::new(<R as Scalar>::from_f64(wx), <R as Scalar>::from_f64(wy))
-                })
-                .collect()
-        })
-        .collect();
-    Ok(mapped)
+    let direction = frame.direction();
+    extract(
+        field.values(),
+        frame.shape(),
+        field.strides(),
+        options,
+        |ij| {
+            gaia_cartesian::index_to_world(ij, origin, spacing, &direction)
+                .map(|p| Position::from_base(<R as Scalar>::from_f64(p.base())))
+        },
+    )
 }
 
 #[cfg(test)]
@@ -436,7 +437,7 @@ mod tests {
         assert!(loop_pts.len() >= 5);
         assert_eq!(loop_pts.first(), loop_pts.last());
         for p in loop_pts {
-            let d = (p.x - 1.0).abs() + (p.y - 1.0).abs();
+            let d = (p[0].into_base() - 1.0).abs() + (p[1].into_base() - 1.0).abs();
             assert!((d - 0.5).abs() < 1e-6, "unexpected point {p:?}");
         }
     }
@@ -455,7 +456,7 @@ mod tests {
         for c in &contours {
             assert!(c.len() >= 2);
             for p in c {
-                assert!(p.x.is_finite() && p.y.is_finite());
+                assert!(p.iter().all(|v| v.as_base().is_finite()));
             }
         }
     }
@@ -475,8 +476,9 @@ mod tests {
         let contours = marching_squares::<f64, f64>(&field, &IsoContourOptions::new(0.5)).unwrap();
         assert_eq!(contours.len(), 1);
         for p in &contours[0] {
-            assert!((10.0e-3..=14.0e-3).contains(&p.x));
-            assert!((20.0e-3..=26.0e-3).contains(&p.y));
+            let [x, y] = p.map(|v| v.in_unit::<Millimeter>());
+            let radius = (x - 12.0).abs() / 2.0 + (y - 23.0).abs() / 3.0;
+            assert!((radius - 0.5).abs() < 1e-12);
         }
         assert_eq!(
             marching_squares::<f64, f64>(&field, &IsoContourOptions::new(f64::NAN)).unwrap_err(),
