@@ -1,6 +1,6 @@
 [package]
 name = "gaia-render-wgpu"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT OR Apache-2.0"
@@ -8,7 +8,7 @@ repository = "https://github.com/ryancinsight/gaia"
 description = "WGPU 30 GPU mesh and overlay renderer for Gaia using a caller-supplied device and queue"
 
 [dependencies]
-bytemuck = "1"
+eunomia = { workspace = true }
 gaia = { package = "gaia-mesh", path = "../.." }
 wgpu = { version = "30.0.0", default-features = false, features = ["std", "wgsl"] }
 
