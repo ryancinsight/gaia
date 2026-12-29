@@ -1,10 +1,8 @@
 use super::*;
 use crate::domain::core::index::VertexId;
 use crate::domain::mesh::TetrahedralMeshBuilder;
-use aequitas::systems::si::{
-    quantities::Volume,
-    units::{CubicMillimeter, Millimeter},
-};
+use crate::LengthUnit;
+use aequitas::systems::si::units::Millimeter;
 
 fn unit_tetrahedron<T: Scalar>() -> IndexedMesh<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
@@ -23,7 +21,7 @@ fn unit_tetrahedron<T: Scalar>() -> IndexedMesh<T> {
 
 fn cell_criteria<T: Scalar>() -> TetrahedralQualityCriteria<T> {
     let scalar = |value| <T as Scalar>::from_f64(value);
-    let cubic_millimetre = Volume::from_unit::<CubicMillimeter>(scalar(1.0));
+    let cubic_millimetre = LengthUnit::MILLIMETRE.volume(scalar(1.0));
     TetrahedralQualityCriteria::try_new_typed(
         Dimensionless::from_base(scalar(2.0)),
         Angle::from_base(scalar(0.7)),
@@ -40,7 +38,7 @@ fn facet_criteria<T: Scalar>(max_edge_length: Option<f64>) -> BoundaryFacetQuali
     BoundaryFacetQualityCriteria::try_new(
         aequitas::systems::si::quantities::Angle::from_base(scalar(0.7)),
         aequitas::systems::si::quantities::Dimensionless::from_base(scalar(0.6)),
-        max_edge_length.map(|value| Length::from_unit::<Millimeter>(scalar(value))),
+        max_edge_length.map(|value| LengthUnit::MILLIMETRE.length(scalar(value))),
     )
     .expect("facet criteria are valid")
 }
@@ -65,15 +63,10 @@ fn boundary_acceptance_is_native_for_f32_and_f64() {
 
 #[test]
 fn aequitas_length_conversion_is_native_and_canonical() {
-    fn exercise<T: Scalar>() {
-        let length = aequitas::systems::si::quantities::Length::<T>::from_unit::<
-            aequitas::systems::si::units::Millimeter,
-        >(T::from_int(2));
-        assert!((length.into_base().to_f64() - 0.002).abs() < 1e-8);
-    }
-
-    exercise::<f32>();
-    exercise::<f64>();
+    let narrow = Length::from_unit::<Millimeter>(2.0_f32);
+    let wide = Length::from_unit::<Millimeter>(2.0_f64);
+    assert_eq!(narrow.into_base().to_bits(), 0.002_f32.to_bits());
+    assert_eq!(wide.into_base().to_bits(), 0.002_f64.to_bits());
 }
 
 #[test]

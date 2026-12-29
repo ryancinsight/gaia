@@ -52,11 +52,11 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aequitas"
-version = "0.14.1"
+version = "0.14.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b816f4e9612f82ea78f420116c8c1e2ab3c48b6eda8ba53a553c4f831ddd59d"
+checksum = "01a9056974be1a07c31c70e1dc112e510618acc9bf03ed5232537091709d2013"
 dependencies = [
- "eunomia",
+ "eunomia 0.14.1",
  "typenum",
 ]
 
@@ -491,6 +491,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "eunomia"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "620c451f2d519bc3fe36957d1dd0f94ddf2e65bf08dd4ede4bc99406bbe5e21e"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "eunomia-derive"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -561,20 +570,20 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.6.1"
+version = "0.6.3"
 dependencies = [
  "aequitas",
- "eunomia",
+ "eunomia 0.13.17",
 ]
 
 [[package]]
 name = "gaia-mesh"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "aequitas",
  "consus-zip",
  "criterion",
- "eunomia",
+ "eunomia 0.13.17",
  "gaia-cartesian",
  "geometry-predicates",
  "hashbrown",
@@ -698,7 +707,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b2b460e31a8eb630e598ff2c13b4d5e028d1983d6162099408fe5a08dd3ac646"
 dependencies = [
  "aequitas",
- "eunomia",
+ "eunomia 0.13.17",
 ]
 
 [[package]]
@@ -740,7 +749,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "10499b4263c447964c24ff88c2592e779bdc1b1906aa6f2f60083356ada13a2f"
 dependencies = [
  "aequitas",
- "eunomia",
+ "eunomia 0.13.17",
  "serde",
  "thiserror",
 ]

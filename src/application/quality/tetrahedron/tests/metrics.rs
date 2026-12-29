@@ -5,7 +5,7 @@ mod tests {
     use crate::application::quality::tetrahedron::{tetrahedron_quality, TetrahedronQuality};
     use crate::domain::core::length_unit::LengthUnit;
     use crate::domain::core::scalar::Scalar;
-    use aequitas::systems::si::{quantities::Volume, units::Degree};
+    use aequitas::systems::si::quantities::Volume;
     use leto::geometry::Point3;
 
     // Coordinates below are metres, so that volumes are in the base unit.
@@ -27,7 +27,14 @@ mod tests {
         assert!((quality.volume.into_base().to_f64() - 1.0 / 6.0).abs() < 1e-6);
         assert!((quality.radius_edge_ratio.to_f64() - 3.0_f64.sqrt() / 2.0).abs() < 1e-6);
         assert!((quality.normalized_volume.to_f64() - 0.769_800_358_919_501).abs() < 1e-6);
-        assert!(quality.min_dihedral_angle.in_unit::<Degree>().to_f64() > 54.0);
+        assert!(
+            quality
+                .min_dihedral_angle
+                .into_base()
+                .divide_by_factor(1.0_f64.to_radians())
+                .to_f64()
+                > 54.0
+        );
     }
 
     #[test]

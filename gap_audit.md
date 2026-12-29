@@ -1,5 +1,16 @@
 # Gaia provider compatibility audit
 
+## [patch] Scalar traits across Aequitas releases
+
+Cartesian 0.6.2 and Mesh 0.14.1 failed to build with Aequitas 0.14.4.
+A scalar bound from Eunomia 0.13 cannot satisfy a trait from 0.14.
+Use the declared scalar for physical scaling and read or write SI values
+through the quantity interface. Keep the locked 3MF check and also run
+`python3 scripts/check_unit_consumer.py` with an empty consumer lock.
+The [executable](scripts/regressions/typed_units.rs) verifies signed displacements,
+adjacent lengths, invalid spacing, degree conversion and cube area and volume.
+After both releases, run it with `--registry` to check exact package identities.
+
 ## Incremental release baseline
 
 Reviewed [gaia-mesh 0.8.0](Cargo.toml) at [ce7513c375ff](https://github.com/ryancinsight/gaia/tree/ce7513c375ff4709e9863667635a4044d72ce4b1). The exact version appears in the [registry](https://crates.io/crates/gaia-mesh/0.8.0).

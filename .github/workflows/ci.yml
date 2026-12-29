@@ -8,9 +8,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/gaia-mesh-0.14.x]
   pull_request:
-    branches: [main]
+    branches: [main, release/gaia-mesh-0.14.x]
   workflow_dispatch:
 
 # Least privilege: every job here only reads the tree. Publishing and Pages
@@ -162,6 +162,9 @@ jobs:
 
       - name: Fresh consumer and independent 3MF archive verification
         run: python3 scripts/check_fresh_consumer.py --manifest-path Cargo.toml
+
+      - name: Verify geometry with fresh dependency resolution
+        run: python3 scripts/check_unit_consumer.py
 
       # nextest applies the committed .config/nextest.toml budget (30 s slow /
       # 60 s terminate). Bare `cargo test` bypasses that instrument, so a hang
