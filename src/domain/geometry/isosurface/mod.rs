@@ -51,11 +51,15 @@
 //! surface construction algorithm.* SIGGRAPH '87, 163–169.
 
 mod engine;
+mod marching_squares;
 mod sampled;
 pub mod tables;
 
 pub(crate) use engine::{march, Lattice};
 pub use gaia_cartesian::{AffineGridFrame, GridFrame, OrthonormalGridFrame};
+pub use marching_squares::{
+    marching_squares, marching_squares_index, IsoContourOptions, SampledField2D,
+};
 pub use sampled::{
     marching_cubes, marching_cubes_gated, marching_cubes_masked, IsoSurfaceError,
     IsoSurfaceOptions, SampledField,

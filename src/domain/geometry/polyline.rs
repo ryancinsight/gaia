@@ -5,7 +5,7 @@
 //! first unless callers include that closing point explicitly.
 
 use eunomia::NumericElement;
-use leto::geometry::Point3;
+use leto::geometry::{Point2, Point3};
 use thiserror::Error as ThisError;
 
 use crate::domain::core::scalar::Scalar;
@@ -153,3 +153,61 @@ impl<T: Scalar> Polyline<T> {
 
 #[cfg(test)]
 mod tests;
+
+/// Simplify a 2-D polyline using the iterative Ramer–Douglas–Peucker algorithm.
+///
+/// Preserves the endpoints and returns a clone of `points` when `points.len() <= 2`,
+/// `epsilon` is non-finite, or `epsilon <= 0`.
+#[must_use]
+pub fn simplify_polyline<R: Scalar>(points: &[Point2<R>], epsilon: R) -> Vec<Point2<R>> {
+    let zero = <R as NumericElement>::ZERO;
+    if points.len() <= 2 || !<R as NumericElement>::is_finite(epsilon) || epsilon <= zero {
+        return points.to_vec();
+    }
+    let eps2 = epsilon * epsilon;
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut stack = vec![(0_usize, points.len() - 1)];
+
+    while let Some((start, end)) = stack.pop() {
+        if end <= start + 1 {
+            continue;
+        }
+        let a = points[start];
+        let b = points[end];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let len2 = dx * dx + dy * dy;
+
+        let mut max_d2 = zero;
+        let mut split = start;
+        for (idx, p) in points.iter().enumerate().take(end).skip(start + 1) {
+            let d2 = if len2 > zero {
+                let px = p.x - a.x;
+                let py = p.y - a.y;
+                let cross = px * dy - py * dx;
+                (cross * cross) / len2
+            } else {
+                let px = p.x - a.x;
+                let py = p.y - a.y;
+                px * px + py * py
+            };
+            if <R as NumericElement>::is_finite(d2) && d2 > max_d2 {
+                max_d2 = d2;
+                split = idx;
+            }
+        }
+        if max_d2 > eps2 && split > start && split < end {
+            keep[split] = true;
+            stack.push((start, split));
+            stack.push((split, end));
+        }
+    }
+
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(&pt, kept)| kept.then_some(pt))
+        .collect()
+}

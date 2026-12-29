@@ -124,3 +124,27 @@ fn arc_length_is_range_stable_for_supported_fields() -> Result<(), PolylineError
     assert_range_stable_arc_length(1.0e20_f32, 1.0e-30_f32)?;
     assert_range_stable_arc_length(1.0e200_f64, 1.0e-200_f64)
 }
+
+#[test]
+fn simplify_polyline_reduces_collinear_and_guards_epsilon() {
+    let pts = vec![
+        Point2::new(0.0_f64, 0.0),
+        Point2::new(1.0, 0.01),
+        Point2::new(2.0, 0.0),
+        Point2::new(3.0, 2.0),
+        Point2::new(4.0, 0.0),
+    ];
+    let simp = simplify_polyline(&pts, 0.1);
+    assert_eq!(
+        simp,
+        vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(3.0, 2.0),
+            Point2::new(4.0, 0.0),
+        ]
+    );
+    assert_eq!(simplify_polyline(&pts, 0.0).len(), pts.len());
+    assert_eq!(simplify_polyline(&pts, -1.0).len(), pts.len());
+    assert_eq!(simplify_polyline(&pts, f64::NAN).len(), pts.len());
+}
