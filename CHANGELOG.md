@@ -1,5 +1,11 @@
 # Changelog
 
+## Release validation
+
+### Fixed
+
+- [patch] Check Cartesian and Mesh against the dependencies shipped in each baseline archive. Keep a separate build with fresh dependencies.
+
 ## Gaia Cartesian 0.6.3 and Gaia Mesh 0.14.2 — 2026-12-29
 
 ### Fixed
