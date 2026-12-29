@@ -10,11 +10,10 @@ mod tests {
     use crate::domain::core::scalar::Scalar;
     use crate::domain::mesh::TetrahedralMeshBuilder;
     use aequitas::systems::si::quantities::{Angle, Dimensionless, Volume};
-    use aequitas::systems::si::units::CubicMillimeter;
     use leto::geometry::{Point3, Vector3};
 
     fn cubic_millimetres<T: Scalar>(value: f64) -> Volume<T> {
-        Volume::from_unit::<CubicMillimeter>(<T as Scalar>::from_f64(value))
+        LengthUnit::MILLIMETRE.volume(<T as Scalar>::from_f64(value))
     }
 
     /// Criteria from bare numbers, the angle in radians.

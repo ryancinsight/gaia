@@ -560,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-cartesian"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.16.1"
+version = "0.16.2"
 dependencies = [
  "aequitas",
  "consus-zip",

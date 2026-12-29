@@ -1,7 +1,7 @@
-# Checklist
+# Checklist — Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2
 
+- [patch] Verify [SI geometry](scripts/regressions/typed_units.rs) with fresh resolution and repeat [against the registry](scripts/check_unit_consumer.py) after publishing Cartesian then Mesh.
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
-
 
 ## Stable release checklist
 

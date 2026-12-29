@@ -49,7 +49,13 @@ fn measure<T: Scalar>(mesh: &mut IndexedMesh<T>, owner: usize, neighbour: usize)
         let angle =
             face_non_orthogonality_angle(face, owner, neighbour, mesh).expect("both cells exist");
         let skewness = face_skewness(face, owner, neighbour, mesh).expect("both cells exist");
-        [angle.in_unit::<Degree>().to_f64(), skewness.to_f64()]
+        [
+            angle
+                .into_base()
+                .divide_by_factor(1.0_f64.to_radians())
+                .to_f64(),
+            skewness.to_f64(),
+        ]
     });
     for (one, other) in first.into_iter().zip(second) {
         assert!((one - other).abs() <= 1e-5, "{one} {other}");
