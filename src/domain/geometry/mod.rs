@@ -1,6 +1,7 @@
 //! Geometric primitives, exact predicates, and mesh builders.
 
 pub mod aabb;
+pub mod contour;
 pub mod direction_set;
 pub mod isosurface;
 pub mod measure;

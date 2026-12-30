@@ -127,24 +127,20 @@ fn arc_length_is_range_stable_for_supported_fields() -> Result<(), PolylineError
 
 #[test]
 fn simplify_polyline_reduces_collinear_and_guards_epsilon() {
-    let pts = vec![
-        Point2::new(0.0_f64, 0.0),
-        Point2::new(1.0, 0.01),
-        Point2::new(2.0, 0.0),
-        Point2::new(3.0, 2.0),
-        Point2::new(4.0, 0.0),
-    ];
-    let simp = simplify_polyline(&pts, 0.1);
+    use crate::domain::geometry::contour::{IndexOffset, IndexPosition};
+    let pts = [
+        [0.0_f64, 0.0],
+        [1.0, 0.01],
+        [2.0, 0.0],
+        [3.0, 2.0],
+        [4.0, 0.0],
+    ]
+    .map(|p| p.map(IndexPosition::from_base));
     assert_eq!(
-        simp,
-        vec![
-            Point2::new(0.0, 0.0),
-            Point2::new(2.0, 0.0),
-            Point2::new(3.0, 2.0),
-            Point2::new(4.0, 0.0),
-        ]
+        simplify_polyline(&pts, IndexOffset::from_base(0.1)),
+        [pts[0], pts[2], pts[3], pts[4]]
     );
-    assert_eq!(simplify_polyline(&pts, 0.0).len(), pts.len());
-    assert_eq!(simplify_polyline(&pts, -1.0).len(), pts.len());
-    assert_eq!(simplify_polyline(&pts, f64::NAN).len(), pts.len());
+    for tol in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(simplify_polyline(&pts, IndexOffset::from_base(tol)), pts);
+    }
 }

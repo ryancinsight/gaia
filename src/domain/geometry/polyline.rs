@@ -4,8 +4,10 @@
 //! straight segments. It is open: the final point is not connected back to the
 //! first unless callers include that closing point explicitly.
 
+use super::contour::ContourDimension;
+use aequitas::Quantity;
 use eunomia::NumericElement;
-use leto::geometry::{Point2, Point3};
+use leto::geometry::Point3;
 use thiserror::Error as ThisError;
 
 use crate::domain::core::scalar::Scalar;
@@ -154,60 +156,162 @@ impl<T: Scalar> Polyline<T> {
 #[cfg(test)]
 mod tests;
 
-/// Simplify a 2-D polyline using the iterative Ramer–Douglas–Peucker algorithm.
+/// Iterative Ramer–Douglas–Peucker simplification using distance to the
+/// finite segment. Endpoints are retained. Short inputs and non-positive or
+/// non-finite tolerances return the original points unchanged in a new vector.
 ///
-/// Preserves the endpoints and returns a clone of `points` when `points.len() <= 2`,
-/// `epsilon` is non-finite, or `epsilon <= 0`.
+/// World coordinates require a length, lattice coordinates an index offset.
+///
+/// ```
+/// use gaia::domain::geometry::{contour::*, simplify_polyline};
+/// let p = [Position::from_unit::<Millimeter>(2.0_f64); 2];
+/// let q = [IndexPosition::from_base(2.0_f64); 2];
+/// let _ = simplify_polyline(&[p], Length::from_unit::<Millimeter>(0.1));
+/// let _ = simplify_polyline(&[q], IndexOffset::from_base(0.1));
+/// ```
+///
+/// ```compile_fail,E0308
+/// use gaia::domain::geometry::{contour::*, simplify_polyline};
+/// let p: WorldPoint = [Position::from_base(0.0); 2];
+/// let _ = simplify_polyline(&[p], IndexOffset::from_base(1.0));
+/// ```
+///
+/// ```compile_fail,E0308
+/// use gaia::domain::geometry::{contour::*, simplify_polyline};
+/// let p: IndexPoint = [IndexPosition::from_base(0.0); 2];
+/// let _ = simplify_polyline(&[p], Length::from_base(1.0));
+/// ```
+///
+/// ```compile_fail,E0308
+/// use gaia::domain::geometry::{contour::*, simplify_polyline};
+/// let p: WorldPoint = [Position::from_base(0.0); 2];
+/// let _ = simplify_polyline(&[p], 0.5);
+/// ```
 #[must_use]
-pub fn simplify_polyline<R: Scalar>(points: &[Point2<R>], epsilon: R) -> Vec<Point2<R>> {
+pub fn simplify_polyline<R: Scalar, D: ContourDimension>(
+    points: &[[Quantity<R, D>; 2]],
+    epsilon: Quantity<R, D::Offset>,
+) -> Vec<[Quantity<R, D>; 2]> {
+    simplify_polyline_by(points, epsilon, std::convert::identity)
+}
+
+/// Simplify records by their typed positions and retain the original records.
+/// The projection must be deterministic. It is evaluated on demand so that
+/// callers need no converted input buffer and retain exact endpoint values.
+#[must_use]
+pub fn simplify_polyline_by<T: Copy, R: Scalar, D: ContourDimension>(
+    points: &[T],
+    epsilon: Quantity<R, D::Offset>,
+    position: impl Fn(T) -> [Quantity<R, D>; 2],
+) -> Vec<T> {
+    let epsilon = epsilon.into_base();
     let zero = <R as NumericElement>::ZERO;
     if points.len() <= 2 || !<R as NumericElement>::is_finite(epsilon) || epsilon <= zero {
         return points.to_vec();
     }
-    let eps2 = epsilon * epsilon;
     let mut keep = vec![false; points.len()];
     keep[0] = true;
     keep[points.len() - 1] = true;
-    let mut stack = vec![(0_usize, points.len() - 1)];
+    let mut stack = Vec::new();
+    let mut next = Some((0_usize, points.len() - 1));
+    let mut retained = 2;
 
-    while let Some((start, end)) = stack.pop() {
+    while let Some((start, end)) = next.take().or_else(|| stack.pop()) {
         if end <= start + 1 {
             continue;
         }
-        let a = points[start];
-        let b = points[end];
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
+        let [ax, ay] = position(points[start]).map(Quantity::into_base);
+        let [bx, by] = position(points[end]).map(Quantity::into_base);
+        let dx = bx - ax;
+        let dy = by - ay;
         let len2 = dx * dx + dy * dy;
-
-        let mut max_d2 = zero;
+        // Compare the cross product to tolerance times segment length.
+        // Outside the segment use distance to the nearest endpoint.
+        let length = if len2 > zero {
+            len2.sqrt()
+        } else {
+            <R as NumericElement>::ONE
+        };
+        let mut best = epsilon * length;
         let mut split = start;
-        for (idx, p) in points.iter().enumerate().take(end).skip(start + 1) {
-            let d2 = if len2 > zero {
-                let px = p.x - a.x;
-                let py = p.y - a.y;
-                let cross = px * dy - py * dx;
-                (cross * cross) / len2
+        let project = |p| {
+            let [x, y] = position(p).map(Quantity::into_base);
+            let px = x - ax;
+            let py = y - ay;
+            (px * dx + py * dy, (px * dy - py * dx).abs())
+        };
+        let consider = |idx: usize, dot: R, area: R, best: &mut R, split: &mut usize| {
+            let score = if dot < zero || dot > len2 || len2 == zero {
+                let [x, y] = position(points[idx]).map(Quantity::into_base);
+                let (ex, ey) = if dot > len2 {
+                    (x - bx, y - by)
+                } else {
+                    (x - ax, y - ay)
+                };
+                (ex * ex + ey * ey).sqrt() * length
             } else {
-                let px = p.x - a.x;
-                let py = p.y - a.y;
-                px * px + py * py
+                area
             };
-            if <R as NumericElement>::is_finite(d2) && d2 > max_d2 {
-                max_d2 = d2;
-                split = idx;
+            if score > *best && <R as NumericElement>::is_finite(score) {
+                *best = score;
+                *split = idx;
+            }
+        };
+        let (groups, tail) = points[start + 1..end].as_chunks::<4>();
+        let mut idx = start + 1;
+        for group in groups {
+            let terms = group.map(project);
+            // Test four projections independently before the ordered
+            // reduction. Only valid for a non-degenerate segment.
+            #[expect(
+                clippy::needless_bitwise_bool,
+                reason = "evaluate every lane without a short-circuit dependency so the reduction can vectorize"
+            )]
+            let candidate = terms.iter().fold(false, |any, &(dot, area)| {
+                any | (area > best) | (dot < zero) | (dot > len2)
+            });
+            if !candidate && len2 > zero {
+                idx += 4;
+                continue;
+            }
+            for (dot, area) in terms {
+                consider(idx, dot, area, &mut best, &mut split);
+                idx += 1;
             }
         }
-        if max_d2 > eps2 && split > start && split < end {
+        for &p in tail {
+            let (dot, area) = project(p);
+            consider(idx, dot, area, &mut best, &mut split);
+            idx += 1;
+        }
+        if split != start {
             keep[split] = true;
-            stack.push((start, split));
-            stack.push((split, end));
+            retained += 1;
+            // Recurse into the shorter side first, deferring the longer
+            // one only if both contain interior points.
+            let (short, long) = if split - start < end - split {
+                ((start, split), (split, end))
+            } else {
+                ((split, end), (start, split))
+            };
+            if short.1 > short.0 + 1 {
+                next = Some(short);
+                stack.push(long);
+            } else if long.1 > long.0 + 1 {
+                next = Some(long);
+            }
         }
     }
 
-    points
-        .iter()
-        .zip(keep)
-        .filter_map(|(&pt, kept)| kept.then_some(pt))
-        .collect()
+    if retained == 2 {
+        return vec![points[0], points[points.len() - 1]];
+    }
+    let mut output = Vec::with_capacity(retained);
+    output.extend(
+        points
+            .iter()
+            .zip(keep)
+            .filter_map(|(&pt, kept)| kept.then_some(pt)),
+    );
+    output
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Gaia Mesh 0.17.0 (proposed)
+
+- [breaking] 2D contours now carry Aequitas positions. Use `p.map(|x| x.in_unit::<Millimeter>())` for a mesh overlay or `p.map(IndexPosition::into_base)` for pixel counts. Pass a `Length` or `IndexOffset` respectively to `simplify_polyline`. Its distance is to the finite segment, including when the path doubles back. The scalar threshold and 3D mesh API are unchanged.
+
 ## Release validation
 
 ### Fixed
