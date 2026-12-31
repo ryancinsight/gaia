@@ -9,7 +9,7 @@ use aequitas::systems::si::quantities::Length;
 
 /// World coordinate of a sample, a grid origin, or a located point.
 ///
-/// TODO(aequitas#212): aequitas 0.12.0 adds `Position`, an affine length
+/// Moving to an affine type is tracked in aequitas#212: aequitas 0.12.0 adds `Position`, an affine length
 /// coordinate. This newtype still stores a [`Length`] and records only the
 /// caller-facing role until it moves to `Position`.
 #[repr(transparent)]

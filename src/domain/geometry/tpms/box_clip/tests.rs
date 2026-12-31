@@ -8,6 +8,15 @@ fn mm(value: f64) -> Length<f64> {
     Length::from_unit::<Millimeter>(value)
 }
 
+/// The `InvalidParam` message of a rejected build.
+fn invalid_param<T>(result: Result<T, PrimitiveError>) -> String {
+    match result {
+        Err(PrimitiveError::InvalidParam(message)) => message,
+        Err(other) => panic!("expected InvalidParam, got {other:?}"),
+        Ok(_) => panic!("expected InvalidParam, the build succeeded"),
+    }
+}
+
 fn box_mm(raw: [f64; 6]) -> TpmsBounds {
     TpmsBounds {
         min: [raw[0], raw[1], raw[2]].map(mm),
@@ -42,7 +51,8 @@ fn box_clip_validates_degenerate_bounds() {
         resolution: 16,
         iso_value: 0.0,
     };
-    assert!(build_tpms_box(&Gyroid, &params).is_err());
+    let message = invalid_param(build_tpms_box(&Gyroid, &params));
+    assert!(message.contains("positive extents"), "{message}");
 }
 
 #[test]
@@ -53,7 +63,8 @@ fn box_clip_validates_low_resolution() {
         resolution: 2,
         iso_value: 0.0,
     };
-    assert!(build_tpms_box(&Gyroid, &params).is_err());
+    let message = invalid_param(build_tpms_box(&Gyroid, &params));
+    assert!(message.contains("resolution must be >= 4"), "{message}");
 }
 
 #[test]
@@ -125,14 +136,14 @@ fn graded_mesh_nonempty() {
 
 #[test]
 fn graded_rejects_degenerate_bounds() {
-    assert!(build_tpms_box_graded(
+    let message = invalid_param(build_tpms_box_graded(
         &Gyroid,
         box_mm([0.0, 0.0, 0.0, 0.0, 10.0, 10.0]),
         16,
         0.0,
         |_| Ok(mm(3.0)),
-    )
-    .is_err());
+    ));
+    assert!(message.contains("positive extents"), "{message}");
 }
 
 #[test]
@@ -144,7 +155,11 @@ fn graded_rejects_non_positive_period() {
         0.0,
         |_| Ok(mm(0.0)),
     );
-    assert!(error.is_err());
+    let message = invalid_param(error);
+    assert!(
+        message.contains("period must be positive and finite"),
+        "{message}"
+    );
     let error = build_tpms_box_graded(
         &Gyroid,
         box_mm([-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]),
@@ -152,5 +167,9 @@ fn graded_rejects_non_positive_period() {
         0.0,
         |_| Ok(Length::from_base(-0.001)),
     );
-    assert!(error.is_err());
+    let message = invalid_param(error);
+    assert!(
+        message.contains("period must be positive and finite"),
+        "{message}"
+    );
 }

@@ -88,6 +88,8 @@
 // the assertion, not an input-dependent failure path. This is the crate-root
 // half of that carve-out; the example, bench, bin and integration-test targets
 // carry their own, since they are separate crates.
+// Every public item is documented; the workspace lint table denies the same.
+#![deny(missing_docs)]
 #![cfg_attr(
     test,
     expect(

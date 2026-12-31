@@ -97,15 +97,15 @@ pub fn write_binary_stl<W: Write, T: Scalar>(
             .unwrap_or_else(leto::geometry::Vector3::zeros);
 
         // Normal (3 × f32) — eunomia's to_f32() is the explicit precision-reduction path
-        write_f32(writer, normal.x.to_f32())?;
-        write_f32(writer, normal.y.to_f32())?;
-        write_f32(writer, normal.z.to_f32())?;
+        write_le_float(writer, normal.x.to_f32())?;
+        write_le_float(writer, normal.y.to_f32())?;
+        write_le_float(writer, normal.z.to_f32())?;
 
         // Vertices (3 × 3 × f32)
         for p in [&a, &b, &c] {
-            write_f32(writer, p.x.to_f32())?;
-            write_f32(writer, p.y.to_f32())?;
-            write_f32(writer, p.z.to_f32())?;
+            write_le_float(writer, p.x.to_f32())?;
+            write_le_float(writer, p.y.to_f32())?;
+            write_le_float(writer, p.z.to_f32())?;
         }
 
         // Attribute byte count
@@ -258,7 +258,7 @@ fn push_facet(
 }
 
 /// Write a single f32 in little-endian.
-fn write_f32<W: Write>(w: &mut W, v: f32) -> MeshResult<()> {
+fn write_le_float<W: Write>(w: &mut W, v: f32) -> MeshResult<()> {
     w.write_all(&v.to_le_bytes()).map_err(MeshError::Io)
 }
 

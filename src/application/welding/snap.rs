@@ -475,5 +475,5 @@ impl SnappingGrid {
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-#[path = "snap_tests.rs"]
+#[path = "tests_snap.rs"]
 mod tests;
