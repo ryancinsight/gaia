@@ -289,7 +289,6 @@ Prerequisite: PR #181 publishes 0.6.6 at 012fa6e1; source/archive/tag/CI/docs ve
     - [x] Add degenerate triangle check (zero area).
     - [x] `csg_cube_cylinder_coplanar` example: union, intersection, difference with coplanar end caps (64 segments, 8ms Difference).
 
-
 - [x] **Phase 4: TPMS Primitives Expansion**
     - [x] Neovius surface — `tpms/neovius.rs` + `primitives/neovius_sphere.rs` + example
     - [x] Lidinoid — `tpms/lidinoid.rs` + `primitives/lidinoid_sphere.rs` + example
@@ -965,7 +964,6 @@ Prerequisite: PR #181 publishes 0.6.6 at 012fa6e1; source/archive/tag/CI/docs ve
       module documentation.
     - [ ] Verify formatting, warning-denied all-target Clippy, focused and full
       nextest, doctests, rustdoc, and `git diff --check` on the exact revision.
-
 
 ## gap-audit-2026-08-20 (owner: atlas-gap-audit)
 
