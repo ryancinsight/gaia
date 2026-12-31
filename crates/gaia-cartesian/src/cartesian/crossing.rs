@@ -14,7 +14,8 @@ pub struct FaceCrossing {
     pub distance: Length<f64>,
     /// Rounded coordinate of the selected outgoing face along its axis.
     ///
-    /// TODO(aequitas#212): this is an affine position along the axis.
+    /// This is an affine position along the axis (moving it to Aequitas
+    /// `Position` is tracked in aequitas#212).
     pub coordinate: WorldPosition<f64>,
     /// Face axis in x, y, z order.
     pub axis: usize,

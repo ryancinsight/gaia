@@ -20,7 +20,7 @@ impl LatticeRng {
         }
     }
 
-    fn next_u64(&mut self) -> u64 {
+    fn next_word(&mut self) -> u64 {
         let word = Counter::<LatticeSeedDomain, SplitMix64>::word(self.seed, self.draw, 0);
         self.draw = self.draw.wrapping_add(1);
         word
@@ -28,7 +28,7 @@ impl LatticeRng {
 
     fn shuffle<U>(&mut self, slice: &mut [U]) {
         for i in (1..slice.len()).rev() {
-            let j = usize::try_from(self.next_u64() % ((i + 1) as u64)).unwrap_or(0);
+            let j = usize::try_from(self.next_word() % ((i + 1) as u64)).unwrap_or(0);
             slice.swap(i, j);
         }
     }

@@ -114,7 +114,7 @@ impl Orientation {
 /// predicate evaluates the exact sign of the stored `T`-precision
 /// configuration — no coordinate is rounded on the way in (ADR 0005).
 #[inline]
-fn exact_f64<T: Scalar>(v: T) -> f64 {
+fn promote_exact<T: Scalar>(v: T) -> f64 {
     <T as eunomia::NumericElement>::to_f64(v)
 }
 
@@ -147,9 +147,9 @@ fn exact_f64<T: Scalar>(v: T) -> f64 {
 #[must_use]
 pub fn orient_2d<T: Scalar>(a: &Point2<T>, b: &Point2<T>, c: &Point2<T>) -> Orientation {
     let det = evaluate::orient2d(
-        [exact_f64(a.x), exact_f64(a.y)],
-        [exact_f64(b.x), exact_f64(b.y)],
-        [exact_f64(c.x), exact_f64(c.y)],
+        [promote_exact(a.x), promote_exact(a.y)],
+        [promote_exact(b.x), promote_exact(b.y)],
+        [promote_exact(c.x), promote_exact(c.y)],
     );
     Orientation::from_det(det)
 }
@@ -161,9 +161,9 @@ pub fn orient_2d<T: Scalar>(a: &Point2<T>, b: &Point2<T>, c: &Point2<T>) -> Orie
 #[must_use]
 pub fn orient_2d_arr<T: Scalar>(a: [T; 2], b: [T; 2], c: [T; 2]) -> Orientation {
     let det = evaluate::orient2d(
-        [exact_f64(a[0]), exact_f64(a[1])],
-        [exact_f64(b[0]), exact_f64(b[1])],
-        [exact_f64(c[0]), exact_f64(c[1])],
+        [promote_exact(a[0]), promote_exact(a[1])],
+        [promote_exact(b[0]), promote_exact(b[1])],
+        [promote_exact(c[0]), promote_exact(c[1])],
     );
     Orientation::from_det(det)
 }
@@ -196,7 +196,13 @@ pub fn orient_2d_arr<T: Scalar>(a: [T; 2], b: [T; 2], c: [T; 2]) -> Orientation 
 #[inline]
 #[must_use]
 pub fn orient_3d<T: Scalar>(a: [T; 3], b: [T; 3], c: [T; 3], d: [T; 3]) -> Orientation {
-    let to64 = |v: [T; 3]| [exact_f64(v[0]), exact_f64(v[1]), exact_f64(v[2])];
+    let to64 = |v: [T; 3]| {
+        [
+            promote_exact(v[0]),
+            promote_exact(v[1]),
+            promote_exact(v[2]),
+        ]
+    };
     // evaluate::orient3d returns positive when d is *below* the abc plane (Shewchuk
     // convention).  We negate so that our API convention is "d above = Positive",
     // which matches standard signed-volume / right-hand-rule intuition.
@@ -249,10 +255,10 @@ pub fn incircle<T: Scalar>(
     d: &Point2<T>,
 ) -> Orientation {
     let det = evaluate::incircle(
-        [exact_f64(a.x), exact_f64(a.y)],
-        [exact_f64(b.x), exact_f64(b.y)],
-        [exact_f64(c.x), exact_f64(c.y)],
-        [exact_f64(d.x), exact_f64(d.y)],
+        [promote_exact(a.x), promote_exact(a.y)],
+        [promote_exact(b.x), promote_exact(b.y)],
+        [promote_exact(c.x), promote_exact(c.y)],
+        [promote_exact(d.x), promote_exact(d.y)],
     );
     Orientation::from_det(det)
 }
@@ -288,9 +294,9 @@ pub fn incircle<T: Scalar>(
 #[must_use]
 pub fn in_diametral_circle<T: Scalar>(a: &Point2<T>, b: &Point2<T>, p: &Point2<T>) -> Orientation {
     let dot = evaluate::dot2d(
-        [exact_f64(a.x), exact_f64(a.y)],
-        [exact_f64(b.x), exact_f64(b.y)],
-        [exact_f64(p.x), exact_f64(p.y)],
+        [promote_exact(a.x), promote_exact(a.y)],
+        [promote_exact(b.x), promote_exact(b.y)],
+        [promote_exact(p.x), promote_exact(p.y)],
     );
     Orientation::from_det(-dot)
 }
@@ -312,7 +318,13 @@ pub fn in_diametral_circle<T: Scalar>(a: &Point2<T>, b: &Point2<T>, p: &Point2<T
 )]
 #[must_use]
 pub fn insphere<T: Scalar>(a: [T; 3], b: [T; 3], c: [T; 3], d: [T; 3], e: [T; 3]) -> Orientation {
-    let to64 = |v: [T; 3]| [exact_f64(v[0]), exact_f64(v[1]), exact_f64(v[2])];
+    let to64 = |v: [T; 3]| {
+        [
+            promote_exact(v[0]),
+            promote_exact(v[1]),
+            promote_exact(v[2]),
+        ]
+    };
     let det = evaluate::insphere(to64(a), to64(b), to64(c), to64(d), to64(e));
     Orientation::from_det(det)
 }

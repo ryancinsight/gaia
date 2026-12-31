@@ -558,7 +558,7 @@ impl GpuRenderer {
         }
 
         let uniform_bytes = pack_uniforms(
-            &identity_f32(),
+            &identity_matrix(),
             Vector3r::new(0.0, 0.0, 1.0),
             Vector3r::new(0.0, 0.0, 1.0),
             Vector3r::new(0.0, 0.0, 1.0),
@@ -631,7 +631,7 @@ impl GpuRenderer {
         }
 
         let uniform_bytes = pack_uniforms(
-            &identity_f32(),
+            &identity_matrix(),
             Vector3r::new(0.0, 0.0, 1.0),
             Vector3r::new(0.0, 0.0, 1.0),
             Vector3r::new(0.0, 0.0, 1.0),
@@ -1051,7 +1051,7 @@ fn create_uniform_bind_group(
     }))
 }
 
-const fn identity_f32() -> [f32; 16] {
+const fn identity_matrix() -> [f32; 16] {
     [
         1.0, 0.0, 0.0, 0.0, // col 0
         0.0, 1.0, 0.0, 0.0, // col 1

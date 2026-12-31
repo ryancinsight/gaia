@@ -6,7 +6,7 @@ use gaia_cartesian::{CartesianSampling, CartesianSamplingError};
 
 fn check_sampling() {
     let spacing = Length::from_unit::<Millimeter>(125.0);
-    let grid = CartesianSampling::<f64, Meter, 1>::try_new([3], [spacing]).unwrap();
+    let grid = CartesianSampling::<f64, Meter, 1>::try_new([3], [spacing]).expect("a positive spacing is valid");
     assert_eq!(grid.spacing_in_unit()[0].to_bits(), 0.125_f64.to_bits());
     assert_eq!(
         grid.displacement_from_index([-0.5])[0].to_bits(),
@@ -23,7 +23,7 @@ fn check_sampling() {
     ];
     for v in scales.map(f64::from_bits) {
         let space = Length::from_unit::<Meter>(v);
-        let g = CartesianSampling::<f64, Millimeter, 1>::try_new([1], [space]).unwrap();
+        let g = CartesianSampling::<f64, Millimeter, 1>::try_new([1], [space]).expect("a positive spacing is valid");
         assert_eq!(g.spacing_in_unit()[0].to_bits(), (v / 0.001_f64).to_bits());
     }
     for v in [0.0, -1.0, f64::INFINITY, f64::NAN] {
@@ -60,7 +60,7 @@ fn main() {
         (5.0_f64 * (std::f64::consts::PI / 180.)).to_bits()
     );
     for side in [125., 250., 500.] {
-        let mut cube = Cube::centred(side).build().unwrap();
+        let mut cube = Cube::centred(side).build().expect("a positive side builds a cube");
         cube.convert_to_length_unit(LengthUnit::of::<Meter>());
         let a = side / 1000.;
         assert_eq!(cube.area().into_base().to_bits(), (6.0 * a * a).to_bits());

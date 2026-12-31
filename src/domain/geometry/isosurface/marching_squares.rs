@@ -172,7 +172,7 @@ fn is_inside(val: f64, iso: f64, interior: Interior) -> bool {
 }
 
 #[inline]
-fn scalar_to_f64<S: Copy + Into<f64>>(v: S) -> f64 {
+fn widen<S: Copy + Into<f64>>(v: S) -> f64 {
     v.into()
 }
 
@@ -189,8 +189,8 @@ fn interpolate_edge<S: Copy + Into<f64>>(
     } else {
         (edge.i, edge.j, edge.i, edge.j + 1)
     };
-    let v0 = scalar_to_f64(values[i0 * strides[0] + j0 * strides[1]]);
-    let v1 = scalar_to_f64(values[i1 * strides[0] + j1 * strides[1]]);
+    let v0 = widen(values[i0 * strides[0] + j0 * strides[1]]);
+    let v1 = widen(values[i1 * strides[0] + j1 * strides[1]]);
     let denom = v1 - v0;
     let t = if denom.is_finite() && denom.abs() > 0.0 {
         ((iso - v0) / denom).clamp(0.0, 1.0)
@@ -367,10 +367,10 @@ fn extract<S: Copy + Into<f64>, P>(
     let mut segments = Vec::new();
     for j in 0..(ny - 1) {
         for i in 0..(nx - 1) {
-            let v0 = scalar_to_f64(values[i * strides[0] + j * strides[1]]);
-            let v1 = scalar_to_f64(values[(i + 1) * strides[0] + j * strides[1]]);
-            let v2 = scalar_to_f64(values[(i + 1) * strides[0] + (j + 1) * strides[1]]);
-            let v3 = scalar_to_f64(values[i * strides[0] + (j + 1) * strides[1]]);
+            let v0 = widen(values[i * strides[0] + j * strides[1]]);
+            let v1 = widen(values[(i + 1) * strides[0] + j * strides[1]]);
+            let v2 = widen(values[(i + 1) * strides[0] + (j + 1) * strides[1]]);
+            let v3 = widen(values[i * strides[0] + (j + 1) * strides[1]]);
             let (segs, count) =
                 cell_segments(i, j, [v0, v1, v2, v3], options.iso_value, options.interior);
             for seg in segs.into_iter().take(count).flatten() {
