@@ -2,6 +2,7 @@
 
 ## Gaia Mesh 0.17.0 (proposed)
 
+- [patch] Depend on `moirai-parallel` 0.12 instead of the `moirai-runtime` facade. Gaia only uses its data-parallel slice API, and the facade also pulled QUIC, rustls and async I/O. The bench allocator Mnemosyne follows Moirai's 0.11 line, so the lock carries one Mnemosyne. That takes duplicated crates in the lock from 14 to 5.
 - [patch] Clear Atlas debt-ratchet rows with no API change: error tests check the `InvalidParam` message or panic text instead of only `is_err()`, the regression script and welding tests drop production-scanned `unwrap()`s (the welding test sidecar is now `tests_snap.rs`), tracked `aequitas#212` notes are no longer `TODO` markers, the deprecated `Real` re-export uses `#[expect]`, both library roots deny `missing_docs`, and five private helpers lose their type-suffixed names.
 - [breaking] 2D contours now carry Aequitas positions. Use `p.map(|x| x.in_unit::<Millimeter>())` for a mesh overlay or `p.map(IndexPosition::into_base)` for pixel counts. Pass a `Length` or `IndexOffset` respectively to `simplify_polyline`. Its distance is to the finite segment, including when the path doubles back. The scalar threshold and 3D mesh API are unchanged.
 
