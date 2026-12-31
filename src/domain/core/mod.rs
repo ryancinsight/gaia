@@ -13,6 +13,6 @@ pub use index::{
     EdgeId, FaceId, FaceKey, HalfEdgeKey, PatchKey, RegionId, RegionKey, VertexId, VertexKey,
 };
 pub use length_unit::LengthUnit;
-#[allow(deprecated, reason = "kept for one release")]
+#[expect(deprecated, reason = "kept for one release")]
 pub use scalar::Real;
 pub use scalar::Scalar;

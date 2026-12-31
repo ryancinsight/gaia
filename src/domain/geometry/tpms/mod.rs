@@ -131,7 +131,7 @@ pub trait Tpms: KernelTpms {
     ///
     /// Positions are [`Length`] values.
     ///
-    /// TODO(aequitas#212): these are affine positions. Aequitas 0.12.0 adds
+    /// These are affine positions (tracked in aequitas#212). Aequitas 0.12.0 adds
     /// `Position`; the argument stays a `Length` until Gaia's positions move to it.
     fn field(&self, position: [Length<f64>; 3], wavenumber: AngularWavenumber<f64>) -> f64 {
         let [x, y, z] = position.map(millimetres);

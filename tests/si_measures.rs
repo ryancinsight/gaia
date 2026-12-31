@@ -283,6 +283,17 @@ fn the_default_weld_distance_is_the_one_of_a_new_mesh() {
 fn a_weld_distance_is_finite_and_positive() {
     for metres in [0.0, -1e-7, f64::NAN, f64::INFINITY] {
         let pool = catch_unwind(|| VertexPool::welding_within(MM, Length::from_base(metres)));
-        assert!(pool.is_err(), "{metres} m");
+        let Err(payload) = pool else {
+            panic!("{metres} m: a non-positive or non-finite weld distance must panic");
+        };
+        let message = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        assert!(
+            message.starts_with("weld distance must be finite and positive"),
+            "{metres} m: {message}"
+        );
     }
 }

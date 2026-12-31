@@ -6,6 +6,7 @@
 //! shells, 3D line segments, and circular point markers using native WGSL shaders,
 //! a shared depth and coverage stencil buffer, exact `OrbitCamera` framing parity with
 //! [`pick_mesh`](gaia::application::render::pick_mesh), and padded RGBA-to-ARGB readback.
+#![deny(missing_docs)]
 
 mod math;
 mod renderer;
