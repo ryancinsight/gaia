@@ -236,21 +236,20 @@ impl<T: Scalar> IndexedMesh<T> {
     fn relax(&mut self, adjacency: &SmoothingAdjacency, factors: &[T], iterations: usize) {
         let n = self.vertices.len();
         let zero = <T as eunomia::NumericElement>::ZERO;
-        let weights: Vec<Vec<T>> = factors
+        // One row of `n` weights per factor, contiguous.
+        let weights: Vec<T> = factors
             .iter()
-            .map(|&factor| {
-                (0..n)
-                    .map(|v| match adjacency.neighbours(v).len() {
-                        0 => zero,
-                        degree => factor / T::from_usize(degree),
-                    })
-                    .collect()
+            .flat_map(|&factor| {
+                (0..n).map(move |v| match adjacency.neighbours(v).len() {
+                    0 => zero,
+                    degree => factor / T::from_usize(degree),
+                })
             })
             .collect();
         let mut current: Vec<Point3<T>> = self.vertices.positions().copied().collect();
         let mut next = current.clone();
         for _ in 0..iterations {
-            for weight in &weights {
+            for weight in weights.chunks_exact(n.max(1)) {
                 for (i, out) in next.iter_mut().enumerate() {
                     let p = current[i];
                     let neighbours = adjacency.neighbours(i);

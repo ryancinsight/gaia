@@ -113,8 +113,30 @@ fn scaled_vertices(ti: &TruncatedIcosahedron) -> Vec<Point3r> {
         .collect()
 }
 
+/// A pentagonal or hexagonal face: its corner indices, in order, stored inline.
+#[derive(Clone, Copy)]
+struct Polygon {
+    corners: [usize; 6],
+    len: usize,
+}
+
+impl Polygon {
+    fn new(corners: &[usize]) -> Self {
+        let mut stored = [0; 6];
+        stored[..corners.len()].copy_from_slice(corners);
+        Self {
+            corners: stored,
+            len: corners.len(),
+        }
+    }
+
+    fn corners(&self) -> &[usize] {
+        &self.corners[..self.len]
+    }
+}
+
 /// Recover the pentagon and hexagon cycles from the scaled truncated-icosahedron graph.
-fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
+fn discover_faces(verts: &[Point3r]) -> Vec<Polygon> {
     let edge_len_sq = {
         let p0 = verts[0];
         let mut min_sq = f64::INFINITY;
@@ -128,22 +150,35 @@ fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
     };
     let tol = edge_len_sq * 0.01;
 
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); 60];
+    // The graph is 3-regular: every vertex has exactly three edge neighbours.
+    let mut neighbours = [[0_usize; 3]; 60];
+    let mut degree = [0_usize; 60];
+    let mut link = |from: usize, to: usize| {
+        debug_assert!(
+            degree[from] < 3,
+            "vertex {from} has more than three neighbours"
+        );
+        if let Some(slot) = neighbours[from].get_mut(degree[from]) {
+            *slot = to;
+            degree[from] += 1;
+        }
+    };
     for i in 0..60 {
         for j in i + 1..60 {
             let d2 = (verts[j] - verts[i]).norm_squared();
             if (d2 - edge_len_sq).abs() < tol {
-                adj[i].push(j);
-                adj[j].push(i);
+                link(i, j);
+                link(j, i);
             }
         }
     }
+    let adj = |vertex: usize| &neighbours[vertex][..degree[vertex]];
 
     let mut visited_edges: hashbrown::HashSet<(usize, usize)> = hashbrown::HashSet::new();
-    let mut faces: Vec<Vec<usize>> = Vec::new();
+    let mut faces: Vec<Polygon> = Vec::with_capacity(32);
 
     for start in 0..60 {
-        for &next in &adj[start] {
+        for &next in adj(start) {
             if visited_edges.contains(&(start, next)) {
                 continue;
             }
@@ -155,7 +190,7 @@ fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
                 let dir = (verts[nxt] - verts[cur]).normalize();
                 let outward = (*verts[nxt].coords() + *verts[cur].coords()).normalize();
                 // Candidates: neighbours of nxt except cur.
-                let best = adj[nxt]
+                let best = adj(nxt)
                     .iter()
                     .filter(|&&k| k != cur)
                     .min_by(|&&a, &&b| {
@@ -184,7 +219,7 @@ fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
                 for k in 0..face.len() {
                     visited_edges.insert((face[k], face[(k + 1) % face.len()]));
                 }
-                faces.push(face);
+                faces.push(Polygon::new(&face));
             }
         }
     }
@@ -196,7 +231,7 @@ fn discover_faces(verts: &[Point3r]) -> Vec<Vec<usize>> {
 fn add_faces_to_mesh(
     mesh: &mut IndexedMesh,
     verts: &[Point3r],
-    faces: &[Vec<usize>],
+    faces: &[Polygon],
     region: RegionId,
 ) {
     let face_normal_at = |face_verts: &[usize]| -> Vector3r {
@@ -223,7 +258,8 @@ fn add_faces_to_mesh(
         }
     };
 
-    for face_indices in faces {
+    for face in faces {
+        let face_indices = face.corners();
         let n_outward = face_normal_at(face_indices);
         let p0 = &verts[face_indices[0]];
         for k in 1..face_indices.len() - 1 {
