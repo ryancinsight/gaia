@@ -395,9 +395,16 @@ fn execute_arrangement_pass(
     }
 
     // ── Phase 2c: Coplanar Dispatches ───────────────────────────────────────────────
-    let prepared_meshes: Vec<Vec<PreparedFace>> = meshes
+    // Every mesh's prepared faces in one buffer, viewed per mesh.
+    let prepared_faces = prepare_classification_faces(&meshes.concat(), pool);
+    let mut unclaimed = prepared_faces.as_slice();
+    let prepared_meshes: Vec<&[PreparedFace]> = meshes
         .iter()
-        .map(|faces| prepare_classification_faces(faces, pool))
+        .map(|faces| {
+            let (own, rest) = unclaimed.split_at(faces.len());
+            unclaimed = rest;
+            own
+        })
         .collect();
     let coplanar_phase = dispatch_boolean_coplanar(
         op,
@@ -408,7 +415,7 @@ fn execute_arrangement_pass(
         &mut segs,
         |mesh, point| {
             mesh_aabbs[mesh].contains_point(point)
-                && winding_number_inside(point, &prepared_meshes[mesh])
+                && winding_number_inside(point, prepared_meshes[mesh])
         },
     );
 

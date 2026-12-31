@@ -79,13 +79,22 @@ pub(crate) fn boolean_of_separate_surfaces(
     pairs: &[BooleanCandidatePair],
     pool: &VertexPool,
 ) -> Vec<FaceData> {
-    let mut near: Vec<Vec<bool>> = meshes.iter().map(|m| vec![false; m.len()]).collect();
+    // One flag per face of every mesh, contiguous; `start[m]` is mesh `m`'s first.
+    let start: Vec<usize> = meshes
+        .iter()
+        .scan(0, |next, faces| {
+            let first = *next;
+            *next += faces.len();
+            Some(first)
+        })
+        .collect();
+    let mut near = vec![false; meshes.iter().map(Vec::len).sum()];
     for pair in pairs {
-        near[pair.mesh_a][pair.face_a] = true;
-        near[pair.mesh_b][pair.face_b] = true;
+        near[start[pair.mesh_a] + pair.face_a] = true;
+        near[start[pair.mesh_b] + pair.face_b] = true;
     }
 
-    let mut result = Vec::with_capacity(meshes.iter().map(Vec::len).sum());
+    let mut result = Vec::with_capacity(near.len());
     for (index, faces) in meshes.iter().enumerate() {
         let others = || (0..meshes.len()).filter(move |&other| other != index);
         let (shell_of, count) =
@@ -98,7 +107,11 @@ pub(crate) fn boolean_of_separate_surfaces(
         // The middle of the largest face, of those that no other surface is near
         // to if there are any: the others may be touched there.
         let mut samples = vec![(false, -1.0, Point3r::origin()); count];
-        for (face, (&shell, &near)) in faces.iter().zip(shell_of.iter().zip(&near[index])) {
+        for (face, (&shell, &near)) in faces.iter().zip(
+            shell_of
+                .iter()
+                .zip(&near[start[index]..start[index] + faces.len()]),
+        ) {
             let [a, b, c] = face.vertices.map(|vertex| *pool.position(vertex));
             let size = (b - a).cross(c - a).norm_squared();
             let (clear, largest, _) = samples[shell];

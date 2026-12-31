@@ -170,7 +170,7 @@ pub(crate) fn resolve_multi_mesh_fragments(
     op: BooleanOp,
     frags: &mut Vec<BooleanFragmentRecord>,
     meshes: &[Vec<FaceData>],
-    prepared_meshes: &[Vec<PreparedFace>],
+    prepared_meshes: &[&[PreparedFace]],
     mesh_aabbs: &[Aabb],
     mut coplanar_result_faces: Vec<FaceData>,
     pool: &VertexPool,
