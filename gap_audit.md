@@ -1,5 +1,14 @@
 # Gaia provider compatibility audit
 
+## [patch] Example source ownership (#511)
+
+The old file-to-target comparison rejected the two shared bore modules
+after both public commands ran. The revised test starts from locked Cargo
+metadata and follows external Rust module declarations with the source
+scanner. Its scope is static reachability. The build and the example tests
+separately exercise the selected configuration. A commented declaration
+cannot make an orphan pass.
+
 ## [patch] Through-bore references (#510)
 
 The sphere example on [#508](https://github.com/ryancinsight/gaia/pull/508)

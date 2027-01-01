@@ -588,6 +588,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slotmap",
+ "syn 3.0.10",
  "tempfile",
  "thiserror",
  "tracing",

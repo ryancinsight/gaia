@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[test]
 fn every_source_module_is_reachable_from_a_crate_root() {
     let source_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let reachable = match reachable_modules(&source_root) {
+    let reachable = match crate_roots(&source_root).and_then(reachable_modules) {
         Ok(reachable) => reachable,
         Err(error) => panic!("module reachability scan failed: {error}"),
     };
@@ -28,72 +28,84 @@ fn every_source_module_is_reachable_from_a_crate_root() {
     );
 }
 
-/// GAIA-006 gate: with `autoexamples = false`, the `[[example]]` table is
-/// the sole source of build targets — a file outside it never compiles in
-/// CI and rots invisibly (the class that produced six dead files). Every
-/// `.rs` file under `examples/` must be declared, and every declaration
-/// must resolve.
+/// GAIA-006: Cargo declares the example roots. Each Rust file must be
+/// a root or reachable from one, including shared test modules.
 #[test]
-fn every_example_file_is_a_declared_target() {
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let examples_root = manifest_dir.join("examples");
-    let mut example_files = BTreeSet::new();
-    if let Err(error) = collect_rust_files(&examples_root, &mut example_files) {
-        panic!("example enumeration failed: {error}");
-    }
-
-    let manifest = fs::read_to_string(manifest_dir.join("Cargo.toml"))
-        .expect("invariant: the crate manifest is readable");
-    assert!(
-        manifest.contains("autoexamples = false"),
-        "the example gate presumes autoexamples = false; auto-discovery would bypass the declared-target contract"
-    );
-
-    let declared: BTreeSet<String> = manifest
+fn every_example_file_is_reachable_from_a_declared_target() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = fs::read_to_string(dir.join("Cargo.toml")).expect("read manifest");
+    assert!(manifest
         .lines()
-        .filter_map(|line| {
-            let trimmed = line.trim();
-            trimmed
-                .strip_prefix("path = \"examples/")
-                .and_then(|value| value.strip_suffix('"'))
-                .map(|relative| format!("examples/{relative}"))
-        })
-        .collect();
-
-    let on_disk: BTreeSet<String> = example_files
-        .iter()
-        .map(|path| {
-            path.strip_prefix(manifest_dir).map_or_else(
-                |_| path.display().to_string(),
-                |relative| relative.display().to_string(),
-            )
-        })
-        .map(|path| path.replace('\\', "/"))
-        .collect();
-
-    let undeclared: Vec<_> = on_disk.difference(&declared).collect();
-    let missing: Vec<_> = declared.difference(&on_disk).collect();
+        .any(|line| line.trim() == "autoexamples = false"));
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(dir)
+        .args([
+            "metadata",
+            "--locked",
+            "--offline",
+            "--no-deps",
+            "--format-version",
+            "1",
+        ])
+        .output()
+        .expect("read Cargo targets");
     assert!(
-        undeclared.is_empty() && missing.is_empty(),
-        "example/target mismatch — undeclared files: {undeclared:?}; declared-but-missing: {missing:?}"
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
     );
+    let metadata: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("Cargo metadata");
+    let package = metadata["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .find(|pkg| pkg["name"] == env!("CARGO_PKG_NAME"))
+        .expect("mesh package");
+    let roots = package["targets"]
+        .as_array()
+        .expect("targets")
+        .iter()
+        .filter(|target| target["kind"][0] == "example")
+        .map(|target| PathBuf::from(target["src_path"].as_str().expect("example path")))
+        .collect();
+    // Cargo may spell the same checkout with a different symlink prefix.
+    let package_dir = Path::new(package["manifest_path"].as_str().expect("manifest path"))
+        .parent()
+        .expect("package directory");
+    verify_examples(&package_dir.join("examples"), roots).expect("complete example graph");
 }
 
-fn reachable_modules(source_root: &Path) -> Result<BTreeSet<PathBuf>, String> {
-    let roots = crate_roots(source_root)?;
-    let mut reachable = BTreeSet::new();
-    let mut pending: VecDeque<_> = roots.iter().cloned().collect();
+fn verify_examples(directory: &Path, roots: Vec<PathBuf>) -> Result<(), String> {
+    let mut files = BTreeSet::new();
+    collect_rust_files(directory, &mut files)?;
+    if roots.is_empty() || roots.iter().any(|path| !files.contains(path)) {
+        return Err("missing example root".into());
+    }
+    let reachable = reachable_modules(roots)?;
+    let orphans: Vec<_> = files.difference(&reachable).collect();
+    if !orphans.is_empty() {
+        return Err(format!("unreachable example sources: {orphans:?}"));
+    }
+    Ok(())
+}
 
-    while let Some(module_file) = pending.pop_front() {
+fn reachable_modules(roots: Vec<PathBuf>) -> Result<BTreeSet<PathBuf>, String> {
+    let mut reachable = BTreeSet::new();
+    let mut pending: VecDeque<_> = roots.into_iter().map(|path| (path, true)).collect();
+
+    while let Some((module_file, is_root)) = pending.pop_front() {
         if !reachable.insert(module_file.clone()) {
             continue;
         }
 
         let source = fs::read_to_string(&module_file)
             .map_err(|error| format!("{}: {error}", module_file.display()))?;
-        for declaration in module_declarations(&source) {
-            let child = resolve_module(&module_file, declaration)?;
-            pending.push_back(child);
+        for declaration in module_declarations(&source)
+            .map_err(|error| format!("{}: {error}", module_file.display()))?
+        {
+            let child = resolve_module(&module_file, declaration, is_root)?;
+            pending.push_back((child, false));
         }
     }
 
@@ -150,52 +162,46 @@ struct ModuleDeclaration {
     path: Option<PathBuf>,
 }
 
-fn module_declarations(source: &str) -> Vec<ModuleDeclaration> {
+/// Read real external module declarations. Comments and string literals
+/// containing the text of a declaration must never hide an orphan.
+fn module_declarations(source: &str) -> syn::Result<Vec<ModuleDeclaration>> {
     let mut declarations = Vec::new();
-    let mut path_attribute = None;
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if let Some(path) = trimmed
-            .strip_prefix("#[path = \"")
-            .and_then(|value| value.strip_suffix("\"]"))
-        {
-            path_attribute = Some(PathBuf::from(path));
-            continue;
-        }
-        let Some(module) = trimmed.strip_suffix(';') else {
-            path_attribute = None;
+    for item in syn::parse_file(source)?.items {
+        let syn::Item::Mod(module) = item else {
             continue;
         };
-        let mut words = module.split_whitespace();
-        let mut name = None;
-        while let Some(word) = words.next() {
-            if word == "mod" {
-                name = words.next();
-                break;
+        if module.content.is_some() {
+            continue;
+        }
+        let mut path = None;
+        for attr in &module.attrs {
+            if attr.path().is_ident("path") {
+                let value = &attr.meta.require_name_value()?.value;
+                if let syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(s),
+                    ..
+                }) = value
+                {
+                    path = Some(PathBuf::from(s.value()));
+                }
             }
         }
-        if let Some(name) = name {
-            declarations.push(ModuleDeclaration {
-                name: name.to_owned(),
-                path: path_attribute.take(),
-            });
-        } else {
-            path_attribute = None;
-        }
+        declarations.push(ModuleDeclaration {
+            name: module.ident.to_string(),
+            path,
+        });
     }
-    declarations
+    Ok(declarations)
 }
 
-fn resolve_module(parent: &Path, declaration: ModuleDeclaration) -> Result<PathBuf, String> {
+fn resolve_module(
+    parent: &Path,
+    declaration: ModuleDeclaration,
+    is_crate_root: bool,
+) -> Result<PathBuf, String> {
     let parent_directory = parent
         .parent()
         .ok_or_else(|| format!("module has no parent: {}", parent.display()))?;
-    let is_crate_root = parent
-        .file_stem()
-        .is_some_and(|stem| stem == "lib" || stem == "main")
-        || parent_directory
-            .file_name()
-            .is_some_and(|name| name == "bin");
     let module_directory =
         if is_crate_root || parent.file_name().is_some_and(|name| name == "mod.rs") {
             parent_directory.to_owned()
@@ -225,4 +231,42 @@ fn resolve_module(parent: &Path, declaration: ModuleDeclaration) -> Result<PathB
                 parent.display()
             )
         })
+}
+
+#[test]
+fn shared_modules_do_not_hide_missing_or_orphaned_files() {
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+            .finish(),
+    );
+    let arrange = tracing::info_span!("arrange").entered();
+    let tmp = tempfile::tempdir().expect("private example tree");
+    let dir = tmp.path();
+    let roots = vec![dir.join("one.rs"), dir.join("two.rs")];
+    let shared = dir.join("shared");
+    fs::create_dir(&shared).expect("module directory");
+    for root in &roots {
+        fs::write(root, "mod shared;\n// mod orphan;\nfn main() {}").expect("application");
+    }
+    fs::write(shared.join("mod.rs"), "mod child;").expect("module");
+    fs::write(shared.join("child.rs"), "pub const WIDTH: usize = 4;").expect("child");
+    drop(arrange);
+    let check = || tracing::info_span!("act").in_scope(|| verify_examples(dir, roots.clone()));
+    let complete = check();
+    fs::write(dir.join("orphan.rs"), "fn main() {}").expect("orphan");
+    let orphan = check();
+    fs::remove_file(shared.join("child.rs")).expect("remove child");
+    let missing_module = check();
+    fs::remove_file(&roots[0]).expect("remove target");
+    let missing_root = check();
+    tracing::info_span!("assert").in_scope(|| {
+        complete.expect("shared nested module is reachable");
+        assert!(orphan.expect_err("orphan").contains("orphan.rs"));
+        assert!(missing_module.expect_err("child").contains("child"));
+        assert!(missing_root
+            .expect_err("target")
+            .contains("missing example root"));
+    });
 }

@@ -1,5 +1,7 @@
 # Gaia Mesh 0.19.1
 
+- [x] [patch] Verify shared and nested modules, reject orphans, missing roots and missing children (#511).
+
 - [x] [patch] Validate both through-bore commands against independent continuous volumes, Euler characteristics and six baseline STL files (#510).
 - [ ] [patch] Verify the integrated revision and published consumer after #508 and the release gates.
 
