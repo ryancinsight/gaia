@@ -190,3 +190,54 @@ fn stream_failures_are_propagated() {
     assert!(failure.is_err());
     assert_eq!(records.len(), 50);
 }
+
+#[test]
+fn record_batches_cross_refills_and_leave_unread_data() -> MeshResult<()> {
+    for count in [0_u16, 1, 127, 128, 129, 257] {
+        let mut data = Vec::new();
+        let source = (0..count).map(|attribute| {
+            Ok(Facet {
+                attribute,
+                ..record()
+            })
+        });
+        facet::write_binary(&mut data, &[0; 80], usize::from(count), source)?;
+        assert_eq!(data.len(), 84 + 50 * usize::from(count));
+        data.extend_from_slice(b"tail");
+        for size in [1, 49, 50, 51, 83, 4096, 16384] {
+            let mut input = BufReader::with_capacity(size, data.as_slice());
+            let declared = facet::read_header(&mut input)?;
+            let mut seen = 0;
+            facet::read_buffered_records::<MeshError>(&mut input, declared, |f| {
+                assert_eq!(
+                    f,
+                    Facet {
+                        attribute: seen,
+                        ..record()
+                    }
+                );
+                seen += 1;
+                Ok(())
+            })?;
+            assert_eq!(seen, count);
+            let mut tail = [0; 4];
+            input.read_exact(&mut tail)?;
+            assert_eq!(&tail, b"tail");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn buffered_failure_consumes_only_the_failed_record() {
+    let data = fixture();
+    let mut stream = &data[84..];
+    let failure = facet::read_buffered_records(&mut stream, 2, |_| {
+        Err(MeshError::Other("consumer stopped".into()))
+    });
+    assert!(failure.is_err());
+    assert_eq!(stream.len(), 50);
+    let mut short = &data[84..133];
+    let result = facet::read_buffered_records::<MeshError>(&mut short, 1, |_| Ok(()));
+    assert!(matches!(result,Err(MeshError::Io(e)) if e.kind()==io::ErrorKind::UnexpectedEof));
+}
