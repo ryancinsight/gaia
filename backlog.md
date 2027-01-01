@@ -1,5 +1,8 @@
 # Backlog
 
+- [patch] #518 verify both 0.20.2 binaries in the published archive and
+  repeat the cross-provider checks in #487.
+
 - [patch] Confirm the lazy weld allocation contract in packaged 0.20.1
   and recheck downstream use after #513 and #514 integrate.
 

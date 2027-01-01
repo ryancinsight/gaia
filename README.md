@@ -2,6 +2,10 @@
 
 Watertight CFD mesh generation and geometry topology kernel for millifluidic devices.
 
+The STL inspector and mesh gallery use Mnemosyne for Rust heap storage.
+The library leaves process allocator selection to its host. A binary that
+embeds Gaia controls its own global allocator.
+
 ## Installation
 
 The crates.io name `gaia` belongs to an unrelated third-party crate, so this

@@ -15,7 +15,7 @@ eunomia = { version = "0.14.1", default-features = false }
 # `gaia = { package = "gaia-mesh", version = "0.14.0" }` and every `use gaia::…`
 # is unchanged.
 name = "gaia-mesh"
-version = "0.20.1"
+version = "0.20.2"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -97,7 +97,7 @@ tyche-core = { version = "0.8.0", default-features = false }
 # `moirai-parallel` rather than the `moirai-runtime` facade, which also pulls
 # QUIC, TLS and async I/O. Both move together onto the Mnemosyne 0.17 / Moirai
 # 0.15.1 cohort so the lock carries one Mnemosyne.
-mnemosyne = { package = "mnemosyne-memory", version = "0.17.0", default-features = false }
+mnemosyne = { package = "mnemosyne-memory", version = "0.17.1", default-features = false }
 moirai = { package = "moirai-parallel", version = "0.15.1", default-features = false }
 
 [dev-dependencies]
@@ -107,8 +107,6 @@ tracing-subscriber = "0.3.24"
 rand = { version = "0.10.5", default-features = false, features = ["std_rng"] }
 proptest = "1.12.0"
 criterion = "0.8.2"
-mnemosyne = { package = "mnemosyne-memory", version = "0.17.0", default-features = false }
-moirai = { package = "moirai-parallel", version = "0.15.1", default-features = false }
 
 # ── Lint floor ────────────────────────────────────────────────────────────────
 #

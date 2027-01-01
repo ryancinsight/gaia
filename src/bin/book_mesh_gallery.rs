@@ -13,6 +13,8 @@ mod render;
 #[path = "book_mesh_gallery/watertightness.rs"]
 mod watertightness;
 
+mod host;
+
 use std::fs;
 use std::path::PathBuf;
 
