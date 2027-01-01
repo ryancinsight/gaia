@@ -39,7 +39,6 @@ impl Capacity {
         // fits in isize::MAX bytes, particularly on 32-bit targets.
         // The tetrahedral builder reserves four face slots per cell.
         Layout::array::<VertexData>(vertices).ok()?;
-        Layout::array::<VertexId>(vertices).ok()?;
         Layout::array::<Cell>(tetrahedra).ok()?;
         Layout::array::<FaceData>(tetrahedra.checked_mul(4)?).ok()?;
         Some(Self {

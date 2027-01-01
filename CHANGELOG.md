@@ -1,5 +1,22 @@
 # Changelog
 
+## Gaia Mesh 0.20.0 and Gaia Render WGPU 0.5.0 (proposed)
+
+### Added
+
+- [minor] `TetrahedralMeshBuilder::vertex_unique` assigns one identifier per
+  indexed input node. Existing vertex methods retain welded insertion (#273).
+
+### Fixed
+
+- [patch] Preserve fine tetrahedral lattice nodes and derive x-fast indices
+  directly. Avoid staging one identifier per node.
+
+### Changed
+
+- [minor] Render WGPU now uses the same Gaia Mesh 0.20 types. Consumers
+  passing meshes to the renderer should update both dependencies together.
+
 ## Gaia Mesh 0.19.1 (proposed)
 
 ### Fixed

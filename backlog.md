@@ -1,5 +1,9 @@
 # Backlog
 
+- [minor] Verify the 0.20.0 indexed insertion contract and paired renderer
+  after integration (#273). Track orientation and quality differences before
+  replacing the [Kwavers lattice](https://github.com/ryancinsight/kwavers/issues/1664).
+
 - [patch] Keep Cargo metadata and the shared source traversal aligned when adding example roots or support modules (#511).
 
 - [patch] Recheck the through-bore examples after [#508](https://github.com/ryancinsight/gaia/pull/508) lands. Preserve the distinct lower-pole contact in [CFDrs #891](https://github.com/ryancinsight/CFDrs/issues/891) during the example migration.

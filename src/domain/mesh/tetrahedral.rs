@@ -7,7 +7,7 @@
 //! their outward orientation, so [`crate::domain::mesh::IndexedMesh::extract_boundary_mesh`]
 //! can produce a watertight surface without reconstructing cell topology.
 
-use leto::geometry::Point3;
+use leto::geometry::{Point3, Vector3};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{FaceId, VertexId};
@@ -160,6 +160,40 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
     pub fn with_length_unit(mut self, unit: LengthUnit) -> Self {
         self.mesh.convert_to_length_unit(unit);
         self
+    }
+
+    /// Append a distinct node for a lattice or indexed input, even at a coincident position.
+    ///
+    /// # Invariants
+    ///
+    /// The returned identifier is the previous vertex count. Later calls to
+    /// [`Self::vertex`] include these nodes in their weld search. Distinct
+    /// identifiers do not relax the nonzero-volume test for tetrahedra.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the next node index exceeds the range of [`VertexId`].
+    ///
+    /// # Theorem
+    ///
+    /// Each call preserves the order and multiplicity of the input nodes.
+    ///
+    /// **Proof sketch**: the pool appends exactly one record without looking
+    /// up a spatial key. The next append therefore advances the ID by one.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use gaia::TetrahedralMeshBuilder;
+    /// use leto::geometry::Point3;
+    /// let mut mesh = TetrahedralMeshBuilder::new();
+    /// let p = Point3::new(0.0_f64, 0.0, 0.0);
+    /// assert_ne!(mesh.vertex_unique(p), mesh.vertex_unique(p));
+    /// ```
+    #[inline]
+    pub fn vertex_unique(&mut self, position: Point3<T>) -> VertexId {
+        self.mesh
+            .add_vertex_unique_deferred(position, Vector3::<T>::zeros())
     }
 
     /// Add a vertex by position and return its welded identifier.

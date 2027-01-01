@@ -52,6 +52,10 @@ pub enum TetDecomposition {
 /// [`Self::with_spacing`], and [`Self::with_decomposition`] parameterize the
 /// placement and the per-cell split without changing the default output.
 ///
+/// Each lattice node gets a distinct identifier in x-fast order, independent
+/// of the weld distance. Adjacent coordinates that round to the same value
+/// still produce a degenerate element and fail validation.
+///
 /// Origin and spacing are in millimetres unless [`Self::with_length_unit`] says
 /// otherwise.
 pub struct StructuredGridBuilder {
@@ -258,7 +262,6 @@ fn build_structured_grid(
     let mut builder =
         TetrahedralMeshBuilder::<f64>::with_capacity(capacity.vertices, capacity.tetrahedra)
             .with_length_unit(length_unit);
-    let mut v_ids = Vec::with_capacity(capacity.vertices);
 
     // Axis coordinate: historical division path when spacing is defaulted so
     // existing outputs are unchanged; affine placement otherwise.
@@ -267,19 +270,24 @@ fn build_structured_grid(
         Some(step) => f64::from_count(index).mul_add(step, origin),
     };
 
-    // Create corner vertices on a regular grid.
+    // Lattice nodes have combinatorial identity. Spatial welding can merge
+    // distinct nodes when the spacing falls below the weld cell width.
     for iz in 0..vnz {
         for iy in 0..vny {
             for ix in 0..vnx {
                 let x = axis_coord(origin[0], ix, nx, spacing.map(|s| s[0]));
                 let y = axis_coord(origin[1], iy, ny, spacing.map(|s| s[1]));
                 let z = axis_coord(origin[2], iz, nz, spacing.map(|s| s[2]));
-                v_ids.push(builder.vertex_array([x, y, z]));
+                builder.vertex_unique(Point3::new(x, y, z));
             }
         }
     }
 
-    let vertex_id_at = |ix: usize, iy: usize, iz: usize| v_ids[iz * vny * vnx + iy * vnx + ix];
+    // Each append advances the ID once. In x-fast order, k complete planes
+    // and j complete rows precede (i,j,k). Capacity checked the largest ID
+    // and the full product before allocation, so each partial sum fits.
+    let vertex_id_at =
+        |ix: usize, iy: usize, iz: usize| VertexId::from_usize(ix + vnx * (iy + vny * iz));
 
     for iz in 0..nz {
         for iy in 0..ny {
