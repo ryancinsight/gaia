@@ -1,3 +1,9 @@
+# Gaia Mesh 0.20.1
+
+- [x] [patch] Reserve only vertex data for deferred lattice insertion (#514).
+- [x] [patch] Verify first weld lookup and hash capacity for both splits.
+- [ ] [patch] Verify integrated CI and registry resolution after #513.
+
 # Gaia Mesh 0.20.0 and Gaia Render WGPU 0.5.0
 
 - [x] [minor] Preserve distinct imported nodes, deferred weld lookup, and
