@@ -1,3 +1,10 @@
+# Gaia Mesh 0.20.0 and Gaia Render WGPU 0.5.0
+
+- [x] [minor] Preserve distinct imported nodes, deferred weld lookup, and
+  rejection of coplanar cells. Verify both lattice splits below the weld scale (#273).
+- [x] [patch] Compare translated, anisotropic six-tet grids with Kwavers.
+- [ ] [minor] Verify integrated CI and fresh registry consumers of both packages.
+
 # Gaia Mesh 0.19.1
 
 - [x] [patch] Verify shared and nested modules, reject orphans, missing roots and missing children (#511).

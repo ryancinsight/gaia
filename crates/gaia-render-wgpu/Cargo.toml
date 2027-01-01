@@ -1,6 +1,6 @@
 [package]
 name = "gaia-render-wgpu"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 rust-version = "1.97"
 license = "MIT OR Apache-2.0"
@@ -9,7 +9,7 @@ description = "WGPU 30 GPU mesh and overlay renderer for Gaia using a caller-sup
 
 [dependencies]
 eunomia = { workspace = true }
-gaia = { package = "gaia-mesh", version = "0.19.0", path = "../.." }
+gaia = { package = "gaia-mesh", version = "0.20.0", path = "../.." }
 wgpu = { version = "30.0.0", default-features = false, features = ["std", "wgsl"] }
 
 [lints.rust]

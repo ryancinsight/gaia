@@ -1,5 +1,30 @@
 # Gaia provider compatibility audit
 
+## [minor] Indexed tetrahedral nodes (#273)
+
+On fd2489d the first tetrahedron failed with duplicate identifiers for
+a step of 0.00005 in default millimetres. The same numeric step with
+explicit metres worked because the weld length rescales. Both splits now
+preserve all 125 nodes, including for 50 nm expressed in metres. The exact
+integer lattice determinants are positive and sum to 384, or six times
+the 64-cell volume. Half an ulp at origin 1 still fails as degenerate.
+
+The existing vertex methods document welding, which coordinate-only
+tetrahedra use for sharing. Keep that contract. Indexed input appends
+distinct records and defers spatial hashing to the first explicit weld.
+The regular grid needs no lookup array because the checked iteration order
+defines each ID. This removes four bytes of ID storage per node. The pool
+still reserves hash capacity.
+
+An isolated comparison with Kwavers 588074a5 used 5 × 4 × 3 nodes, origin
+(-9, 3, 7) and pitch (1, 2, 3) scaled by 50 µm and 50 nm. With explicit
+metres, coordinates and volumes match bitwise. All 144 element vertex
+sets, adjacency sets and 104 oriented boundary faces match. Positive
+orientation changes the local ordering of 72 elements. At 50 µm, 16
+quality results differ by up to four representable steps. At 50 nm all
+match. These observations do not establish an error bound or solver
+equivalence. Kwavers #1664 remains open.
+
 ## [patch] Example source ownership (#511)
 
 The old file-to-target comparison rejected the two shared bore modules
