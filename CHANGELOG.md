@@ -1,5 +1,11 @@
 # Changelog
 
+## Gaia Mesh 0.17.3 (proposed)
+
+### Fixed
+
+- [patch] Honor translated origins with default spacing (#286). Classify tetrahedral grid ports from the generated planes and remove the face-sized update buffer (#492). Reject grids exceeding the vertex or face identifier range before reserving storage (#493).
+
 ## Gaia Mesh 0.17.1 (proposed)
 
 - [minor] Add geometry and spatial SSOT primitives migrated from `theia`:

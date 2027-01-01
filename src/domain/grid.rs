@@ -6,6 +6,8 @@
 //! This module is a **volume/FEM tool** — it intentionally uses `Mesh<T>` for
 //! hexahedral cell topology and is exempt from the surface-mesh deprecation.
 
+mod capacity;
+
 use crate::domain::core::index::{FaceId, VertexId};
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::mesh::{IndexedMesh, TetrahedralMeshBuilder};
@@ -118,7 +120,7 @@ impl StructuredGridBuilder {
     /// # Errors
     ///
     /// Returns [`GridError`] for non-finite origin, non-finite/non-positive
-    /// spacing, or if the tetrahedral decomposition produces an invalid cell.
+    /// spacing, unrepresentable mesh indices, or invalid tetrahedra.
     pub fn build(self) -> Result<IndexedMesh<f64>, GridError> {
         if self.origin.iter().any(|c| !c.is_finite()) {
             return Err(GridError(format!(
@@ -251,23 +253,17 @@ fn build_structured_grid(
     let ny = ny.max(1);
     let nz = nz.max(1);
 
-    let vnx = nx + 1;
-    let vny = ny + 1;
-    let vnz = nz + 1;
-
-    let tets_per_cell = match decomposition {
-        TetDecomposition::FiveTetAlternating => 5,
-        TetDecomposition::SixTetBodyDiagonal => 6,
-    };
+    let capacity = capacity::Capacity::checked([nx, ny, nz], decomposition)?;
+    let [vnx, vny, vnz] = capacity.axes;
     let mut builder =
-        TetrahedralMeshBuilder::<f64>::with_capacity(vnx * vny * vnz, nx * ny * nz * tets_per_cell)
+        TetrahedralMeshBuilder::<f64>::with_capacity(capacity.vertices, capacity.tetrahedra)
             .with_length_unit(length_unit);
-    let mut v_ids = Vec::with_capacity(vnx * vny * vnz);
+    let mut v_ids = Vec::with_capacity(capacity.vertices);
 
     // Axis coordinate: historical division path when spacing is defaulted so
     // existing outputs are unchanged; affine placement otherwise.
     let axis_coord = |origin: f64, index: usize, cells: usize, spacing: Option<f64>| match spacing {
-        None => f64::from_count(index) / f64::from_count(cells),
+        None => origin + f64::from_count(index) / f64::from_count(cells),
         Some(step) => f64::from_count(index).mul_add(step, origin),
     };
 
@@ -352,61 +348,31 @@ fn build_structured_grid(
     }
 
     let mut mesh = builder.build();
-    label_grid_boundaries(&mut mesh, origin, [nx, ny, nz], spacing);
+    label_grid_boundaries(&mut mesh, [vertex_id_at(0, 0, 0), vertex_id_at(0, 0, nz)]);
 
     Ok(mesh)
 }
 
-/// Label boundary faces against the actual grid box.
-///
-/// `inlet` at the minimum-z plane, `outlet` at maximum-z, `wall` elsewhere.
-/// Tolerance scales with the largest box extent (unit cube: `1e-9`, matching
-/// the historical literal comparisons).
-fn label_grid_boundaries(
-    mesh: &mut IndexedMesh<f64>,
-    origin: [f64; 3],
-    cells: [usize; 3],
-    spacing: Option<[f64; 3]>,
-) {
-    let extent = |axis: usize| match spacing {
-        None => 1.0,
-        Some(step) => f64::from_count(cells[axis]) * step[axis],
-    };
-    let max_extent = extent(0).max(extent(1)).max(extent(2));
-    let eps = 1e-9 * max_extent;
-    let lo = origin;
-    let hi = [
-        origin[0] + extent(0),
-        origin[1] + extent(1),
-        origin[2] + extent(2),
-    ];
-    let on_lo = |p: f64, axis: usize| (p - lo[axis]).abs() <= eps;
-    let on_hi = |p: f64, axis: usize| (p - hi[axis]).abs() <= eps;
-
-    let mut boundary_updates = Vec::with_capacity(mesh.faces.len());
-    for f_idx in mesh.boundary_faces() {
-        let face = mesh.faces.get(f_idx);
-        let [v0, v1, v2] = face.vertices;
-        let p0 = mesh.vertices.position(v0);
-        let p1 = mesh.vertices.position(v1);
-        let p2 = mesh.vertices.position(v2);
-
-        let all_bottom = on_lo(p0.z, 2) && on_lo(p1.z, 2) && on_lo(p2.z, 2);
-        let all_top = on_hi(p0.z, 2) && on_hi(p1.z, 2) && on_hi(p2.z, 2);
-        let all_front = on_lo(p0.y, 1) && on_lo(p1.y, 1) && on_lo(p2.y, 1);
-        let all_back = on_hi(p0.y, 1) && on_hi(p1.y, 1) && on_hi(p2.y, 1);
-        let all_left = on_lo(p0.x, 0) && on_lo(p1.x, 0) && on_lo(p2.x, 0);
-        let all_right = on_hi(p0.x, 0) && on_hi(p1.x, 0) && on_hi(p2.x, 0);
-        if all_bottom {
-            boundary_updates.push((f_idx, "inlet"));
-        } else if all_top {
-            boundary_updates.push((f_idx, "outlet"));
-        } else if all_front || all_back || all_left || all_right {
-            boundary_updates.push((f_idx, "wall"));
-        }
-    }
-    for (f_idx, label) in boundary_updates {
-        mesh.mark_boundary(f_idx, label);
+/// Every exterior triangle of the conforming lattice lies on one of six
+/// planes. The two port planes use the stored endpoint coordinates: all
+/// vertices on each share the identical axis calculation, independent of
+/// the other extents. Every remaining exterior triangle is a wall.
+fn label_grid_boundaries(mesh: &mut IndexedMesh<f64>, ends: [VertexId; 2]) {
+    let [bottom, top] = ends.map(|v| mesh.vertices.position(v).z.to_bits());
+    for id in mesh.boundary_faces() {
+        let z = mesh
+            .faces
+            .get(id)
+            .vertices
+            .map(|v| mesh.vertices.position(v).z.to_bits());
+        let label = if z == [bottom; 3] {
+            "inlet"
+        } else if z == [top; 3] {
+            "outlet"
+        } else {
+            "wall"
+        };
+        mesh.mark_boundary(id, label);
     }
 }
 

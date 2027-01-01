@@ -1,5 +1,9 @@
 # Gaia provider compatibility audit
 
+## [patch] Tetrahedral grid construction
+
+At de34d96 the public translated grid keeps the zero origin, a 2²⁰ by 1 by 2⁻¹⁰ box labels a side as inlet, and an axis of usize::MAX panics. The 0.17.3 candidate uses the stored endpoint planes, checks counts before reservation and labels directly. See [public regressions](tests/structured_grid.rs). The count proof covers index representability, not physical memory availability. The infallible hexahedral builder remains separate (#493).
+
 ## [patch] Reproduce the published API
 
 The [release rehearsal](https://github.com/ryancinsight/gaia/actions/runs/52585989342)
