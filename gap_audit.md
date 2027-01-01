@@ -1,5 +1,9 @@
 # Gaia provider compatibility audit
 
+## [patch] Workspace dependencies
+
+Both requirements matched the workspace, including disabled default features. Before versioning, locked metadata matched the base byte for byte across default, no-default and all features. The Atlas guard detected changes to the published original manifests. The base also differs from the registry in `src/cartesian/crossing.rs` and `src/quantity.rs`. Qualify those changes before release.
+
 ## [patch] Reproduce the published API
 
 The [release rehearsal](https://github.com/ryancinsight/gaia/actions/runs/52585989342)

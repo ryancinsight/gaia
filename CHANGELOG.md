@@ -1,5 +1,9 @@
 # Changelog
 
+## `gaia-cartesian 0.7.2` (unreleased)
+
+- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace. Package patch versions advance because Cargo archives include the original manifests. The base also differs from the registry in `src/cartesian/crossing.rs` and `src/quantity.rs`. Qualify those changes before release.
+
 ## Gaia Mesh 0.17.1 (proposed)
 
 - [minor] Add geometry and spatial SSOT primitives migrated from `theia`:
