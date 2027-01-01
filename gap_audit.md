@@ -1,3 +1,13 @@
+## [patch] Binary allocation ownership (#518)
+
+On 6dc01ec neither binary selected the provider for global Rust allocations.
+The same observer also missed both allocations after the provider upgrade
+alone. Selecting Mnemosyne at the binary roots exposes the requested 4097
+bytes and the corresponding release of the same address. The free hook
+reports the backing block size, which includes any allocator padding.
+This check covers the Rust global allocator. Foreign memory and device
+storage require separate owner checks.
+
 # Gaia provider compatibility audit
 
 ## [patch] Deferred grid allocation (#514)

@@ -36,6 +36,8 @@
 //! - **Aspect ratio**: `longest_edge / shortest_edge` per triangle — high
 //!   aspect ratios (> 10) indicate poor mesh quality.
 
+mod host;
+
 use gaia::application::watertight::check::{check_watertight, WatertightReport};
 use gaia::domain::core::scalar::{Point3r, Vector3r};
 use gaia::domain::geometry::measure::total_signed_volume;

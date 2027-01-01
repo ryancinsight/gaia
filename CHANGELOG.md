@@ -1,5 +1,12 @@
 # Changelog
 
+## Gaia Mesh 0.20.2 (proposed)
+
+### Changed
+
+- [patch] #518 select Mnemosyne Memory 0.17.1 in the STL inspector and
+  book gallery. Remove redundant dev requirements for Mnemosyne and Moirai.
+
 ## Gaia Mesh 0.20.1 (proposed)
 
 ### Changed

@@ -11,6 +11,10 @@ Atlas audited [`fd521dd4`](https://github.com/ryancinsight/gaia/commit/fd521dd4f
 
 ## Release checklist
 
+- [x] [patch] #518 verify Memory 0.17.1 allocation and release in both
+  0.20.2 application targets and check STL geometry and rejection cases.
+- [ ] [patch] #518 confirm hosted checks and registry consumption.
+
 - [ ] Select the next local patch or an existing artifact for evidence-only work. Record the source, resolved crate graph and acceptance target for geometry, topology and mesh feature choices.
 - [ ] Close the required incoming gates for the selected crate and run the normal product path. Record native target/device, independent oracle and clean consumer evidence where required.
 - [ ] Close the named outgoing handoffs. Record the reviewed artifact or Git revision, consumer lock, enabled feature and acceptance output. Repeat when a dependency or support claim changes.
