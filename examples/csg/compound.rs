@@ -27,7 +27,6 @@
 //! ```
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::CubicMillimeter;
@@ -201,11 +200,7 @@ fn report_mesh(
     );
 
     let stl_path = out_dir.join(format!("compound_{name}.stl"));
-    {
-        let file = fs::File::create(&stl_path)?;
-        let mut writer = BufWriter::new(file);
-        stl::write_binary_stl(&mut writer, &mesh.vertices, &mesh.faces)?;
-    }
+    stl::write_binary_file(mesh, &stl_path)?;
     println!("    STL      : {}", stl_path.display());
     println!("    Elapsed  : {} ms", t0.elapsed().as_millis());
 

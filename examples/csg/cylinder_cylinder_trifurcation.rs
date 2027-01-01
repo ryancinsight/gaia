@@ -52,7 +52,6 @@
 
 use std::f64::consts::FRAC_PI_2;
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::{
@@ -154,7 +153,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         let stl_name = format!("cylinder_cylinder_trifurcation_union_{theta_deg:.0}deg.stl");
-        write_stl(&result, &out_dir.join(&stl_name))?;
+        stl::write_binary_file(&result, &out_dir.join(&stl_name))?;
         println!("  STL: outputs/csg/{stl_name}");
         println!();
     }
@@ -191,7 +190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             2,
         );
 
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cylinder_cylinder_trifurcation_trunk_diff_45deg.stl"),
         )?;
@@ -510,11 +509,4 @@ fn connectivity_report(label: &str, mesh: &mut IndexedMesh, expected_components:
             expected_euler, wt.euler_characteristic
         );
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

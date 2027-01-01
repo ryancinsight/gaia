@@ -6,7 +6,6 @@ use gaia::infrastructure::io::stl;
 use gaia::infrastructure::storage::edge_store::EdgeStore;
 use gaia::Cuboctahedron;
 use std::fs;
-use std::io::BufWriter;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mesh = Cuboctahedron::default().build()?;
     let edges = EdgeStore::from_face_store(&mesh.faces);
@@ -21,10 +20,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("outputs/primitives");
     fs::create_dir_all(&out)?;
-    stl::write_binary_stl(
-        &mut BufWriter::new(fs::File::create(out.join("cuboctahedron.stl"))?),
-        &mesh.vertices,
-        &mesh.faces,
-    )?;
+    stl::write_binary_file(&mesh, &out.join("cuboctahedron.stl"))?;
     Ok(())
 }

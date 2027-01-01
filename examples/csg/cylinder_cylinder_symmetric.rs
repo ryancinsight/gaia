@@ -54,7 +54,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::CubicMillimeter;
@@ -141,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             2,
         );
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cylinder_cylinder_symmetric_union.stl"),
         )?;
@@ -166,7 +165,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             2,
         );
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cylinder_cylinder_symmetric_intersection.stl"),
         )?;
@@ -191,7 +190,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             2,
         );
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cylinder_cylinder_symmetric_difference.stl"),
         )?;
@@ -298,11 +297,4 @@ fn report(
             );
         }
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

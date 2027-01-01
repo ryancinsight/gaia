@@ -13,7 +13,6 @@
 //! ```
 
 use std::fs;
-use std::io::BufWriter;
 
 use aequitas::systems::si::units::Degree;
 use gaia::application::delaunay::dim2::convert::indexed_mesh::to_indexed_mesh;
@@ -184,9 +183,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let indexed = to_indexed_mesh(refined_cdt.triangulation());
 
     let stl_path = out_dir.join("refined_square.stl");
-    let file = fs::File::create(&stl_path)?;
-    let mut writer = BufWriter::new(file);
-    stl::write_binary_stl(&mut writer, &indexed.vertices, &indexed.faces)?;
+    stl::write_binary_file(&indexed, &stl_path)?;
 
     println!("   Output vertices: {}", indexed.vertices.len());
     println!("   Output faces   : {}", indexed.faces.len());

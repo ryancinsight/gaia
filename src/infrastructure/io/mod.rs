@@ -32,6 +32,7 @@
 /// public API.
 pub(crate) mod parse;
 
+mod file;
 mod unit_code;
 
 pub mod stl;

@@ -41,7 +41,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::CubicMillimeter;
@@ -112,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut result = csg_boolean(BooleanOp::Union, &cube, &cylinder)?;
         let ms = t0.elapsed().as_millis();
         report("Union (A ∪ B)", &mut result, v_cube, 0.05, ms, 2);
-        write_stl(&result, &out_dir.join("cube_cylinder_coplanar_union.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("cube_cylinder_coplanar_union.stl"))?;
         println!("  STL: outputs/csg/cube_cylinder_coplanar_union.stl");
         println!();
     }
@@ -123,7 +122,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut result = csg_boolean(BooleanOp::Intersection, &cube, &cylinder)?;
         let ms = t0.elapsed().as_millis();
         report("Intersection (A ∩ B)", &mut result, v_overlap, 0.05, ms, 2);
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cube_cylinder_coplanar_intersection.stl"),
         )?;
@@ -145,7 +144,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             0,
         );
-        write_stl(
+        stl::write_binary_file(
             &result,
             &out_dir.join("cube_cylinder_coplanar_difference.stl"),
         )?;
@@ -252,11 +251,4 @@ fn report(
             );
         }
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

@@ -45,7 +45,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::CubicMillimeter;
@@ -135,7 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             2,
         );
-        write_stl(&result, &out_dir.join("sphere_cylinder_union.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_union.stl"))?;
         println!("  STL: outputs/csg/sphere_cylinder_union.stl");
         println!();
     }
@@ -153,7 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             2,
         );
-        write_stl(&result, &out_dir.join("sphere_cylinder_intersection.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_intersection.stl"))?;
         println!("  STL: outputs/csg/sphere_cylinder_intersection.stl");
         println!();
     }
@@ -172,7 +171,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             0,
         );
-        write_stl(&result, &out_dir.join("sphere_cylinder_difference.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_difference.stl"))?;
         println!("  STL: outputs/csg/sphere_cylinder_difference.stl");
         println!();
     }
@@ -276,11 +275,4 @@ fn report(
             );
         }
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

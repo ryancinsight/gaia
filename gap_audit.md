@@ -1,5 +1,20 @@
 # Gaia provider compatibility audit
 
+## [minor] Buffered mesh export (#505, #506, #507)
+
+At the [#502 candidate](https://github.com/ryancinsight/gaia/pull/502/commits/a60c7777c1a0a0b2a79bdf39c1893b04ae17cfaa),
+the five OpenFOAM writes separately returned success with the target file
+empty. The cube example on main reported three successful STL files even
+though all three were empty. Ordinary output has 12 triangles per file,
+so the 84-byte prefix and 50 bytes per triangle require 684 bytes.
+
+The shared file owner checks the final flush. The borrowed stream API
+remains composable. The Unix regressions in `tests/file_completion.rs`
+set a child-only file-size limit, divert other parts to a character
+device and require a file-size error. Successful polyMesh output matches
+all 5,278 bytes captured before the change. This checks serialization,
+not the topology question in #274.
+
 ## [patch] Normal reduction range (#501)
 
 At b47b2f7 five public regressions fail. Six equal area vectors can have

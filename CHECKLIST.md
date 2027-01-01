@@ -1,3 +1,9 @@
+# Gaia Mesh 0.19.0 and Gaia Render WGPU 0.4.0
+
+- [x] [minor] Route 65 examples through the binary STL file API. Check stored bytes and failure on final flush (#505).
+- [x] [patch] Check five polyMesh files against baseline snapshots and induce one real I/O failure per file (#506). Reserve private test directories (#507).
+- [ ] [minor] Recheck after #502, qualify the renderer and CFDrs against published artifacts, and confirm the release and Pages gates.
+
 # Gaia Mesh 0.18.1 and Gaia Render WGPU 0.3.0
 
 - [x] [patch] Reproduce #501 and check both scalar formats, allocation counts and the relative cancellation boundary.

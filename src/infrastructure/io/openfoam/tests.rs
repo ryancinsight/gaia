@@ -21,24 +21,24 @@ fn tet_mesh() -> IndexedMesh {
 #[test]
 fn write_openfoam_creates_all_five_files() {
     let mesh = tet_mesh();
-    let dir = std::env::temp_dir().join("gaia_of_test_five");
-    write_openfoam_polymesh(&mesh, &dir, &[]).expect("write should succeed");
+    let dir = tempfile::tempdir().unwrap();
+    write_openfoam_polymesh(&mesh, dir.path(), &[]).expect("write should succeed");
 
     for name in ["points", "faces", "owner", "neighbour", "boundary"] {
         assert!(
-            dir.join(name).exists(),
+            dir.path().join(name).exists(),
             "expected file {name} to exist in output directory"
         );
     }
-    std::fs::remove_dir_all(&dir).ok();
+    dir.close().unwrap();
 }
 
 #[test]
 fn points_file_has_correct_vertex_count() {
     let mesh = tet_mesh();
-    let dir = std::env::temp_dir().join("gaia_of_test_vcount");
-    write_openfoam_polymesh(&mesh, &dir, &[]).unwrap();
-    let content = std::fs::read_to_string(dir.join("points")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    write_openfoam_polymesh(&mesh, dir.path(), &[]).unwrap();
+    let content = std::fs::read_to_string(dir.path().join("points")).unwrap();
     let count_line = content
         .lines()
         .find(|l| l.trim().parse::<usize>().is_ok())
@@ -48,34 +48,34 @@ fn points_file_has_correct_vertex_count() {
         "4",
         "expected vertex count 4 in points file"
     );
-    std::fs::remove_dir_all(&dir).ok();
+    dir.close().unwrap();
 }
 
 #[test]
 fn faces_file_has_correct_face_count() {
     let mesh = tet_mesh();
-    let dir = std::env::temp_dir().join("gaia_of_test_fcount");
-    write_openfoam_polymesh(&mesh, &dir, &[]).unwrap();
-    let content = std::fs::read_to_string(dir.join("faces")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    write_openfoam_polymesh(&mesh, dir.path(), &[]).unwrap();
+    let content = std::fs::read_to_string(dir.path().join("faces")).unwrap();
     let count_line = content
         .lines()
         .find(|l| l.trim().parse::<usize>().is_ok())
         .unwrap_or("");
     assert_eq!(count_line.trim(), "4", "tetrahedron has 4 faces");
-    std::fs::remove_dir_all(&dir).ok();
+    dir.close().unwrap();
 }
 
 #[test]
 fn boundary_file_default_patch_when_no_regions() {
     let mesh = tet_mesh();
-    let dir = std::env::temp_dir().join("gaia_of_test_boundary");
-    write_openfoam_polymesh(&mesh, &dir, &[]).unwrap();
-    let content = std::fs::read_to_string(dir.join("boundary")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    write_openfoam_polymesh(&mesh, dir.path(), &[]).unwrap();
+    let content = std::fs::read_to_string(dir.path().join("boundary")).unwrap();
     assert!(
         content.contains("defaultFaces"),
         "boundary should contain 'defaultFaces' when no regions specified"
     );
-    std::fs::remove_dir_all(&dir).ok();
+    dir.close().unwrap();
 }
 
 #[test]
@@ -93,10 +93,10 @@ fn boundary_file_named_patches_respected() {
     mesh.add_face_with_region(v0, v1, v2, r0);
     mesh.add_face_with_region(v0, v2, v3, r1);
 
-    let dir = std::env::temp_dir().join("gaia_of_test_named");
+    let dir = tempfile::tempdir().unwrap();
     write_openfoam_polymesh(
         &mesh,
-        &dir,
+        dir.path(),
         &[
             (r0, "inlet", PatchType::Inlet),
             (r1, "outlet", PatchType::Outlet),
@@ -104,7 +104,7 @@ fn boundary_file_named_patches_respected() {
     )
     .unwrap();
 
-    let content = std::fs::read_to_string(dir.join("boundary")).unwrap();
+    let content = std::fs::read_to_string(dir.path().join("boundary")).unwrap();
     assert!(content.contains("inlet"), "should contain 'inlet'");
     assert!(content.contains("outlet"), "should contain 'outlet'");
     assert!(
@@ -115,7 +115,7 @@ fn boundary_file_named_patches_respected() {
         content.contains("physicalType    outlet"),
         "outlet physicalType"
     );
-    std::fs::remove_dir_all(&dir).ok();
+    dir.close().unwrap();
 }
 
 #[test]
@@ -143,10 +143,10 @@ fn patch_bucketing_keeps_face_order_and_patch_ranges() {
     mesh.add_face_with_region(vs[1], vs[2], vs[3], r1);
     mesh.add_face_with_region(vs[2], vs[3], vs[4], r0);
 
-    let dir = std::env::temp_dir().join("gaia_of_test_order");
+    let dir = tempfile::tempdir().unwrap();
     write_openfoam_polymesh(
         &mesh,
-        &dir,
+        dir.path(),
         &[
             (r0, "inlet", PatchType::Inlet),
             (r1, "outlet", PatchType::Outlet),
@@ -154,9 +154,9 @@ fn patch_bucketing_keeps_face_order_and_patch_ranges() {
     )
     .unwrap();
 
-    let faces = std::fs::read_to_string(dir.join("faces")).unwrap();
-    let boundary = std::fs::read_to_string(dir.join("boundary")).unwrap();
-    std::fs::remove_dir_all(&dir).ok();
+    let faces = std::fs::read_to_string(dir.path().join("faces")).unwrap();
+    let boundary = std::fs::read_to_string(dir.path().join("boundary")).unwrap();
+    dir.close().unwrap();
 
     // Captured from the per-patch `Vec` build this replaced: the three inlet
     // faces in face order, then the two outlet faces.
@@ -180,8 +180,8 @@ fn patch_bucketing_keeps_face_order_and_patch_ranges() {
 #[test]
 fn empty_mesh_returns_error() {
     let mesh = IndexedMesh::new();
-    let dir = std::env::temp_dir().join("gaia_of_test_empty");
-    let result = write_openfoam_polymesh(&mesh, &dir, &[]);
+    let dir = tempfile::tempdir().unwrap();
+    let result = write_openfoam_polymesh(&mesh, dir.path(), &[]);
     assert_rejects(&result, "cannot write empty mesh to OpenFOAM format");
 }
 
@@ -189,10 +189,10 @@ fn empty_mesh_returns_error() {
 #[test]
 fn points_are_written_in_metres() {
     fn points(mesh: &IndexedMesh) -> Vec<f64> {
-        let dir = std::env::temp_dir().join("gaia_of_test_metres");
-        write_openfoam_polymesh(mesh, &dir, &[]).unwrap();
-        let content = std::fs::read_to_string(dir.join("points")).unwrap();
-        std::fs::remove_dir_all(&dir).ok();
+        let dir = tempfile::tempdir().unwrap();
+        write_openfoam_polymesh(mesh, dir.path(), &[]).unwrap();
+        let content = std::fs::read_to_string(dir.path().join("points")).unwrap();
+        dir.close().unwrap();
         content
             .lines()
             .filter_map(|line| line.trim().strip_prefix('(')?.strip_suffix(')'))
