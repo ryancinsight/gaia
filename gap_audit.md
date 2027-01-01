@@ -1,5 +1,9 @@
 # Gaia provider compatibility audit
 
+## [patch] Workspace dependencies
+
+Both requirements matched the workspace, including disabled default features. Locked Cargo metadata matches the base byte for byte with default features, without defaults and with all features.
+
 ## [patch] Reproduce the published API
 
 The [release rehearsal](https://github.com/ryancinsight/gaia/actions/runs/52585989342)

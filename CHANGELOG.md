@@ -2,6 +2,8 @@
 
 ## Gaia Mesh 0.17.1 (proposed)
 
+- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace.
+
 - [minor] Add geometry and spatial SSOT primitives migrated from `theia`:
   - `MarchingTetrahedra` and `extract_marching_tets_cell` (`domain::geometry::isosurface`) for incremental edge-welded, exact-linear-gradient-oriented 6-tetrahedra Kuhn isosurface extraction supporting both `Interior::Below` (SDF/TSDF) and `Interior::Above`.
   - `UvAtlasConfig`, `UvAtlasLayout`, and `parameterize_mesh_uv` (`domain::mesh::indexed::uv`) for deterministic planar-chart UV atlas parameterization, plus `write_obj_with_uv` (`infrastructure::io::obj`).

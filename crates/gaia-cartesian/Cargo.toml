@@ -8,8 +8,8 @@ repository = "https://github.com/ryancinsight/gaia"
 description = "Allocation-free Cartesian voxel geometry and face traversal"
 
 [dependencies]
-aequitas = { version = "0.14.4", default-features = false }
-eunomia = { version = "0.14.1", default-features = false }
+aequitas.workspace = true
+eunomia.workspace = true
 
 [lints.rust]
 missing_docs = "deny"
