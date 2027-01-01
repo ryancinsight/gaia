@@ -507,10 +507,12 @@ mod measure;
 mod normals;
 mod orient;
 pub mod smooth;
+pub mod uv;
 
 pub use builder::MeshBuilder;
 pub use normals::NormalWeighting;
 pub use smooth::{BoundaryConstraint, LaplacianSmoothing, SmoothingError, TaubinSmoothing};
+pub use uv::{parameterize_mesh_uv, UvAtlasConfig, UvAtlasLayout};
 
 impl<T: Scalar> Default for IndexedMesh<T> {
     fn default() -> Self {

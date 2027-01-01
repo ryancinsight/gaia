@@ -10,6 +10,7 @@ use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::length_unit::LengthUnit;
 use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
 use crate::domain::geometry::polygon::PolygonTriangulator;
+use crate::domain::mesh::indexed::uv::UvAtlasLayout;
 use crate::domain::mesh::IndexedMesh;
 
 use super::parse;
@@ -60,6 +61,70 @@ pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> 
         writeln!(writer, "f {i0}//{i0} {i1}//{i1} {i2}//{i2}").map_err(MeshError::Io)?;
     }
 
+    Ok(())
+}
+
+/// Write an [`IndexedMesh`] with UV texture coordinates (`v`, `vt`, `vn`, and
+/// `f v/vt/vn`) as Wavefront OBJ.
+///
+/// Optionally emits `mtllib <mtl_file>` and `usemtl <material_name>` header
+/// lines referencing an accompanying material file.
+///
+/// # Errors
+///
+/// Returns [`MeshError::Io`] if writing fails, or [`MeshError::Other`] if
+/// `uv.face_uvs.len()` does not match `mesh.face_count()` or any UV index is
+/// out of range.
+pub fn write_obj_with_uv<W: Write, T: Scalar>(
+    writer: &mut W,
+    mesh: &IndexedMesh<T>,
+    uv: &UvAtlasLayout,
+    mtl_file: Option<&str>,
+    material_name: Option<&str>,
+) -> MeshResult<()> {
+    if uv.face_uvs.len() != mesh.face_count() {
+        return Err(MeshError::Other(format!(
+            "UV face count ({}) does not match mesh face count ({})",
+            uv.face_uvs.len(),
+            mesh.face_count()
+        )));
+    }
+    writeln!(writer, "# OBJ with UVs exported by gaia").map_err(MeshError::Io)?;
+    if let Some(mtl) = mtl_file {
+        writeln!(writer, "mtllib {mtl}").map_err(MeshError::Io)?;
+    }
+    if let Some(name) = material_name {
+        writeln!(writer, "usemtl {name}").map_err(MeshError::Io)?;
+    }
+
+    let mut id_to_idx: HashMap<VertexId, usize> = HashMap::with_capacity(mesh.vertex_count());
+    for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
+        id_to_idx.insert(vid, idx);
+        let p = &vdata.position;
+        writeln!(writer, "v {} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
+    }
+    for &[u, v] in &uv.uvs {
+        writeln!(writer, "vt {u:.6} {v:.6}").map_err(MeshError::Io)?;
+    }
+    for (_vid, vdata) in mesh.vertices.iter() {
+        let n = &vdata.normal;
+        writeln!(writer, "vn {} {} {}", n.x, n.y, n.z).map_err(MeshError::Io)?;
+    }
+    let uv_len = uv.uvs.len();
+    for (fi, (_fid, face)) in mesh.faces.iter_enumerated().enumerate() {
+        let v0 = id_to_idx[&face.vertices[0]] + 1;
+        let v1 = id_to_idx[&face.vertices[1]] + 1;
+        let v2 = id_to_idx[&face.vertices[2]] + 1;
+        let [t0, t1, t2] = uv.face_uvs[fi];
+        if t0 >= uv_len || t1 >= uv_len || t2 >= uv_len {
+            return Err(MeshError::Other(format!(
+                "UV index out of range on face {fi} (uv count: {uv_len})"
+            )));
+        }
+        let (t0, t1, t2) = (t0 + 1, t1 + 1, t2 + 1);
+        writeln!(writer, "f {v0}/{t0}/{v0} {v1}/{t1}/{v1} {v2}/{t2}/{v2}")
+            .map_err(MeshError::Io)?;
+    }
     Ok(())
 }
 
@@ -332,6 +397,33 @@ mod tests {
         let mesh2 = read_obj(std::io::Cursor::new(&buf)).unwrap();
         assert_eq!(mesh2.vertex_count(), 3);
         assert_eq!(mesh2.face_count(), 1);
+    }
+
+    #[test]
+    fn obj_with_uv_round_trips_and_validates_counts() {
+        use crate::domain::geometry::primitives::{Cube, PrimitiveMesh};
+        use crate::domain::mesh::indexed::uv::{parameterize_mesh_uv, UvAtlasConfig};
+
+        let cube = Cube::centred(4.0).build().unwrap();
+        let uv = parameterize_mesh_uv(&cube, UvAtlasConfig::default());
+        let mut buf = Vec::new();
+        write_obj_with_uv(&mut buf, &cube, &uv, Some("cube.mtl"), Some("mat0")).unwrap();
+        let text = String::from_utf8(buf.clone()).unwrap();
+        assert!(text.contains("mtllib cube.mtl"));
+        assert!(text.contains("usemtl mat0"));
+        assert!(text.contains("\nvt "));
+        assert!(text.contains("\nf "));
+
+        let parsed = read_obj(std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(parsed.vertex_count(), cube.vertex_count());
+        assert_eq!(parsed.face_count(), cube.face_count());
+
+        let mut bad_uv = uv;
+        bad_uv.face_uvs.pop();
+        assert_rejects(
+            &write_obj_with_uv(&mut Vec::new(), &cube, &bad_uv, None, None),
+            "does not match mesh face count",
+        );
     }
 
     #[test]

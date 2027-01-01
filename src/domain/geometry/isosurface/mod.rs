@@ -56,6 +56,7 @@
 
 mod engine;
 mod marching_squares;
+mod marching_tetrahedra;
 mod sampled;
 pub mod tables;
 
@@ -64,6 +65,7 @@ pub use gaia_cartesian::{AffineGridFrame, GridFrame, OrthonormalGridFrame};
 pub use marching_squares::{
     marching_squares, marching_squares_index, IsoContourOptions, SampledField2D,
 };
+pub use marching_tetrahedra::{extract_marching_tets_cell, MarchingTetrahedra};
 pub use sampled::{
     marching_cubes, marching_cubes_gated, marching_cubes_masked, IsoSurfaceError,
     IsoSurfaceOptions, SampledField,

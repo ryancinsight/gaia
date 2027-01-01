@@ -3,6 +3,7 @@
 pub mod aabb;
 pub mod contour;
 pub mod direction_set;
+pub mod hull;
 pub mod isosurface;
 pub mod measure;
 pub mod normal;
@@ -14,6 +15,7 @@ pub mod ray;
 
 pub use aabb::Aabb;
 pub use direction_set::UnitSphereDirectionSet;
+pub use hull::convex_hull_2d;
 pub use normal::{triangle_area_normal, triangle_centroid, triangle_cross, triangle_normal};
 pub use plane::Plane;
 pub use polyline::{simplify_polyline, Polyline, PolylineError};
