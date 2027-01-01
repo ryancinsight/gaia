@@ -1,5 +1,7 @@
 # Backlog
 
+- [patch] Qualify Gaia Mesh 0.18.1 normal reductions after #499 and verify downstream adoption in [Kwavers #2365](https://github.com/ryancinsight/kwavers/issues/2365).
+
 - [minor] Qualify borrowed mesh normals and checked OBJ output (#497, #498) against Theia, then verify registry resolution after the 0.17.3 prerequisite and 0.18.0 release.
 
 - [patch] Verify [Gaia Mesh 0.17.3](CHECKLIST.md) placement, boundary membership and capacity checks.
