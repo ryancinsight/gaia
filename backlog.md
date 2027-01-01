@@ -1,5 +1,9 @@
 # Backlog
 
+- [patch] Keep Cargo metadata and the shared source traversal aligned when adding example roots or support modules (#511).
+
+- [patch] Recheck the through-bore examples after [#508](https://github.com/ryancinsight/gaia/pull/508) lands. Preserve the distinct lower-pole contact in [CFDrs #891](https://github.com/ryancinsight/CFDrs/issues/891) during the example migration.
+
 - [minor] Qualify the [checked file writer](https://github.com/ryancinsight/gaia/issues/505) after #502 and migrate [CFDrs #890](https://github.com/ryancinsight/CFDrs/issues/890) after registry verification. Keep OpenFOAM topology (#274) separate from file handling (#506).
 
 - [patch] Qualify Gaia Mesh 0.18.1 normal reductions after #499 and verify downstream adoption in [Kwavers #2365](https://github.com/ryancinsight/kwavers/issues/2365).

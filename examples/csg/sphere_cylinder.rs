@@ -15,264 +15,77 @@
 //!              h = 3 mm           V_B = π·r²·h = π·0.16·3 ≈ 1.5080 mm³
 //! ```
 //!
-//! The cylinder intersects the sphere surface at two latitude circles
-//! y = ±√(1 − 0.4²) = ±√0.84 ≈ ±0.9165.  The overlap (A ∩ B) is the
-//! **cylinder segment** that lies inside the sphere — a finite cylinder of
-//! radius ρ and half-length `h_cap`:
+//! With z = √(R² − r²), the intersection includes the central cylinder
+//! and two spherical caps. Integrating cylindrical shells gives
+//! 4π ∫₀ʳ s √(R² − s²) ds = 4π(R³ − z³)/3.
 //!
-//! ```text
-//! h_cap = √(R² − ρ²) = √0.84 ≈ 0.9165 mm
-//! V_∩   = π ρ² · 2 h_cap  ≈  π · 0.16 · 1.8330  ≈  0.9215 mm³
-//! ```
-//!
-//! | Operation | Expected (mm³)          | Pipeline    |
-//! |-----------|------------------------|-------------|
-//! | A ∪ B     | `V_A` + `V_B` − V_∩        | Arrangement |
-//! | A ∩ B     | V_∩ ≈ 0.9215           | Arrangement |
-//! | A \ B     | `V_A` − V_∩ ≈ 3.2673     | Arrangement |
+//! | Operation | Continuous volume (mm³) | Euler characteristic |
+//! |-----------|------------------------|----------------------|
+//! | Union | 4.7328 | 2 |
+//! | Intersection | 0.9640 | 2 |
+//! | Difference | 3.2248 | 0 |
 //!
 //! ## Run
 //!
 //! ```sh
-//! cargo run -p gaia --example csg_sphere_cylinder
+//! cargo run -p gaia-mesh --example csg_sphere_cylinder
 //! ```
 //!
 //! STL outputs are written to `outputs/csg/`.
 
-#![allow(
-    clippy::unwrap_used,
-    reason = "demonstration and diagnostic target: an unwrap here is the assertion, not an input-dependent failure path"
-)]
+mod bore;
 
-use std::fs;
-use std::time::Instant;
-
+use aequitas::systems::si::quantities::Volume;
 use aequitas::systems::si::units::CubicMillimeter;
-use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
-use gaia::application::watertight::check::check_watertight;
 use gaia::domain::core::scalar::Point3r;
-use gaia::domain::geometry::primitives::{Cylinder, PrimitiveMesh, UvSphere};
-use gaia::domain::topology::connectivity::connected_components;
-use gaia::domain::topology::AdjacencyGraph;
-use gaia::infrastructure::io::stl;
-use gaia::{analyze_normals, IndexedMesh};
+use gaia::domain::core::scalar::Scalar;
+use gaia::domain::geometry::primitives::PrimitiveError;
+use gaia::domain::geometry::primitives::UvSphere;
+use gaia::domain::geometry::primitives::{Cylinder, PrimitiveMesh};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    println!("=================================================================");
-    println!("  CSG Sphere–Cylinder: Union | Intersection | Difference");
-    println!("  (Mesh Arrangement pipeline — both operands curved)");
-    println!("=================================================================");
-
-    let big_r: f64 = 1.0; // sphere radius
-    let cyl_r: f64 = 0.4; // cylinder radius — protrudes through sphere surface
-    let cyl_h: f64 = 3.0; // cylinder height — extends 0.5 mm past each pole
-    let cyl_base_y = -1.5_f64; // base Y = −1.5, top Y = 1.5
-
-    let v_sphere = 4.0 * std::f64::consts::PI * big_r.powi(3) / 3.0;
-    let v_cyl = std::f64::consts::PI * cyl_r * cyl_r * cyl_h;
-
-    // Analytical intersection = cylinder segment inside the sphere:
-    //   h_cap = √(R²−ρ²)  — half the chord length along the axis
-    //   V_∩   = π ρ² · 2 h_cap
-    let h_cap = (big_r * big_r - cyl_r * cyl_r).sqrt();
-    let v_intersect = std::f64::consts::PI * cyl_r * cyl_r * 2.0 * h_cap;
-
-    println!("  Sphere   A : centre (0,0,0),    r = {big_r}  V = {v_sphere:.4} mm³");
-    println!(
-        "  Cylinder B : base (0,{cyl_base_y},0), r = {cyl_r}, h = {cyl_h}  V = {v_cyl:.4} mm³"
-    );
-    println!("  Overlap    : cylinder segment inside sphere   V = {v_intersect:.4} mm³");
-    println!();
-    println!("  Expected volumes:");
-    println!(
-        "    Union        : {:.4} mm³",
-        v_sphere + v_cyl - v_intersect
-    );
-    println!("    Intersection : {v_intersect:.4} mm³");
-    println!("    Difference   : {:.4} mm³", v_sphere - v_intersect);
-    println!();
-
-    let crate_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let out_dir = crate_dir.join("outputs").join("csg");
-    fs::create_dir_all(&out_dir)?;
-
-    let t_build = Instant::now();
+fn inputs() -> (UvSphere, Cylinder) {
     let sphere = UvSphere {
-        radius: big_r,
-        center: Point3r::new(0.0, 0.0, 0.0),
+        radius: 1.,
+        center: Point3r::origin(),
         stacks: 64,
         segments: 32,
-    }
-    .build()?;
-    // Cylinder: base at (0, −1.5, 0), height 3 → top at (0, 1.5, 0).
-    // Protrudes 0.5 mm past each sphere pole → surface properly intersected.
+    };
     let cylinder = Cylinder {
-        base_center: Point3r::new(0.0, cyl_base_y, 0.0),
-        radius: cyl_r,
-        height: cyl_h,
+        base_center: Point3r::new(0., -1.5, 0.),
+        radius: 0.4,
+        height: 3.,
         segments: 64,
-    }
-    .build()?;
-    println!(
-        "  Mesh built: {} sphere + {} cylinder faces  ({} ms)",
-        sphere.face_count(),
-        cylinder.face_count(),
-        t_build.elapsed().as_millis()
-    );
-    println!();
-
-    // ── Union ─────────────────────────────────────────────────────────────────
-    {
-        let t0 = Instant::now();
-        let mut result = csg_boolean(BooleanOp::Union, &sphere, &cylinder)?;
-        let ms = t0.elapsed().as_millis();
-        report(
-            "Union (A ∪ B)",
-            &mut result,
-            v_sphere + v_cyl - v_intersect,
-            0.05,
-            ms,
-            2,
-        );
-        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_union.stl"))?;
-        println!("  STL: outputs/csg/sphere_cylinder_union.stl");
-        println!();
-    }
-
-    // ── Intersection ──────────────────────────────────────────────────────────
-    {
-        let t0 = Instant::now();
-        let mut result = csg_boolean(BooleanOp::Intersection, &sphere, &cylinder)?;
-        let ms = t0.elapsed().as_millis();
-        report(
-            "Intersection (A ∩ B)",
-            &mut result,
-            v_intersect,
-            0.05,
-            ms,
-            2,
-        );
-        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_intersection.stl"))?;
-        println!("  STL: outputs/csg/sphere_cylinder_intersection.stl");
-        println!();
-    }
-
-    // ── Difference ────────────────────────────────────────────────────────────
-    {
-        let t0 = Instant::now();
-        let mut result = csg_boolean(BooleanOp::Difference, &sphere, &cylinder)?;
-        let ms = t0.elapsed().as_millis();
-        // Cylinder protrudes through both sphere poles → through-hole → genus-1 → χ = 0.
-        report(
-            "Difference (A \\ B)",
-            &mut result,
-            v_sphere - v_intersect,
-            0.05,
-            ms,
-            0,
-        );
-        stl::write_binary_file(&result, &out_dir.join("sphere_cylinder_difference.stl"))?;
-        println!("  STL: outputs/csg/sphere_cylinder_difference.stl");
-        println!();
-    }
-
-    println!("=================================================================");
-    Ok(())
+    };
+    (sphere, cylinder)
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
+fn main() -> Result<(), PrimitiveError> {
+    let (sphere, cylinder) = inputs();
+    reference(&sphere, &cylinder).export("sphere_cylinder", &sphere.build()?, &cylinder)
+}
 
-fn report(
-    label: &str,
-    mesh: &mut IndexedMesh,
-    expected: f64,
-    tol: f64,
-    ms: u128,
-    expected_chi: i64,
-) {
-    let vol = mesh.volume().in_unit::<CubicMillimeter>();
-    let n = analyze_normals(mesh);
-    let err = (vol - expected).abs() / expected.abs().max(1e-12);
-    let vol_status = if err <= tol { "PASS" } else { "FAIL" };
-
-    // Topology checks: Euler χ, connected components, boundary/non-manifold edges.
-    mesh.rebuild_edges();
-    let wt = check_watertight(&mesh.vertices, &mesh.faces, mesh.edges_ref().unwrap());
-    let adj = AdjacencyGraph::build(&mesh.faces, mesh.edges_ref().unwrap());
-    let n_comps = connected_components(&mesh.faces, &adj).len();
-
-    let chi_ok = wt.euler_characteristic == Some(expected_chi);
-    let comps_ok = n_comps == 1;
-    let norm_ok = n.inward_faces == 0;
-    let any_issue = !wt.is_watertight || !chi_ok || !comps_ok || !norm_ok;
-
-    println!("  ── {label} ──");
-    println!("    Faces      : {}", mesh.face_count());
-    println!("    Volume     : {vol:.4} mm³  (expected {expected:.4})");
-    println!("    Vol error  : {:.2}%  [{vol_status}]", err * 100.0);
-    println!(
-        "    Watertight : {}  (boundary={}, non-manifold={})",
-        wt.is_watertight, wt.boundary_edge_count, wt.non_manifold_edge_count
-    );
-    let genus = (2 - expected_chi) / 2;
-    println!(
-        "    Euler χ    : {:?}  (expected {expected_chi}, genus {genus})  [{}]",
-        wt.euler_characteristic,
-        if chi_ok { "PASS" } else { "WARN" }
-    );
-    println!(
-        "    Components : {n_comps}  [{}]",
-        if comps_ok {
-            "PASS"
-        } else {
-            "WARN phantom islands"
-        }
-    );
-    println!(
-        "    Normals    : outward={}, inward={} ({:.1}%), degen={}  [{}]",
-        n.outward_faces,
-        n.inward_faces,
-        if mesh.face_count() > 0 {
-            n.inward_faces as f64 / mesh.face_count() as f64 * 100.0
-        } else {
-            0.0
-        },
-        n.degenerate_faces,
-        if norm_ok { "PASS" } else { "WARN" }
-    );
-    println!(
-        "    Alignment  : mean={:.4}  min={:.4}",
-        n.face_vertex_alignment_mean, n.face_vertex_alignment_min
-    );
-    println!("    Elapsed    : {ms} ms");
-
-    if any_issue {
-        println!("    *** GEOMETRY ISSUES DETECTED ***");
-        if !wt.is_watertight {
-            println!(
-                "       - Not watertight: {} boundary + {} non-manifold edge(s)",
-                wt.boundary_edge_count, wt.non_manifold_edge_count
-            );
-        }
-        if !chi_ok {
-            println!(
-                "       - Euler χ = {:?} (expected {expected_chi}): phantom islands or non-manifold topology",
-                wt.euler_characteristic
-            );
-        }
-        if !comps_ok {
-            println!(
-                "       - {} connected component(s): {} phantom island(s) present",
-                n_comps,
-                n_comps.saturating_sub(1)
-            );
-        }
-        if !norm_ok {
-            println!(
-                "       - {}/{} face(s) with inward normals: winding order errors",
-                n.inward_faces,
-                mesh.face_count()
-            );
-        }
+/// For the concentric, fully spanning bore shown above, 0 < r < R.
+/// Factor R³ − z³ using R − z = r²/(R + z) to avoid subtracting
+/// nearly equal volumes for a thin cylinder.
+fn reference(sphere: &UvSphere, cylinder: &Cylinder) -> bore::Bore {
+    let big = sphere.radius;
+    let r = cylinder.radius;
+    let z = ((big - r) * (big + r)).sqrt();
+    let factor = 4. * std::f64::consts::PI / 3.;
+    // A latitude strip with end radii a,b and height h has interpolated
+    // squared-radius integral h(a²+ab+b²)/3. The sphere exceeds this by
+    // h times the squared meridian chord divided by 6. Summing the strip
+    // heights gives 2R, so the missing fraction is sin²(π/(2·stacks)).
+    // Bound that by its squared angle, then add the polygon deficit.
+    let half_step = std::f64::consts::FRAC_PI_2 / <f64 as Scalar>::from_usize(sphere.stacks);
+    let loss = bore::polygon_loss(sphere.segments) + half_step.powi(2);
+    bore::Bore {
+        overlap: Volume::from_unit::<CubicMillimeter>(factor * r * r * (big + z * z / (big + z))),
+        remainder: Volume::from_unit::<CubicMillimeter>(factor * z.powi(3)),
+        host_deficit: Volume::from_unit::<CubicMillimeter>(factor * big.powi(3) * loss),
     }
 }
+
+#[cfg(test)]
+#[path = "bore/tests.rs"]
+mod tests;

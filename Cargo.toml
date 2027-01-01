@@ -15,7 +15,7 @@ eunomia = { version = "0.14.1", default-features = false }
 # `gaia = { package = "gaia-mesh", version = "0.14.0" }` and every `use gaia::…`
 # is unchanged.
 name = "gaia-mesh"
-version = "0.19.0"
+version = "0.19.1"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -101,6 +101,7 @@ mnemosyne = { package = "mnemosyne-memory", version = "0.17.0", default-features
 moirai = { package = "moirai-parallel", version = "0.15.1", default-features = false }
 
 [dev-dependencies]
+syn = { version = "3.0.10", features = ["full"] }
 tempfile = "3.27.0"
 tracing-subscriber = "0.3.24"
 rand = { version = "0.10.5", default-features = false, features = ["std_rng"] }
@@ -398,6 +399,7 @@ path = "examples/csg/cube_cylinder_coplanar.rs"
 
 [[example]]
 name = "csg_sphere_cylinder"
+test = true
 path = "examples/csg/sphere_cylinder.rs"
 
 [[example]]

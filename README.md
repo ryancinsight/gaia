@@ -29,6 +29,12 @@ API documentation is published at [docs.rs/gaia-mesh](https://docs.rs/gaia-mesh)
 
 ## File export in the 0.19 candidate
 
+Run `cargo run --locked -p gaia-mesh --example csg_cube_cylinder` or
+`cargo run --locked -p gaia-mesh --example csg_sphere_cylinder` to check
+union, intersection and through-hole difference before STL export.
+Each example compares mesh volume to the continuous solid using a bound
+derived from the angular sampling of its input surfaces.
+
 Use `gaia::infrastructure::io::stl::write_binary_file(&mesh, path)` when
 Gaia owns the output file. It truncates the path, encodes stored coordinates
 and checks the final flush. Use `write_stl_binary` for a borrowed stream and
