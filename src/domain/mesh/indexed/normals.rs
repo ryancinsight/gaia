@@ -3,7 +3,7 @@
 use super::IndexedMesh;
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::scalar::Scalar;
-use crate::domain::geometry::normal::triangle_cross;
+use crate::domain::geometry::normal::{direction, triangle_cross};
 use leto::geometry::Vector3;
 
 /// How the normals of the faces around a vertex combine into its normal.
@@ -139,14 +139,8 @@ impl<T: Scalar> IndexedMesh<T> {
             }
         }
 
-        let zero = <T as eunomia::NumericElement>::ZERO;
         for (sum, (_, vertex)) in sums.iter_mut().zip(self.vertices.iter()) {
-            let len = sum.norm();
-            *sum = if len > zero && <T as eunomia::NumericElement>::is_finite(len) {
-                *sum / len
-            } else {
-                vertex.normal
-            };
+            *sum = direction(*sum).unwrap_or(vertex.normal);
         }
         Ok(sums)
     }

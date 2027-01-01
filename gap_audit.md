@@ -1,5 +1,17 @@
 # Gaia provider compatibility audit
 
+## [patch] Normal reduction range (#501)
+
+At b47b2f7 five public regressions fail. Six equal area vectors can have
+finite component sums but infinite total length. The cancellation check
+then treats aligned vectors as opposites. Weight products can also vanish
+before summation. A common binary exponent keeps the vector and length
+sums comparable in one pass without retaining faces. The indexed path
+still uses only its result buffer and requires representable partial
+component sums. A nonfinite sum retains the stored vertex normal.
+The public tests cover both supported scalar formats and every binary
+power from the least subnormal to the highest finite exponent.
+
 ## [minor] Borrowed normals and OBJ output (#497, #498)
 
 At 0e8cc85b the two writers allocate 152 scratch bytes together on the test triangle, panic on an invalid vertex or emit partial output for a bad UV. [Regressions](tests/obj_storage.rs) check zero scratch allocations with a preallocated sink and a single normals buffer. [Design](src/domain/mesh/indexed/normal-export.md) records ordering and failure guarantees. Fresh registry qualification remains open.

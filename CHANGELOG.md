@@ -1,5 +1,11 @@
 # Changelog
 
+## Gaia Mesh 0.18.1 (proposed)
+
+### Fixed
+
+- [patch] Average and angle-weighted normals retain their direction when a weight product or total length is outside scalar range. Nonfinite reduction inputs return `None`. Indexed meshes now normalize finite incident sums even when their length overflows (#501).
+
 ## Gaia Mesh 0.18.0 and Gaia Render WGPU 0.3.0 (proposed)
 
 ### Added

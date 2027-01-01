@@ -5,7 +5,10 @@ use aequitas::systems::si::quantities::Angle;
 use leto::geometry::{Point3, Vector3};
 
 mod expansion;
+mod reduction;
 use expansion::ExactSum;
+pub(crate) use reduction::direction;
+use reduction::direction_of_sum;
 
 /// Compute the face normal of a triangle (CCW winding → outward).
 ///
@@ -419,12 +422,27 @@ fn compensated_difference<T: Scalar>(
 ///
 /// Returns the normalised average, or `None` if the normals cancel, that is if
 /// their sum is no longer than the rounding error it may carry. The length of
-/// the normals does not matter to that decision.
+/// the normals does not matter to that decision. Empty input and any
+/// nonfinite component also return `None`.
+///
+/// # Theorem
+/// A common positive scaling preserves the direction and cancellation test.
+/// **Proof sketch** Both the resultant length and the sum of input lengths
+/// scale by the same factor. The reduction carries that factor as a binary
+/// exponent so it never needs to materialize an overflowing total.
+///
+/// # Examples
+/// ```
+/// use gaia::domain::geometry::normal::average_normal;
+/// use leto::geometry::Vector3;
+/// let v = Vector3::new(f64::MAX, 0., 0.);
+/// assert_eq!(average_normal([v, v].iter()), Some(Vector3::new(1., 0., 0.)));
+/// ```
 #[inline]
 pub fn average_normal<'a, T: Scalar + 'a>(
     face_normals: impl Iterator<Item = &'a Vector3<T>>,
 ) -> Option<Vector3<T>> {
-    direction_of_sum(face_normals.copied())
+    direction_of_sum(face_normals.map(|&normal| (normal, T::from_int(1))))
 }
 
 /// Vertex normal by angle: weight each face normal by the interior angle.
@@ -433,12 +451,29 @@ pub fn average_normal<'a, T: Scalar + 'a>(
 ///
 /// Returns `None` if the weighted normals cancel, as [`average_normal`] does.
 /// A small total angle is not a reason: the normal at the tip of a needle is
-/// as well defined as any other.
+/// as well defined as any other. Empty input and any nonfinite component
+/// or angle return `None`.
+///
+/// # Theorem
+/// Factoring the exponents before multiplication preserves the direction.
+/// **Proof sketch** If a vector and weight have binary exponents e and f,
+/// their product has the common factor 2^(e+f). Aligning these factors
+/// before addition applies the same positive scale to all contributions.
+///
+/// # Examples
+/// ```
+/// use aequitas::systems::si::quantities::Angle;
+/// use gaia::domain::geometry::normal::normal_weighted_by_angle;
+/// use leto::geometry::Vector3;
+/// let v = Vector3::new(0., f64::MAX, 0.);
+/// let direction = normal_weighted_by_angle([(v, Angle::from_base(2.))].into_iter());
+/// assert_eq!(direction, Some(Vector3::new(0., 1., 0.)));
+/// ```
 #[inline]
 pub fn normal_weighted_by_angle<T: Scalar>(
     faces: impl Iterator<Item = (Vector3<T>, Angle<T>)>,
 ) -> Option<Vector3<T>> {
-    direction_of_sum(faces.map(|(normal, angle)| normal * angle.into_base()))
+    direction_of_sum(faces.map(|(normal, angle)| (normal, angle.into_base())))
 }
 
 /// [`normal_weighted_by_angle`] with the angles in radians.
@@ -451,27 +486,6 @@ pub fn angle_weighted_normal<T: Scalar>(
     faces: impl Iterator<Item = (Vector3<T>, T)>,
 ) -> Option<Vector3<T>> {
     normal_weighted_by_angle(faces.map(|(normal, angle)| (normal, Angle::from_base(angle))))
-}
-
-/// The unit vector along a sum, or `None` if the terms cancel.
-///
-/// `n` additions and one earlier rounding of each term leave an error of up to
-/// `n EPSILON` times the summed lengths.
-#[inline]
-fn direction_of_sum<T: Scalar>(terms: impl Iterator<Item = Vector3<T>>) -> Option<Vector3<T>> {
-    let mut sum = Vector3::<T>::zeros();
-    let mut lengths = <T as eunomia::NumericElement>::ZERO;
-    let mut count = 0usize;
-    for term in terms {
-        sum += term;
-        lengths += term.norm();
-        count += 1;
-    }
-    let len = sum.norm();
-    if len <= T::from_usize(count) * T::EPSILON * lengths {
-        return None;
-    }
-    Some(sum / len)
 }
 
 #[cfg(test)]

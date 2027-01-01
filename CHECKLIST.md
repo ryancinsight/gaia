@@ -1,4 +1,7 @@
-# Gaia Mesh 0.18.0 and Gaia Render WGPU 0.3.0
+# Gaia Mesh 0.18.1 and Gaia Render WGPU 0.3.0
+
+- [x] [patch] Reproduce #501 and check both scalar formats, allocation counts and the relative cancellation boundary.
+- [ ] [patch] Verify main CI and published consumer resolution after #499 lands.
 
 - [x] [minor] Check borrowed normals, UV validation, allocation counts and OBJ bytes (#497, #498).
 - [ ] [minor] Qualify Theia, retarget after #496, verify main CI and check published consumers.
