@@ -136,7 +136,7 @@ src/
 - **CFD I/O Exporters**:
   - **OpenFOAM**: High-performance export with region index mapping.
   - **3MF**: Pre-allocated XML serialization.
-  - **Standard formats**: STL, VTK, GLB, OBJ, and PLY.
+  - **Standard formats** include STL, VTK, GLB, OBJ, and PLY. [Borrowed normals and OBJ export](src/domain/mesh/indexed/normal-export.md) keep the input mesh unchanged.
 
 ---
 

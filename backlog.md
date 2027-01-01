@@ -1,5 +1,7 @@
 # Backlog
 
+- [minor] Qualify borrowed mesh normals and checked OBJ output (#497, #498) against Theia, then verify registry resolution after the 0.17.3 prerequisite and 0.18.0 release.
+
 - [patch] Verify [Gaia Mesh 0.17.3](CHECKLIST.md) placement, boundary membership and capacity checks.
 - [arch] Decide the fallible sizing contract for the separate hexahedral grid API (#493).
 

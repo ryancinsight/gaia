@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.17.3"
+version = "0.18.0"
 dependencies = [
  "aequitas",
  "consus-zip",
@@ -596,7 +596,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-render-wgpu"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "eunomia",
  "gaia-mesh",

@@ -5,9 +5,6 @@
 //! stores, attribute store, cell list, and `GhostCell` half-edge topology.
 
 use leto::geometry::{Point3, Vector3};
-// =========================================================================
-// IndexedMesh<T> — watertight-first surface mesh, generic over precision
-// =========================================================================
 
 use crate::domain::core::index::{FaceId, RegionId, VertexId};
 use crate::domain::core::length_unit::LengthUnit;
@@ -472,37 +469,11 @@ impl<T: Scalar> IndexedMesh<T> {
         }
         b_mesh
     }
-
-    // ── Edge / adjacency access ───────────────────────────────────────────
-
-    /// Get (or lazily build) the edge store.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `EdgeStore::from_face_store` fails to populate `self.edges`
-    /// during the lazy rebuild path.
-    pub fn edges(&mut self) -> &EdgeStore {
-        if self.edges.is_none() {
-            self.edges = Some(EdgeStore::from_face_store(&self.faces));
-        }
-        self.edges
-            .as_ref()
-            .expect("invariant: edges is Some after the if-branch sets it")
-    }
-
-    /// Force rebuild of edge adjacency.
-    pub fn rebuild_edges(&mut self) {
-        self.edges = Some(EdgeStore::from_face_store(&self.faces));
-    }
-
-    /// Immutable view of the edge store (may be stale).
-    pub fn edges_ref(&self) -> Option<&EdgeStore> {
-        self.edges.as_ref()
-    }
 }
 
 mod builder;
 mod components;
+mod connectivity;
 mod measure;
 mod normals;
 mod orient;

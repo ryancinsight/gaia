@@ -1,5 +1,19 @@
 # Changelog
 
+## Gaia Mesh 0.18.0 and Gaia Render WGPU 0.3.0 (proposed)
+
+### Added
+
+- Evaluate weighted normals on borrowed meshes with `IndexedMesh::vertex_normals`, check UV connectivity with `UvAtlasLayout::validate_for` and stream optional normal overrides through `ObjExport`.
+
+### Fixed
+
+- Both OBJ writers reject invalid references before output and use dense indices directly.
+
+### Breaking
+
+- Renderer consumers passing mesh types across crate boundaries must update to gaia-render-wgpu 0.3 and gaia-mesh 0.18 together. Mesh types from 0.17 have a distinct crate identity.
+
 ## Gaia Mesh 0.17.3 (proposed)
 
 ### Fixed
