@@ -1,5 +1,12 @@
 # Gaia provider compatibility audit
 
+## [patch] Deferred grid allocation (#514)
+
+At 1d88b15 an 18-node grid reserved 28 unused hash entries. The lattice
+builder now reserves vertex storage alone. Both splits keep zero bucket
+capacity until lookup. Welding the far corner then indexes all 18 nodes
+and returns the existing ID 17. Eager pool constructors remain unchanged.
+
 ## [minor] Indexed tetrahedral nodes (#273)
 
 On fd2489d the first tetrahedron failed with duplicate identifiers for

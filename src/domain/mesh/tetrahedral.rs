@@ -152,6 +152,14 @@ impl<T: Scalar> TetrahedralMeshBuilder<T> {
         }
     }
 
+    /// Reserve lattice payloads only. Unique insertion leaves the weld
+    /// index empty until an explicit coordinate lookup requests it.
+    pub(crate) fn with_lattice_capacity(vertices: usize, cells: usize) -> Self {
+        let mut builder = Self::with_capacity(0, cells);
+        builder.mesh.vertices.reserve_deferred(vertices);
+        builder
+    }
+
     /// Build in `unit` instead of millimetres.
     ///
     /// The weld distance stays the length it was. So does what has been added

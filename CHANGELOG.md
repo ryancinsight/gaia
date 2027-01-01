@@ -1,5 +1,12 @@
 # Changelog
 
+## Gaia Mesh 0.20.1 (proposed)
+
+### Changed
+
+- [patch] Defer the structured tetrahedral grid weld table allocation
+  until the first coordinate lookup (#514).
+
 ## Gaia Mesh 0.20.0 and Gaia Render WGPU 0.5.0 (proposed)
 
 ### Added

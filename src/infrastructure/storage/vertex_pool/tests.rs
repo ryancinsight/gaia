@@ -72,3 +72,35 @@ fn a_deferred_vertex_is_hashed_where_it_is_when_the_weld_comes() {
     assert_eq!(pool.insert_or_weld(p(7.0, 0.0, 0.0), Vector3::zeros()), id);
     assert_eq!(pool.len(), 1);
 }
+
+#[test]
+fn grid_allocates_weld_buckets_only_on_first_lookup() {
+    use crate::domain::grid::{StructuredGridBuilder, TetDecomposition};
+    use tracing::info_span;
+    let _guard = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::FULL)
+            .finish(),
+    );
+    for split in [
+        TetDecomposition::FiveTetAlternating,
+        TetDecomposition::SixTetBodyDiagonal,
+    ] {
+        let grid = info_span!("arrange", ?split)
+            .in_scope(|| StructuredGridBuilder::new(2, 1, 2).with_decomposition(split));
+        let mut pool = info_span!("act", ?split).in_scope(|| grid.build().unwrap().vertices);
+        info_span!("assert", ?split).in_scope(|| {
+            assert_eq!(pool.len(), 18);
+            assert_eq!(pool.spatial_hash.capacity(), 0);
+            assert_eq!(pool.hashed, 0);
+        });
+        let id = info_span!("act", "operation" = "weld")
+            .in_scope(|| pool.insert_or_weld(p(1.0, 1.0, 1.0), Vector3::zeros()));
+        let _span = info_span!("assert", ?split).entered();
+        assert_eq!(id, VertexId::from_usize(17));
+        assert_eq!(pool.len(), 18);
+        assert_eq!(pool.hashed, 18);
+        assert_eq!(pool.spatial_hash.len(), 18);
+    }
+}

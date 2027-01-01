@@ -259,9 +259,11 @@ fn build_structured_grid(
 
     let capacity = capacity::Capacity::checked([nx, ny, nz], decomposition)?;
     let [vnx, vny, vnz] = capacity.axes;
-    let mut builder =
-        TetrahedralMeshBuilder::<f64>::with_capacity(capacity.vertices, capacity.tetrahedra)
-            .with_length_unit(length_unit);
+    let mut builder = TetrahedralMeshBuilder::<f64>::with_lattice_capacity(
+        capacity.vertices,
+        capacity.tetrahedra,
+    )
+    .with_length_unit(length_unit);
 
     // Axis coordinate: historical division path when spacing is defaulted so
     // existing outputs are unchanged; affine placement otherwise.

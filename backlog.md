@@ -1,5 +1,8 @@
 # Backlog
 
+- [patch] Confirm the lazy weld allocation contract in packaged 0.20.1
+  and recheck downstream use after #513 and #514 integrate.
+
 - [minor] Verify the 0.20.0 indexed insertion contract and paired renderer
   after integration (#273). Track orientation and quality differences before
   replacing the [Kwavers lattice](https://github.com/ryancinsight/kwavers/issues/1664).
