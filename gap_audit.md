@@ -1,5 +1,9 @@
 # Gaia provider compatibility audit
 
+## [minor] Borrowed normals and OBJ output (#497, #498)
+
+At 0e8cc85b the two writers allocate 152 scratch bytes together on the test triangle, panic on an invalid vertex or emit partial output for a bad UV. [Regressions](tests/obj_storage.rs) check zero scratch allocations with a preallocated sink and a single normals buffer. [Design](src/domain/mesh/indexed/normal-export.md) records ordering and failure guarantees. Fresh registry qualification remains open.
+
 ## [patch] Tetrahedral grid construction
 
 At de34d96 the public translated grid keeps the zero origin, a 2²⁰ by 1 by 2⁻¹⁰ box labels a side as inlet, and an axis of usize::MAX panics. The 0.17.3 candidate uses the stored endpoint planes, checks counts before reservation and labels directly. See [public regressions](tests/structured_grid.rs). The count proof covers index representability, not physical memory availability. The infallible hexahedral builder remains separate (#493).

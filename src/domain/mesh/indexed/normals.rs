@@ -1,7 +1,7 @@
 //! Vertex-normal recomputation from the current face winding.
 
 use super::IndexedMesh;
-use crate::domain::core::index::VertexId;
+use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::scalar::Scalar;
 use crate::domain::geometry::normal::triangle_cross;
 use leto::geometry::Vector3;
@@ -43,6 +43,9 @@ impl<T: Scalar> IndexedMesh<T> {
     ///
     /// Equivalent to
     /// [`recompute_normals_weighted(NormalWeighting::Uniform)`](Self::recompute_normals_weighted).
+    ///
+    /// # Panics
+    /// Panics on invalid vertex references or unavailable normal storage.
     pub fn recompute_normals(&mut self) {
         self.recompute_normals_weighted(NormalWeighting::Uniform);
     }
@@ -70,8 +73,36 @@ impl<T: Scalar> IndexedMesh<T> {
     /// mesh.recompute_normals_weighted(NormalWeighting::Angle);
     /// assert_eq!(*mesh.vertices.normal(a), Vector3::new(0.0, 0.0, 1.0));
     /// ```
+    ///
+    /// # Panics
+    /// Panics on invalid vertex references or unavailable normal storage.
+    /// Use [`Self::vertex_normals`] for fallible evaluation.
     pub fn recompute_normals_weighted(&mut self, weighting: NormalWeighting) {
-        let mut sums: Vec<Vector3<T>> = vec![Vector3::<T>::zeros(); self.vertices.len()];
+        let normals = self
+            .vertex_normals(weighting)
+            .expect("valid mesh with addressable normal storage");
+        for (index, normal) in normals.into_iter().enumerate() {
+            self.vertices.set_normal_by_index(index, normal);
+        }
+    }
+
+    /// Compute weighted normals in dense vertex order without changing the mesh.
+    ///
+    /// The result buffer doubles as the accumulator. A contribution is a unit
+    /// face normal scaled by one, twice the area or the corner angle. The
+    /// common factor two cancels during normalization. Vertices without a
+    /// finite nonzero sum retain their stored normal, including isolated
+    /// vertices and vertices whose incident contributions cancel.
+    ///
+    /// # Errors
+    /// Returns [`MeshError::InvalidVertexRef`] for an out-of-range face corner
+    /// or [`MeshError::Other`] if the output buffer cannot be reserved.
+    pub fn vertex_normals(&self, weighting: NormalWeighting) -> MeshResult<Vec<Vector3<T>>> {
+        self.validate_vertex_references()?;
+        let mut sums = Vec::new();
+        sums.try_reserve_exact(self.vertex_count())
+            .map_err(|_| MeshError::Other("cannot reserve vertex normals".into()))?;
+        sums.resize(self.vertex_count(), Vector3::<T>::zeros());
 
         for face in self.faces.iter() {
             let [ia, ib, ic] = face.vertices;
@@ -109,13 +140,15 @@ impl<T: Scalar> IndexedMesh<T> {
         }
 
         let zero = <T as eunomia::NumericElement>::ZERO;
-        for (i, sum) in sums.iter().enumerate() {
+        for (sum, (_, vertex)) in sums.iter_mut().zip(self.vertices.iter()) {
             let len = sum.norm();
-            if len > zero && <T as eunomia::NumericElement>::is_finite(len) {
-                self.vertices
-                    .set_normal(VertexId::from_usize(i), *sum / len);
-            }
+            *sum = if len > zero && <T as eunomia::NumericElement>::is_finite(len) {
+                *sum / len
+            } else {
+                vertex.normal
+            };
         }
+        Ok(sums)
     }
 }
 

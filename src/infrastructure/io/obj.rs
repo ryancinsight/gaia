@@ -2,131 +2,19 @@
 //!
 //! Reads vertex positions, normals and polygonal faces; writes triangles.
 
-use hashbrown::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 
 use crate::domain::core::error::{MeshError, MeshResult};
 use crate::domain::core::index::{RegionId, VertexId};
 use crate::domain::core::length_unit::LengthUnit;
-use crate::domain::core::scalar::{Point3r, Scalar, Vector3r};
+use crate::domain::core::scalar::{Point3r, Vector3r};
 use crate::domain::geometry::polygon::PolygonTriangulator;
-use crate::domain::mesh::indexed::uv::UvAtlasLayout;
 use crate::domain::mesh::IndexedMesh;
 
 use super::parse;
 
-// =============================================================================
-//  Export
-// =============================================================================
-
-/// Write an [`IndexedMesh`] as Wavefront OBJ.
-///
-/// Generic over scalar `T`. Each value is written as the shortest decimal that
-/// parses back to the same `T`, so no coordinate loses precision at any scale.
-///
-/// Emits `v` (position), `vn` (normal), and `f` (face) records.
-/// OBJ uses 1-based indexing.
-///
-/// # Units
-///
-/// OBJ does not state a unit. Coordinates are written as stored, in the
-/// [`length_unit`](IndexedMesh::length_unit) of the mesh.
-///
-/// # Errors
-///
-/// Returns [`MeshError::Io`] if writing any OBJ record to `writer` fails.
-pub fn write_obj<W: Write, T: Scalar>(writer: &mut W, mesh: &IndexedMesh<T>) -> MeshResult<()> {
-    writeln!(writer, "# OBJ exported by gaia").map_err(MeshError::Io)?;
-
-    // Build a contiguous index map: VertexId -> 0-based index.
-    let mut id_to_idx: HashMap<VertexId, usize> = HashMap::with_capacity(mesh.vertex_count());
-
-    // Emit vertices and normals in insertion order.
-    for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
-        id_to_idx.insert(vid, idx);
-        let p = &vdata.position;
-        writeln!(writer, "v {} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
-    }
-
-    for (_vid, vdata) in mesh.vertices.iter() {
-        let n = &vdata.normal;
-        writeln!(writer, "vn {} {} {}", n.x, n.y, n.z).map_err(MeshError::Io)?;
-    }
-
-    // Emit faces (1-indexed).
-    for (_fid, face) in mesh.faces.iter_enumerated() {
-        let i0 = id_to_idx[&face.vertices[0]] + 1;
-        let i1 = id_to_idx[&face.vertices[1]] + 1;
-        let i2 = id_to_idx[&face.vertices[2]] + 1;
-        writeln!(writer, "f {i0}//{i0} {i1}//{i1} {i2}//{i2}").map_err(MeshError::Io)?;
-    }
-
-    Ok(())
-}
-
-/// Write an [`IndexedMesh`] with UV texture coordinates (`v`, `vt`, `vn`, and
-/// `f v/vt/vn`) as Wavefront OBJ.
-///
-/// Optionally emits `mtllib <mtl_file>` and `usemtl <material_name>` header
-/// lines referencing an accompanying material file.
-///
-/// # Errors
-///
-/// Returns [`MeshError::Io`] if writing fails, or [`MeshError::Other`] if
-/// `uv.face_uvs.len()` does not match `mesh.face_count()` or any UV index is
-/// out of range.
-pub fn write_obj_with_uv<W: Write, T: Scalar>(
-    writer: &mut W,
-    mesh: &IndexedMesh<T>,
-    uv: &UvAtlasLayout,
-    mtl_file: Option<&str>,
-    material_name: Option<&str>,
-) -> MeshResult<()> {
-    if uv.face_uvs.len() != mesh.face_count() {
-        return Err(MeshError::Other(format!(
-            "UV face count ({}) does not match mesh face count ({})",
-            uv.face_uvs.len(),
-            mesh.face_count()
-        )));
-    }
-    writeln!(writer, "# OBJ with UVs exported by gaia").map_err(MeshError::Io)?;
-    if let Some(mtl) = mtl_file {
-        writeln!(writer, "mtllib {mtl}").map_err(MeshError::Io)?;
-    }
-    if let Some(name) = material_name {
-        writeln!(writer, "usemtl {name}").map_err(MeshError::Io)?;
-    }
-
-    let mut id_to_idx: HashMap<VertexId, usize> = HashMap::with_capacity(mesh.vertex_count());
-    for (idx, (vid, vdata)) in mesh.vertices.iter().enumerate() {
-        id_to_idx.insert(vid, idx);
-        let p = &vdata.position;
-        writeln!(writer, "v {} {} {}", p.x, p.y, p.z).map_err(MeshError::Io)?;
-    }
-    for &[u, v] in &uv.uvs {
-        writeln!(writer, "vt {u:.6} {v:.6}").map_err(MeshError::Io)?;
-    }
-    for (_vid, vdata) in mesh.vertices.iter() {
-        let n = &vdata.normal;
-        writeln!(writer, "vn {} {} {}", n.x, n.y, n.z).map_err(MeshError::Io)?;
-    }
-    let uv_len = uv.uvs.len();
-    for (fi, (_fid, face)) in mesh.faces.iter_enumerated().enumerate() {
-        let v0 = id_to_idx[&face.vertices[0]] + 1;
-        let v1 = id_to_idx[&face.vertices[1]] + 1;
-        let v2 = id_to_idx[&face.vertices[2]] + 1;
-        let [t0, t1, t2] = uv.face_uvs[fi];
-        if t0 >= uv_len || t1 >= uv_len || t2 >= uv_len {
-            return Err(MeshError::Other(format!(
-                "UV index out of range on face {fi} (uv count: {uv_len})"
-            )));
-        }
-        let (t0, t1, t2) = (t0 + 1, t1 + 1, t2 + 1);
-        writeln!(writer, "f {v0}/{t0}/{v0} {v1}/{t1}/{v1} {v2}/{t2}/{v2}")
-            .map_err(MeshError::Io)?;
-    }
-    Ok(())
-}
+mod export;
+pub use export::{write_obj, write_obj_with_uv, ObjExport};
 
 // =============================================================================
 //  Import

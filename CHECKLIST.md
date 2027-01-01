@@ -1,20 +1,17 @@
-# Gaia Mesh 0.17.3
+# Gaia Mesh 0.18.0 and Gaia Render WGPU 0.3.0
 
-- [x] [patch] Reproduce #286, #492 and the tetrahedral case of #493 through StructuredGridBuilder and verify their corrections.
-- [ ] [patch] Verify hosted checks and validate an external consumer after publication.
-
-# Checklist — Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2
-
-- [patch] Compare both libraries against their preceding locked registry archives before publishing. Confirm fresh resolution separately.
-
+- [x] [minor] Check borrowed normals, UV validation, allocation counts and OBJ bytes (#497, #498).
+- [ ] [minor] Qualify Theia, retarget after #496, verify main CI and check published consumers.
+- [x] [patch] 0.17.3 — Reproduce #286, #492 and the tetrahedral case of #493 through StructuredGridBuilder and verify their corrections.
+- [ ] [patch] 0.17.3 — Verify hosted checks and validate an external consumer after publication.
+- [patch] Compare Cartesian 0.7.1 and Mesh 0.16.2 against their preceding locked registry archives before publishing. Confirm fresh resolution separately.
 - [patch] Verify [SI geometry](scripts/regressions/typed_units.rs) with fresh resolution and repeat [against the registry](scripts/check_unit_consumer.py) after publishing Cartesian then Mesh.
+
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
 ## Stable release checklist
 
 Review basis `fd521dd4f3d40ea01516dd796caf769705c5a33e`. Published baseline `gaia-mesh` 0.8.0. [Sprint plan](backlog.md#gaia-stable-qualification) · [Release scope](docs/adr/0010-release-scope-1-0.md).
-
-### Per-sprint evidence
 
 - [ ] At sprint entry, recheck `main`, the latest registry release, open PRs and the applicable board items. Record the selected source and archive bases, change class, and dependency and review prerequisites.
 - [ ] At sprint exit, link the exact tested SHA, affected acceptance oracles, locked provider graph, runtime and resource results where applicable, and required independent review and CI. Record a rerun after changes that invalidate evidence.
@@ -279,7 +276,6 @@ Prerequisite: PR #181 publishes 0.6.6 at 012fa6e1; source/archive/tag/CI/docs ve
     - [x] Audit `src/application/csg/bsp.rs` for correct plane classification logic.
     - [x] Audit `src/application/csg/split.rs` for triangle splitting numerical stability.
 - [x] Check `src/application/csg/boolean` for correct set operation logic (Union, Intersection, Difference) and decompose flat file.
-
 - [x] **Phase 2: Core Boolean Logic Fixes**
     - [x] Robustify plane/triangle intersection tests (e.g., epsilon handling).
     - [x] Fix re-triangulation of split polygons (ensure CCW winding/normals).
