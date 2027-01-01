@@ -41,7 +41,6 @@
 //! STL outputs are written to `outputs/csg_coplanar/`.
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::SquareMillimeter;
@@ -114,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             0.02,
             ms,
         );
-        write_stl(&result, &out_dir.join("disk_disk_union.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("disk_disk_union.stl"))?;
         println!("  STL: outputs/csg_coplanar/disk_disk_union.stl");
         println!();
     }
@@ -125,7 +124,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let result = csg_boolean(BooleanOp::Intersection, &disk_a, &disk_b)?;
         let ms = t0.elapsed().as_millis();
         report("Intersection (A ∩ B)", &result, a_intersect, 0.02, ms);
-        write_stl(&result, &out_dir.join("disk_disk_intersection.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("disk_disk_intersection.stl"))?;
         println!("  STL: outputs/csg_coplanar/disk_disk_intersection.stl");
         println!();
     }
@@ -142,7 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             0.02,
             ms,
         );
-        write_stl(&result, &out_dir.join("disk_disk_difference.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("disk_disk_difference.stl"))?;
         println!("  STL: outputs/csg_coplanar/disk_disk_difference.stl");
         println!();
     }
@@ -163,11 +162,4 @@ fn report(label: &str, mesh: &IndexedMesh, expected: f64, tol: f64, ms: u128) {
     println!("    Area       : {area:.4} mm²  (expected {expected:.4})");
     println!("    Area error : {:.2}%  [{status}]", err * 100.0);
     println!("    Elapsed    : {ms} ms");
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

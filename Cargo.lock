@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-mesh"
-version = "0.18.1"
+version = "0.19.0"
 dependencies = [
  "aequitas",
  "consus-zip",
@@ -588,6 +588,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slotmap",
+ "tempfile",
  "thiserror",
  "tracing",
  "tracing-subscriber",
@@ -596,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "gaia-render-wgpu"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "eunomia",
  "gaia-mesh",

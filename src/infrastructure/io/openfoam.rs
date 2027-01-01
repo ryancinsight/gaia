@@ -1,4 +1,4 @@
-﻿//! `OpenFOAM` polyMesh writer.
+//! `OpenFOAM` polyMesh writer.
 //!
 //! Converts an [`IndexedMesh`] or [`crate::domain::mesh::HalfEdgeMesh`] into an `OpenFOAM`
 //! `constant/polyMesh` directory that can be used directly with
@@ -263,131 +263,85 @@ pub fn write_openfoam_polymesh(
         .vertices
         .positions()
         .map(|point| unit.convert_point(point, LengthUnit::METRE));
-    write_points_file(dir, points, mesh.vertex_count())?;
-    write_faces_file(dir, &faces_by_patch, mesh.face_count())?;
-    write_owner_file(dir, mesh.face_count())?;
-    write_neighbour_file(dir)?;
-    write_boundary_file(dir, &specs)?;
-
-    Ok(())
-}
-
-// ── Shared file writers ───────────────────────────────────────────────────────
-
-fn write_points_file(
-    dir: &Path,
-    positions: impl Iterator<Item = leto::geometry::Point3<f64>>,
-    n_points: usize,
-) -> MeshResult<()> {
-    let path = dir.join("points");
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(MeshError::Io)?);
-    write_foam_header(&mut file, "vectorField", "constant/polyMesh", "points")
-        .map_err(MeshError::Io)?;
-    writeln!(file, "{n_points}").map_err(MeshError::Io)?;
-    writeln!(file, "(").map_err(MeshError::Io)?;
-    for p in positions {
-        writeln!(file, "    ({:.15e} {:.15e} {:.15e})", p.x, p.y, p.z).map_err(MeshError::Io)?;
-    }
-    writeln!(file, ")").map_err(MeshError::Io)?;
-    writeln!(
-        file,
-        "\n// ************************************************************************* //"
-    )
-    .map_err(MeshError::Io)?;
-    Ok(())
-}
-
-fn write_faces_file(dir: &Path, faces: &[[u32; 3]], n_faces: usize) -> MeshResult<()> {
-    let path = dir.join("faces");
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(MeshError::Io)?);
-    write_foam_header(&mut file, "faceList", "constant/polyMesh", "faces")
-        .map_err(MeshError::Io)?;
-    writeln!(file, "{n_faces}").map_err(MeshError::Io)?;
-    writeln!(file, "(").map_err(MeshError::Io)?;
-    for [v0, v1, v2] in faces {
-        writeln!(file, "    3({v0} {v1} {v2})").map_err(MeshError::Io)?;
-    }
-    writeln!(file, ")").map_err(MeshError::Io)?;
-    writeln!(
-        file,
-        "\n// ************************************************************************* //"
-    )
-    .map_err(MeshError::Io)?;
-    Ok(())
-}
-
-fn write_owner_file(dir: &Path, n_faces: usize) -> MeshResult<()> {
-    let path = dir.join("owner");
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(MeshError::Io)?);
-    write_foam_header(&mut file, "labelList", "constant/polyMesh", "owner")
-        .map_err(MeshError::Io)?;
-    writeln!(file, "{n_faces}").map_err(MeshError::Io)?;
-    writeln!(file, "(").map_err(MeshError::Io)?;
-    for i in 0..n_faces {
-        writeln!(file, "    {i}").map_err(MeshError::Io)?;
-    }
-    writeln!(file, ")").map_err(MeshError::Io)?;
-    writeln!(
-        file,
-        "\n// ************************************************************************* //"
-    )
-    .map_err(MeshError::Io)?;
-    Ok(())
-}
-
-fn write_neighbour_file(dir: &Path) -> MeshResult<()> {
-    let path = dir.join("neighbour");
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(MeshError::Io)?);
-    write_foam_header(&mut file, "labelList", "constant/polyMesh", "neighbour")
-        .map_err(MeshError::Io)?;
-    writeln!(file, "0").map_err(MeshError::Io)?;
-    writeln!(file, "(").map_err(MeshError::Io)?;
-    writeln!(file, ")").map_err(MeshError::Io)?;
-    writeln!(
-        file,
-        "\n// ************************************************************************* //"
-    )
-    .map_err(MeshError::Io)?;
-    Ok(())
-}
-
-fn write_boundary_file(dir: &Path, specs: &[PatchSpec]) -> MeshResult<()> {
-    let path = dir.join("boundary");
-    let mut file = std::io::BufWriter::new(std::fs::File::create(&path).map_err(MeshError::Io)?);
-    write_foam_header(
-        &mut file,
-        "polyBoundaryMesh",
-        "constant/polyMesh",
+    write_list(
+        dir,
+        "points",
+        "vectorField",
+        mesh.vertex_count(),
+        points,
+        |file, p| writeln!(file, "    ({:.15e} {:.15e} {:.15e})", p.x, p.y, p.z),
+    )?;
+    write_list(
+        dir,
+        "faces",
+        "faceList",
+        faces_by_patch.len(),
+        &faces_by_patch,
+        |file, [a, b, c]| writeln!(file, "    3({a} {b} {c})"),
+    )?;
+    write_labels(dir, "owner", faces_by_patch.len())?;
+    write_labels(dir, "neighbour", 0)?;
+    write_list(
+        dir,
         "boundary",
+        "polyBoundaryMesh",
+        specs.len(),
+        &specs,
+        write_patch,
     )
-    .map_err(MeshError::Io)?;
-    writeln!(file, "{}", specs.len()).map_err(MeshError::Io)?;
-    writeln!(file, "(").map_err(MeshError::Io)?;
-    for spec in specs {
-        let of_type = spec.patch_type.openfoam_type();
-        writeln!(file, "    {}", spec.name).map_err(MeshError::Io)?;
-        writeln!(file, "    {{").map_err(MeshError::Io)?;
-        writeln!(file, "        type            {of_type};").map_err(MeshError::Io)?;
-        match &spec.patch_type {
-            PatchType::Inlet => {
-                writeln!(file, "        physicalType    inlet;").map_err(MeshError::Io)?;
-            }
-            PatchType::Outlet => {
-                writeln!(file, "        physicalType    outlet;").map_err(MeshError::Io)?;
-            }
-            _ => {}
+}
+
+/// Stream one list with the same object name in the header and path.
+/// The vertex iterator hides its exact size, so its count comes from the
+/// mesh. Never commit a successful result for a mismatched list length.
+fn write_list<I: IntoIterator>(
+    dir: &Path,
+    name: &str,
+    class: &str,
+    count: usize,
+    entries: I,
+    emit: impl Fn(&mut std::io::BufWriter<std::fs::File>, I::Item) -> std::io::Result<()>,
+) -> MeshResult<()> {
+    super::file::write(&dir.join(name), |file| {
+        write_foam_header(file, class, "constant/polyMesh", name).map_err(MeshError::Io)?;
+        writeln!(file, "{count}\n(").map_err(MeshError::Io)?;
+        let mut written = 0;
+        for entry in entries {
+            emit(file, entry).map_err(MeshError::Io)?;
+            written += 1;
         }
-        writeln!(file, "        nFaces          {};", spec.n_faces).map_err(MeshError::Io)?;
-        writeln!(file, "        startFace       {};", spec.start_face).map_err(MeshError::Io)?;
-        writeln!(file, "    }}").map_err(MeshError::Io)?;
+        if written != count {
+            return Err(MeshError::Other(format!(
+                "{name} declares {count} entries but emitted {written}"
+            )));
+        }
+        writeln!(
+            file,
+            ")\n\n// ************************************************************************* //"
+        )
+        .map_err(MeshError::Io)
+    })
+}
+
+fn write_labels(dir: &Path, name: &str, count: usize) -> MeshResult<()> {
+    write_list(dir, name, "labelList", count, 0..count, |file, i| {
+        writeln!(file, "    {i}")
+    })
+}
+
+fn write_patch(file: &mut impl Write, spec: &PatchSpec) -> std::io::Result<()> {
+    let of_type = spec.patch_type.openfoam_type();
+    writeln!(file, "    {}", spec.name)?;
+    writeln!(file, "    {{")?;
+    writeln!(file, "        type            {of_type};")?;
+    match &spec.patch_type {
+        PatchType::Inlet => writeln!(file, "        physicalType    inlet;")?,
+        PatchType::Outlet => writeln!(file, "        physicalType    outlet;")?,
+        _ => {}
     }
-    writeln!(file, ")").map_err(MeshError::Io)?;
-    writeln!(
-        file,
-        "\n// ************************************************************************* //"
-    )
-    .map_err(MeshError::Io)?;
-    Ok(())
+    writeln!(file, "        nFaces          {};", spec.n_faces)?;
+    writeln!(file, "        startFace       {};", spec.start_face)?;
+    writeln!(file, "    }}")
 }
 
 #[cfg(test)]

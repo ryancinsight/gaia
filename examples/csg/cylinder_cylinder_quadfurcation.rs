@@ -26,7 +26,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::{
@@ -112,7 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             op_name.to_lowercase()
         );
         if accumulated.face_count() > 0 {
-            write_stl(&accumulated, &out_dir.join(&stl_name))?;
+            stl::write_binary_file(&accumulated, &out_dir.join(&stl_name))?;
             println!("  STL: outputs/csg/{stl_name}");
         } else {
             println!("  STL skipped: 0 faces generated for {op_name}");
@@ -284,11 +283,4 @@ fn report(label: &str, mesh: &mut IndexedMesh, v_naive: f64, ms: u128, expected_
         }
     }
     println!();
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

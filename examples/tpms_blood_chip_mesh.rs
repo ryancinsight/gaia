@@ -33,7 +33,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::BufWriter;
 use std::path::Path;
 
 use aequitas::systems::si::{
@@ -256,18 +255,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 5a. Main assembly — open-top chip with TPMS visible inside
     let asm_path = out_dir.join("chip_assembly.stl");
-    stl::write_stl_binary(&mut BufWriter::new(fs::File::create(&asm_path)?), &assembly)?;
+    stl::write_binary_file(&assembly, &asm_path)?;
 
     // 5b. Lid (top plate) — load alongside assembly for closed chip view
     let lid_path = out_dir.join("chip_lid.stl");
-    stl::write_stl_binary(&mut BufWriter::new(fs::File::create(&lid_path)?), &lid)?;
+    stl::write_binary_file(&lid, &lid_path)?;
 
     // 5c. Standalone TPMS lattice — for detailed lattice inspection
     let lattice_path = out_dir.join("tpms_lattice.stl");
-    stl::write_stl_binary(
-        &mut BufWriter::new(fs::File::create(&lattice_path)?),
-        &tpms_mesh,
-    )?;
+    stl::write_binary_file(&tpms_mesh, &lattice_path)?;
 
     // ── 6. Physical summary ──────────────────────────────────────────────────
     let cavity_vol = cavity_w * cavity_h * cavity_z;

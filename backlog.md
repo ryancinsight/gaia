@@ -1,5 +1,7 @@
 # Backlog
 
+- [minor] Qualify the [checked file writer](https://github.com/ryancinsight/gaia/issues/505) after #502 and migrate [CFDrs #890](https://github.com/ryancinsight/CFDrs/issues/890) after registry verification. Keep OpenFOAM topology (#274) separate from file handling (#506).
+
 - [patch] Qualify Gaia Mesh 0.18.1 normal reductions after #499 and verify downstream adoption in [Kwavers #2365](https://github.com/ryancinsight/kwavers/issues/2365).
 
 - [minor] Qualify borrowed mesh normals and checked OBJ output (#497, #498) against Theia, then verify registry resolution after the 0.17.3 prerequisite and 0.18.0 release.

@@ -13,7 +13,6 @@ use gaia::infrastructure::io::stl;
 use gaia::infrastructure::storage::edge_store::EdgeStore;
 use leto::geometry::Point3;
 use std::fs;
-use std::io::BufWriter;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("=================================================================");
@@ -66,9 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("outputs");
     fs::create_dir_all(&out_dir)?;
     let stl_path = out_dir.join("serpentine_delaunay_3d.stl");
-    let file = fs::File::create(&stl_path)?;
-    let mut writer = BufWriter::new(file);
-    stl::write_binary_stl(&mut writer, &boundary.vertices, &boundary.faces)?;
+    stl::write_binary_file(&boundary, &stl_path)?;
 
     println!("  STL             : {}", stl_path.display());
     println!("=================================================================");

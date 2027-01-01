@@ -35,7 +35,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::units::CubicMillimeter;
@@ -115,7 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             0, // genus 0 — no holes
         );
-        write_stl(&result, &out_dir.join("cube_cylinder_union.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("cube_cylinder_union.stl"))?;
         println!("  STL: outputs/csg/cube_cylinder_union.stl");
         println!();
     }
@@ -126,7 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut result = csg_boolean(BooleanOp::Intersection, &cube, &cylinder)?;
         let ms = t0.elapsed().as_millis();
         report("Intersection (A ∩ B)", &mut result, v_overlap, 0.05, ms, 0);
-        write_stl(&result, &out_dir.join("cube_cylinder_intersection.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("cube_cylinder_intersection.stl"))?;
         println!("  STL: outputs/csg/cube_cylinder_intersection.stl");
         println!();
     }
@@ -144,7 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ms,
             1, // genus 1 — cylinder punches a through-hole (torus topology)
         );
-        write_stl(&result, &out_dir.join("cube_cylinder_difference.stl"))?;
+        stl::write_binary_file(&result, &out_dir.join("cube_cylinder_difference.stl"))?;
         println!("  STL: outputs/csg/cube_cylinder_difference.stl");
         println!();
     }
@@ -243,11 +242,4 @@ fn report(label: &str, mesh: &mut IndexedMesh, expected: f64, tol: f64, ms: u128
             );
         }
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

@@ -13,6 +13,25 @@ use crate::infrastructure::storage::vertex_pool::VertexPool;
 
 use super::parse;
 
+/// Create or truncate a binary STL file and flush all encoded bytes.
+///
+/// Uses the stored coordinate unit and the same facets as [`write_stl_binary`].
+/// A failure can leave a partial file. No disk synchronization is requested.
+///
+/// # Errors
+///
+/// Returns [`MeshError::Io`] on creation, encoding or final flush failure.
+///
+/// # Panics
+///
+/// Panics if the triangle count exceeds the binary STL header capacity.
+pub fn write_binary_file<T: Scalar>(
+    mesh: &IndexedMesh<T>,
+    path: &std::path::Path,
+) -> MeshResult<()> {
+    super::file::write(path, |writer| write_stl_binary(writer, mesh))
+}
+
 /// Write an indexed mesh as ASCII STL.
 ///
 /// Generic over the scalar type `T`. Each value is written as the shortest

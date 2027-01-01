@@ -16,7 +16,6 @@
 
 use std::f64::consts::PI;
 use std::fs;
-use std::io::BufWriter;
 
 use aequitas::systems::si::units::CubicMillimeter;
 use gaia::application::watertight::check::check_watertight;
@@ -69,9 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         let stl_path = out_dir.join("linear_sweep_square.stl");
-        let file = fs::File::create(&stl_path)?;
-        let mut writer = BufWriter::new(file);
-        stl::write_binary_stl(&mut writer, &mesh.vertices, &mesh.faces)?;
+        stl::write_binary_file(&mesh, &stl_path)?;
         println!("    STL       : {}", stl_path.display());
         println!();
     }
@@ -106,9 +103,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         let stl_path = out_dir.join("linear_sweep_hexagon.stl");
-        let file = fs::File::create(&stl_path)?;
-        let mut writer = BufWriter::new(file);
-        stl::write_binary_stl(&mut writer, &mesh.vertices, &mesh.faces)?;
+        stl::write_binary_file(&mesh, &stl_path)?;
         println!("    STL       : {}", stl_path.display());
         println!();
     }
@@ -157,9 +152,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         let stl_path = out_dir.join("linear_sweep_triangle.stl");
-        let file = fs::File::create(&stl_path)?;
-        let mut writer = BufWriter::new(file);
-        stl::write_binary_stl(&mut writer, &mesh.vertices, &mesh.faces)?;
+        stl::write_binary_file(&mesh, &stl_path)?;
         println!("    STL       : {}", stl_path.display());
         println!();
     }

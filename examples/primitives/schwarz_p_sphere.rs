@@ -11,7 +11,6 @@
 //! ```
 
 use std::fs;
-use std::io::BufWriter;
 
 use gaia::domain::geometry::primitives::{PrimitiveMesh, SchwarzPSphere};
 use gaia::infrastructure::io::stl;
@@ -49,9 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::create_dir_all(&out_dir)?;
     let stl_path = out_dir.join("schwarz_p_sphere.stl");
 
-    let file = fs::File::create(&stl_path)?;
-    let mut writer = BufWriter::new(file);
-    stl::write_binary_stl(&mut writer, &mesh.vertices, &mesh.faces)?;
+    stl::write_binary_file(&mesh, &stl_path)?;
 
     println!("  STL        : {}", stl_path.display());
     println!("=================================================================");

@@ -17,7 +17,7 @@ use gaia::application::csg::boolean::{csg_boolean, BooleanOp};
 use gaia::domain::core::scalar::Point3r;
 use gaia::domain::geometry::primitives::{Cube, Frustum, PrimitiveMesh};
 use gaia::domain::mesh::IndexedMesh;
-use gaia::infrastructure::io::stl::write_stl_binary;
+use gaia::infrastructure::io::stl;
 
 use std::collections::HashMap;
 
@@ -71,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     .build()?;
     let block_path = out_dir.join("well_plate_block.stl");
-    write_stl_binary(&mut fs::File::create(&block_path)?, &block)?;
+    stl::write_binary_file(&block, &block_path)?;
     println!("📦 Block STL  → {}", block_path.display());
 
     // ── Well parameters ───────────────────────────────────────────────────────
@@ -119,7 +119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cutter_mesh = combine_meshes(&all_cutters);
 
     let channels_path = out_dir.join("well_plate_fluid.stl");
-    write_stl_binary(&mut fs::File::create(&channels_path)?, &fluid_mesh)?;
+    stl::write_binary_file(&fluid_mesh, &channels_path)?;
     println!("📦 Fluid STL  → {}", channels_path.display());
 
     let fluid_vol = fluid_mesh.volume().in_unit::<CubicMillimeter>();
@@ -142,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     part_1.rebuild_edges();
 
     let part_1_path = out_dir.join("well_plate_part_1.stl");
-    write_stl_binary(&mut fs::File::create(&part_1_path)?, &part_1)?;
+    stl::write_binary_file(&part_1, &part_1_path)?;
     println!("📦 Part 1 STL → {}", part_1_path.display());
 
     let part_1_vol = part_1.volume().in_unit::<CubicMillimeter>();

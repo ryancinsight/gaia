@@ -83,7 +83,6 @@
 )]
 
 use std::fs;
-use std::io::BufWriter;
 use std::time::Instant;
 
 use aequitas::systems::si::{
@@ -218,7 +217,7 @@ fn run_sharp() -> Result<(), Box<dyn std::error::Error>> {
         union_ms,
     );
     let stl_path = out_dir.join("cylinder_cylinder_l_shape_sharp.stl");
-    write_stl(&result, &stl_path)?;
+    stl::write_binary_file(&result, &stl_path)?;
     println!("  STL: outputs/csg/cylinder_cylinder_l_shape_sharp.stl");
 
     println!("=================================================================");
@@ -376,7 +375,7 @@ fn run_rounded() -> Result<(), Box<dyn std::error::Error>> {
         union_ms,
     );
     let stl_path = out_dir.join("cylinder_cylinder_l_shape_rounded.stl");
-    write_stl(&result, &stl_path)?;
+    stl::write_binary_file(&result, &stl_path)?;
     println!("  STL: outputs/csg/cylinder_cylinder_l_shape_rounded.stl");
 
     println!("=================================================================");
@@ -470,11 +469,4 @@ fn report(label: &str, mesh: &mut IndexedMesh, expected: f64, tol: f64, ms: u128
             );
         }
     }
-}
-
-fn write_stl(mesh: &IndexedMesh, path: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
-    let file = fs::File::create(path)?;
-    let mut w = BufWriter::new(file);
-    stl::write_binary_stl(&mut w, &mesh.vertices, &mesh.faces)?;
-    Ok(())
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Gaia Mesh 0.19.0 and Gaia Render WGPU 0.4.0 (proposed)
+
+### Added
+
+- [minor] `stl::write_binary_file(&mesh, path)` writes and flushes a binary STL file. All 65 binary STL examples use it (#505).
+
+### Fixed
+
+- [patch] OpenFOAM propagates the final write error for each polyMesh file (#506). Export tests use private directories (#507).
+
+### Breaking
+
+- The renderer accepts the 0.19 mesh types. Applications passing Gaia types to the renderer must upgrade `gaia-mesh` to 0.19 and `gaia-render-wgpu` to 0.4 together. The borrowed STL encoders retain their signatures and leave flushing to the stream owner.
+
 ## Gaia Mesh 0.18.1 (proposed)
 
 ### Fixed

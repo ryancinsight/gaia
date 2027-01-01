@@ -27,12 +27,21 @@ runtime, so there is nothing to enable.
 
 API documentation is published at [docs.rs/gaia-mesh](https://docs.rs/gaia-mesh).
 
+## File export in the 0.19 candidate
+
+Use `gaia::infrastructure::io::stl::write_binary_file(&mesh, path)` when
+Gaia owns the output file. It truncates the path, encodes stored coordinates
+and checks the final flush. Use `write_stl_binary` for a borrowed stream and
+flush the outer buffer when your operation finishes. The five OpenFOAM
+outputs also check the final flush. A failure can leave partial files.
+Neither export promises disk synchronization or atomic replacement.
+
 ## Distribution
 
-Publishing runs from the `Crates.io Release` GitHub Actions workflow, triggered
-by a published GitHub Release (or manually via `workflow_dispatch` for
-validation without publishing). It verifies the packaged source and uses
-crates.io Trusted Publishing to obtain a short-lived credential.
+The [release workflow](.github/workflows/rust-release.yml) checks for
+unpublished workspace versions on pushes to main and on a daily schedule.
+It publishes missing versions and tags them. A published crate release
+uses the single-package route. Manual dispatch validates without publishing.
 
 The generated [Gaia Mesh Book](https://ryancinsight.github.io/gaia/) is built
 from the public mesh builders and published by the `Gaia mesh book` GitHub
