@@ -7,7 +7,7 @@
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
 
-- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace. Track integration in [Atlas #1041](https://github.com/ryancinsight/atlas/issues/1041).
+- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace. Track patch qualification and integration in [Atlas #1041](https://github.com/ryancinsight/atlas/issues/1041).
 
 <a id="gaia-cartesian-grid"></a>
 ## GAIA-CARTESIAN-GRID — Share implicit Cartesian voxel geometry [minor]

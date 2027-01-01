@@ -5,7 +5,7 @@
 - [patch] Verify [SI geometry](scripts/regressions/typed_units.rs) with fresh resolution and repeat [against the registry](scripts/check_unit_consumer.py) after publishing Cartesian then Mesh.
 [Atlas v1 dependency backlog and release checklist](docs/atlas-v1-handoffs.md)
 
-- [x] [patch] Compare normalized package manifests before and after workspace inheritance. Both requirements matched the workspace, including disabled default features.
+- [x] [patch] Verify normalized package manifests differ only in the package version for `gaia-cartesian 0.7.2`. Both requirements matched the workspace, including disabled default features.
 
 ## Stable release checklist
 

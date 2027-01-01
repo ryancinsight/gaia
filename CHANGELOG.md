@@ -1,8 +1,10 @@
 # Changelog
 
-## Gaia Mesh 0.17.1 (proposed)
+## `gaia-cartesian 0.7.2` (unreleased)
 
-- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace.
+- [patch] Gaia Cartesian inherits Aequitas and Eunomia from the workspace. Package patch versions advance because Cargo archives include the original manifests. The base also differs from the registry in `src/cartesian/crossing.rs` and `src/quantity.rs`. Qualify those changes before release.
+
+## Gaia Mesh 0.17.1 (proposed)
 
 - [minor] Add geometry and spatial SSOT primitives migrated from `theia`:
   - `MarchingTetrahedra` and `extract_marching_tets_cell` (`domain::geometry::isosurface`) for incremental edge-welded, exact-linear-gradient-oriented 6-tetrahedra Kuhn isosurface extraction supporting both `Interior::Below` (SDF/TSDF) and `Interior::Above`.

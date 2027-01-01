@@ -2,7 +2,7 @@
 
 ## [patch] Workspace dependencies
 
-Both requirements matched the workspace, including disabled default features. Locked Cargo metadata matches the base byte for byte with default features, without defaults and with all features.
+Both requirements matched the workspace, including disabled default features. Before versioning, locked metadata matched the base byte for byte across default, no-default and all features. The Atlas guard detected changes to the published original manifests. The base also differs from the registry in `src/cartesian/crossing.rs` and `src/quantity.rs`. Qualify those changes before release.
 
 ## [patch] Reproduce the published API
 
