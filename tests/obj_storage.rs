@@ -228,3 +228,25 @@ fn small_and_large_representable_faces_keep_their_winding() {
             .all(|(id, v)| v.normal == normals[id.as_usize()]));
     }
 }
+
+#[test]
+fn borrowed_normal_order_follows_vertices_independently_of_face_and_uv_order() {
+    use gaia::infrastructure::io::obj::ObjExport;
+    let _guard = trace();
+    let (mesh, layout) = info_span!("arrange").in_scope(triangle);
+    let normals = [
+        Vector3::new(0., 0., -1.),
+        Vector3::new(0., 1., 0.),
+        Vector3::new(-1., 0., 0.),
+    ];
+    let mut output = Vec::new();
+    info_span!("act").in_scope(|| {
+        ObjExport::new(&mesh)
+            .with_normals(&normals)
+            .with_uv(&layout, None, None)
+            .write(&mut output)
+            .expect("OBJ");
+    });
+    let _assert = info_span!("assert").entered();
+    assert!(output.ends_with(b"vn 0 0 -1\nvn 0 1 0\nvn -1 0 0\nf 3/2/3 1/3/1 2/1/2\n"));
+}
