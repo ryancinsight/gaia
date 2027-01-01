@@ -77,10 +77,11 @@ pub fn probe<R: Read + Seek>(input: &mut R, allow_padding: bool) -> MeshResult<O
 /// # Errors
 /// Returns I/O errors, including short headers.
 pub fn read_header(input: &mut impl Read) -> MeshResult<u32> {
-    input.read_exact(&mut [0; 80])?;
-    let mut count = [0; 4];
-    input.read_exact(&mut count)?;
-    Ok(u32::from_le_bytes(count))
+    let mut header = [0; 84];
+    input.read_exact(&mut header)?;
+    Ok(u32::from_le_bytes([
+        header[80], header[81], header[82], header[83],
+    ]))
 }
 
 #[inline]
@@ -124,19 +125,66 @@ pub fn read_records<E: From<MeshError>>(
     let mut bytes = [0; 50];
     for index in 0..count {
         input.read_exact(&mut bytes).map_err(MeshError::Io)?;
-        let vectors = bytes.as_chunks::<12>().0;
-        let vector = |v: &[u8; 12]| {
-            let chunks = v.as_chunks::<4>().0;
-            std::array::from_fn(|i| f32::from_le_bytes(chunks[i]))
+        accept(decode(&bytes, index as usize)?)?;
+    }
+    Ok(())
+}
+
+#[inline]
+fn decode(bytes: &[u8; 50], index: usize) -> MeshResult<Facet<f32>> {
+    let vectors = bytes.as_chunks::<12>().0;
+    let vector = |v: &[u8; 12]| {
+        let chunks = v.as_chunks::<4>().0;
+        std::array::from_fn(|i| f32::from_le_bytes(chunks[i]))
+    };
+    let normal = vector(&vectors[0]);
+    let vertices = std::array::from_fn(|i| vector(&vectors[i + 1]));
+    check_vertices(&vertices, index)?;
+    Ok(Facet {
+        normal,
+        vertices,
+        attribute: u16::from_le_bytes([bytes[48], bytes[49]]),
+    })
+}
+
+/// Stream the declared binary records directly from a buffered input. Only
+/// records split across refills need a scratch copy. On a failed callback the
+/// cursor is just past that record, as for [`read_records`].
+///
+/// # Errors
+/// Stops on short input, a nonfinite vertex or the first sink error.
+pub fn read_buffered_records<E: From<MeshError>>(
+    input: &mut impl BufRead,
+    count: u32,
+    mut accept: impl FnMut(Facet<f32>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut index = 0usize;
+    while index < count as usize {
+        let chunk = match input.fill_buf() {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(MeshError::Io(e).into()),
         };
-        let normal = vector(&vectors[0]);
-        let vertices = std::array::from_fn(|i| vector(&vectors[i + 1]));
-        check_vertices(&vertices, index as usize)?;
-        accept(Facet {
-            normal,
-            vertices,
-            attribute: u16::from_le_bytes([bytes[48], bytes[49]]),
-        })?;
+        let records = chunk.as_chunks::<50>().0;
+        let take = records.len().min(count as usize - index);
+        if take == 0 {
+            let mut split = [0; 50];
+            input.read_exact(&mut split).map_err(MeshError::Io)?;
+            accept(decode(&split, index)?)?;
+            index += 1;
+            continue;
+        }
+        for (i, bytes) in records[..take].iter().enumerate() {
+            let result = decode(bytes, index + i)
+                .map_err(E::from)
+                .and_then(&mut accept);
+            if let Err(error) = result {
+                input.consume((i + 1) * 50);
+                return Err(error);
+            }
+        }
+        input.consume(take * 50);
+        index += take;
     }
     Ok(())
 }
@@ -348,6 +396,9 @@ pub fn write_binary(
     w.write_all(header)?;
     w.write_all(&n.to_le_bytes())?;
     let mismatch = || MeshError::Other("STL facet count mismatch".into());
+    // A bounded batch avoids a virtual or buffered write per triangle.
+    let mut batch = [[0u8; 50]; 128];
+    let mut used = 0usize;
     let mut remaining = count;
     facets.into_iter().try_for_each(|facet| -> MeshResult<()> {
         let i = count - remaining;
@@ -357,7 +408,7 @@ pub fn write_binary(
             vertices,
             attribute,
         } = facet?;
-        let mut bytes = [0; 50];
+        let bytes = &mut batch[used];
         check_vertices(&vertices, i)?;
         bytes[..12].copy_from_slice(normal.map(f32::to_le_bytes).as_flattened());
         for (buf, point) in bytes[12..48]
@@ -369,9 +420,14 @@ pub fn write_binary(
             buf.copy_from_slice(point.map(f32::to_le_bytes).as_flattened());
         }
         bytes[48..].copy_from_slice(&attribute.to_le_bytes());
-        w.write_all(&bytes)?;
+        used += 1;
+        if used == batch.len() {
+            w.write_all(batch.as_flattened())?;
+            used = 0;
+        }
         Ok(())
     })?;
+    w.write_all(batch[..used].as_flattened())?;
     if remaining != 0 {
         return Err(mismatch());
     }

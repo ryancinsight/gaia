@@ -206,14 +206,14 @@ pub fn read_binary_stl<R: Read>(
 // =============================================================================
 
 fn append_records(
-    input: &mut impl Read,
+    input: &mut impl std::io::BufRead,
     count: u32,
     pool: &mut VertexPool,
     faces: &mut FaceStore,
     region: RegionId,
 ) -> MeshResult<usize> {
     let mut words = 0usize;
-    facet::read_records(input, count, |f| {
+    facet::read_buffered_records(input, count, |f| {
         words += usize::from(f.attribute != 0);
         push_facet(
             f.vertices
