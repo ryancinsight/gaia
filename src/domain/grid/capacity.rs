@@ -1,6 +1,8 @@
 //! Lattice counts checked before any mesh allocation.
 
-use super::{FaceId, GridError, TetDecomposition, VertexId};
+use super::{Cell, FaceId, GridError, TetDecomposition, VertexId};
+use crate::infrastructure::storage::{face_store::FaceData, vertex_pool::VertexData};
+use std::alloc::Layout;
 
 pub(super) struct Capacity {
     pub axes: [usize; 3],
@@ -12,7 +14,7 @@ impl Capacity {
     pub(super) fn checked(cells: [usize; 3], split: TetDecomposition) -> Result<Self, GridError> {
         Self::counts(cells, split).ok_or_else(|| {
             GridError(format!(
-                "structured grid {cells:?} exceeds mesh index capacity"
+                "structured grid {cells:?} exceeds mesh index or storage capacity"
             ))
         })
     }
@@ -33,6 +35,13 @@ impl Capacity {
             .checked_add(x * y + y * z + z * x)?
             .checked_mul(2)?;
         FaceId::try_from(faces.checked_sub(1)?).ok()?;
+        // Index width alone does not prove that each backing vector
+        // fits in isize::MAX bytes, particularly on 32-bit targets.
+        // The tetrahedral builder reserves four face slots per cell.
+        Layout::array::<VertexData>(vertices).ok()?;
+        Layout::array::<VertexId>(vertices).ok()?;
+        Layout::array::<Cell>(tetrahedra).ok()?;
+        Layout::array::<FaceData>(tetrahedra.checked_mul(4)?).ok()?;
         Some(Self {
             axes,
             vertices,
@@ -63,6 +72,9 @@ mod tests {
             )
         });
         let _span = tracing::info_span!("assert").entered();
+        #[cfg(target_pointer_width = "32")]
+        assert!(five.is_err());
+        #[cfg(target_pointer_width = "64")]
         assert_eq!(
             five.expect("five-tet capacity").tetrahedra,
             5 * 710usize.pow(3)

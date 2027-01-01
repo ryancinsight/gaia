@@ -27,6 +27,13 @@ fn translated_unit_box() {
         let mesh = info_span!("act", ?split).in_scope(|| builder.build().expect("translated grid"));
         let _span = info_span!("assert", ?split).entered();
         assert_eq!(mesh.vertex_count(), 18);
+        let tetrahedra = match split {
+            TetDecomposition::FiveTetAlternating => 20,
+            TetDecomposition::SixTetBodyDiagonal => 24,
+        };
+        assert_eq!(mesh.cell_count(), tetrahedra);
+        // The exterior has 32 triangles. Interior faces occur twice.
+        assert_eq!(mesh.faces.len(), 2 * tetrahedra + 16);
         for k in 0..3 {
             for j in 0..2 {
                 for i in 0..3 {

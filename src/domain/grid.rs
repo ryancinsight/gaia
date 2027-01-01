@@ -120,7 +120,7 @@ impl StructuredGridBuilder {
     /// # Errors
     ///
     /// Returns [`GridError`] for non-finite origin, non-finite/non-positive
-    /// spacing, unrepresentable mesh indices, or invalid tetrahedra.
+    /// spacing, unrepresentable mesh indices or vector layouts, or invalid tetrahedra.
     pub fn build(self) -> Result<IndexedMesh<f64>, GridError> {
         if self.origin.iter().any(|c| !c.is_finite()) {
             return Err(GridError(format!(
