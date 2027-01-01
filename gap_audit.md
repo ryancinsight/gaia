@@ -1,5 +1,20 @@
 # Gaia provider compatibility audit
 
+## [patch] Through-bore references (#510)
+
+The sphere example on [#508](https://github.com/ryancinsight/gaia/pull/508)
+reports 0.9214 mm³ because it counts only the central cylinder. The
+corrected radial integral agrees with the independent central cylinder
+plus two spherical caps. The union, intersection and difference have
+continuous volumes 4.7328, 0.9640 and 3.2248 mm³ respectively.
+The tessellated outputs differ by 0.029829, 0.001962 and 0.027408 mm³,
+below the 0.031861 mm³ bound from the two input discretizations.
+
+The cube and sphere cases share the operation loop and rejection checks.
+Both return Euler characteristics 2, 2 and 0. The six STL files match
+the pre-change bytes. The separate CFDrs lower-pole contact and its
+unregistered command are tracked in [CFDrs #891](https://github.com/ryancinsight/CFDrs/issues/891).
+
 ## [minor] Buffered mesh export (#505, #506, #507)
 
 At the [#502 candidate](https://github.com/ryancinsight/gaia/pull/502/commits/a60c7777c1a0a0b2a79bdf39c1893b04ae17cfaa),

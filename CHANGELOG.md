@@ -1,5 +1,11 @@
 # Changelog
 
+## Gaia Mesh 0.19.1 (proposed)
+
+### Fixed
+
+- [patch] Include the two polar caps in the sphere–cylinder overlap (#510). Both through-bore examples now check the volume against the input tessellation error, check topology and face normals, and fail before writing an invalid result.
+
 ## Gaia Mesh 0.19.0 and Gaia Render WGPU 0.4.0 (proposed)
 
 ### Added

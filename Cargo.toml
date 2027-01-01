@@ -15,7 +15,7 @@ eunomia = { version = "0.14.1", default-features = false }
 # `gaia = { package = "gaia-mesh", version = "0.14.0" }` and every `use gaia::…`
 # is unchanged.
 name = "gaia-mesh"
-version = "0.19.0"
+version = "0.19.1"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Ryan Clanton <ryanclanton@outlook.com>"]
@@ -398,6 +398,7 @@ path = "examples/csg/cube_cylinder_coplanar.rs"
 
 [[example]]
 name = "csg_sphere_cylinder"
+test = true
 path = "examples/csg/sphere_cylinder.rs"
 
 [[example]]
