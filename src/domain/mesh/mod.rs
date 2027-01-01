@@ -13,7 +13,7 @@ pub mod tetrahedral;
 
 pub use halfedge::{with_mesh, HalfEdgeMesh};
 pub use indexed::{
-    BoundaryConstraint, IndexedMesh, LaplacianSmoothing, MeshBuilder, NormalWeighting,
-    SmoothingError, TaubinSmoothing,
+    parameterize_mesh_uv, BoundaryConstraint, IndexedMesh, LaplacianSmoothing, MeshBuilder,
+    NormalWeighting, SmoothingError, TaubinSmoothing, UvAtlasConfig, UvAtlasLayout,
 };
 pub use tetrahedral::TetrahedralMeshBuilder;

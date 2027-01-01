@@ -1,5 +1,13 @@
 # Changelog
 
+## Gaia Mesh 0.17.1 (proposed)
+
+- [minor] Add geometry and spatial SSOT primitives migrated from `theia`:
+  - `MarchingTetrahedra` and `extract_marching_tets_cell` (`domain::geometry::isosurface`) for incremental edge-welded, exact-linear-gradient-oriented 6-tetrahedra Kuhn isosurface extraction supporting both `Interior::Below` (SDF/TSDF) and `Interior::Above`.
+  - `UvAtlasConfig`, `UvAtlasLayout`, and `parameterize_mesh_uv` (`domain::mesh::indexed::uv`) for deterministic planar-chart UV atlas parameterization, plus `write_obj_with_uv` (`infrastructure::io::obj`).
+  - `convex_hull_2d` (`domain::geometry::hull`) using Andrew's monotone-chain algorithm with IEEE 754 total-order sorting and non-finite filtering.
+  - Generic balanced `KdTree` and `SpatialPoint` (`infrastructure::spatial::kdtree`) supporting arbitrary dimensions `D` and `Scalar` types with exact radius search.
+
 ## Gaia Mesh 0.17.0 (proposed)
 
 - [patch] Store four internal jagged tables contiguously, with no API or result change: the Boolean near-face flags and prepared classification faces become one buffer with per-mesh offsets or slices, Taubin weights become one row per factor, and the truncated icosahedron keeps its 3-regular adjacency and pentagon/hexagon corners inline.

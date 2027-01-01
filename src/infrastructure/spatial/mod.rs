@@ -4,4 +4,7 @@
 //! for exact scalar-field partitioning.
 
 pub mod bvh;
+pub mod kdtree;
 pub mod ssvdag;
+
+pub use kdtree::{KdTree, SpatialPoint};

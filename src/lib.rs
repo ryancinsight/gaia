@@ -170,6 +170,18 @@ pub use domain::geometry::Polyline;
 /// Polyline construction and operation errors.
 pub use domain::geometry::PolylineError;
 
+/// Andrew's monotone-chain 2-D convex hull.
+pub use domain::geometry::convex_hull_2d;
+
+/// Incremental edge-welded Marching Tetrahedra isosurface extractor.
+pub use domain::geometry::isosurface::{extract_marching_tets_cell, MarchingTetrahedra};
+
+/// Chart-based UV atlas parameterization for [`IndexedMesh`].
+pub use domain::mesh::{parameterize_mesh_uv, UvAtlasConfig, UvAtlasLayout};
+
+/// Balanced generic `D`-dimensional k-d tree.
+pub use infrastructure::spatial::{KdTree, SpatialPoint};
+
 /// Deterministic geodesic samples carrying a unit-vector invariant.
 pub use domain::geometry::UnitSphereDirectionSet;
 
