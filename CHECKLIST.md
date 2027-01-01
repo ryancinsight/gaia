@@ -1,3 +1,8 @@
+# Gaia Mesh 0.17.3
+
+- [x] [patch] Reproduce #286, #492 and the tetrahedral case of #493 through StructuredGridBuilder and verify their corrections.
+- [ ] [patch] Verify hosted checks and validate an external consumer after publication.
+
 # Checklist — Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2
 
 - [patch] Compare both libraries against their preceding locked registry archives before publishing. Confirm fresh resolution separately.
