@@ -121,3 +121,58 @@ fn box_clipped_gyroid_is_a_closed_outward_solid() {
     assert_eq!(graded.face_count(), mesh.face_count());
     assert!((graded.signed_volume() - volume).abs() < 1e-9);
 }
+
+#[test]
+fn tpms_sphere_rejects_non_finite_params_and_overflowing_resolution() {
+    use crate::domain::geometry::primitives::PrimitiveError;
+
+    for bad in [f64::NAN, f64::INFINITY] {
+        let bad_radius = TpmsParams {
+            radius: mm(bad),
+            ..TpmsParams::default()
+        };
+        assert!(matches!(
+            build_tpms_sphere(&Gyroid, &bad_radius),
+            Err(PrimitiveError::InvalidParam(_))
+        ));
+
+        let bad_period = TpmsParams {
+            period: mm(bad),
+            ..TpmsParams::default()
+        };
+        assert!(matches!(
+            build_tpms_sphere(&Gyroid, &bad_period),
+            Err(PrimitiveError::InvalidParam(_))
+        ));
+    }
+
+    for bad_res in [usize::MAX, 1usize << 22] {
+        let bad = TpmsParams {
+            resolution: bad_res,
+            ..TpmsParams::default()
+        };
+        assert!(matches!(
+            build_tpms_sphere(&Gyroid, &bad),
+            Err(PrimitiveError::InvalidParam(_))
+        ));
+    }
+}
+
+#[test]
+fn marching_cubes_extract_handles_zero_resolution() {
+    let mut mesh = IndexedMesh::new();
+    let params = super::McParams {
+        radius: mm(5.0),
+        resolution: 0,
+        period: mm(2.5),
+        iso_value: 0.0,
+    };
+    super::extract(
+        &mut mesh,
+        &params,
+        |_, _, _, _| 0.0,
+        |_, _, _, _| crate::domain::core::scalar::Vector3r::y(),
+    );
+    assert_eq!(mesh.face_count(), 0);
+    assert_eq!(mesh.vertex_count(), 0);
+}

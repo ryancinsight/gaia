@@ -173,3 +173,60 @@ fn graded_rejects_non_positive_period() {
         "{message}"
     );
 }
+
+#[test]
+fn box_clip_rejects_non_finite_period_and_overflowing_resolution() {
+    for bad_period in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let params = TpmsBoxParams {
+            bounds: box_mm([0.0, 0.0, 0.0, 10.0, 10.0, 10.0]),
+            period: mm(bad_period),
+            resolution: 8,
+            iso_value: 0.0,
+        };
+        let message = invalid_param(build_tpms_box(&Gyroid, &params));
+        assert!(
+            message.contains("period must be finite and > 0"),
+            "{message}"
+        );
+    }
+
+    for bad_res in [usize::MAX, 1usize << 22] {
+        let params = TpmsBoxParams {
+            bounds: box_mm([0.0, 0.0, 0.0, 10.0, 10.0, 10.0]),
+            period: mm(2.5),
+            resolution: bad_res,
+            iso_value: 0.0,
+        };
+        let message = invalid_param(build_tpms_box(&Gyroid, &params));
+        assert!(message.contains("overflows grid"), "{message}");
+
+        let graded_message = invalid_param(build_tpms_box_graded(
+            &Gyroid,
+            box_mm([0.0, 0.0, 0.0, 10.0, 10.0, 10.0]),
+            bad_res,
+            0.0,
+            |_| Ok(mm(2.5)),
+        ));
+        assert!(
+            graded_message.contains("overflows grid"),
+            "{graded_message}"
+        );
+    }
+}
+
+#[test]
+fn graded_rejects_non_finite_period() {
+    for bad_period in [f64::NAN, f64::INFINITY] {
+        let message = invalid_param(build_tpms_box_graded(
+            &Gyroid,
+            box_mm([-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]),
+            8,
+            0.0,
+            |_| Ok(mm(bad_period)),
+        ));
+        assert!(
+            message.contains("period must be positive and finite"),
+            "{message}"
+        );
+    }
+}
