@@ -1,5 +1,8 @@
 # Backlog
 
+[patch] #532 Verify Gaia Mesh 0.17.5 against the public registry before
+moving scaled area callers such as Ares boundary traction to Gaia.
+
 [patch] Keep the [release API check](.github/workflows/rust-release.yml) reproducible when a transitive update breaks an old build.
 
 [patch] Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2 — Preserve SI conversions across provider versions for [RITK #1920](https://github.com/ryancinsight/ritk/issues/1920). Check an external consumer after each publication.

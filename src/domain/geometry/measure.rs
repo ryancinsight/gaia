@@ -3,12 +3,32 @@
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::Point3;
 
-/// Area of a triangle.
+mod range;
+
+/// Area of a triangle. If an edge, product or doubled area overflows,
+/// separate the binary exponents before evaluating the determinants.
+///
+/// # Examples
+///
+/// ```
+/// use gaia::domain::geometry::measure::triangle_area;
+/// use leto::geometry::Point3;
+/// let leg = 2_f32.powi(64);
+/// let origin = Point3::new(0., 0., 0.);
+/// let right = Point3::new(leg, 0., 0.);
+/// let top = Point3::new(0., leg, 0.);
+/// assert_eq!(triangle_area(&origin, &right, &top), 2_f32.powi(127));
+/// ```
 #[inline]
 pub fn triangle_area<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> T {
     let ab = b - a;
     let ac = c - a;
-    ab.cross(ac).norm() * <T as Scalar>::from_f64(0.5)
+    let doubled = ab.cross(ac).norm();
+    if doubled.is_finite() {
+        doubled * <T as Scalar>::from_f64(0.5)
+    } else {
+        range::area(a, b, c, doubled)
+    }
 }
 
 /// Signed volume of the tetrahedron between the origin and one triangle.

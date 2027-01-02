@@ -1,5 +1,13 @@
 # Changelog
 
+## Gaia Mesh 0.17.5 (unreleased)
+
+### Fixed
+
+- [patch] Preserve representable triangle areas when edge differences,
+  determinant products or the doubled area overflow (#532). The fix
+  applies to both windings and both mesh area accessors.
+
 ## Gaia Mesh 0.17.1 (proposed)
 
 - [minor] Add geometry and spatial SSOT primitives migrated from `theia`:

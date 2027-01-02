@@ -1,4 +1,12 @@
-# Checklist — Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2
+# Checklist — Gaia Mesh 0.17.5
+
+- [x] [patch] #532 Reproduce overflow through triangle_area, surface_area
+  and SI area. Verify both windings and native scalar precisions.
+- [x] [patch] #532 Exercise subnormal offsets and cancellation with
+  zero measured allocation traffic in the determinant recovery path.
+- [ ] [patch] Verify hosted checks, release scope and public consumption.
+
+## Gaia Cartesian 0.7.1 and Gaia Mesh 0.16.2
 
 - [patch] Compare both libraries against their preceding locked registry archives before publishing. Confirm fresh resolution separately.
 

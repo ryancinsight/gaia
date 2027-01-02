@@ -1,5 +1,24 @@
 # Gaia provider compatibility audit
 
+## [patch] Triangle area range (#532)
+
+On ea6ca8d, axis legs of 2^64 for binary32 and 2^512 for binary64
+give infinity through all three APIs. The exact areas are 2^127 and
+2^1023 respectively. Scaling already rounded edges also loses the unit
+offset between opposite maximum coordinates. Renormalizing a second
+time overflows the oblique Pythagorean case in triangle_range.
+
+Keep the existing finite doubled-area calculation. For a nonfinite
+intermediate with finite coordinates, accumulate six projected products
+per axis with separate exponents and fused residuals in native precision.
+The twelve-word bound follows from two words per product. Apply the
+factor of one half in the final exponent. The determinant estimates and
+square root still round. This change does not address underflow or
+cancellation when the existing doubled area is already finite.
+
+The Ares traction kernel has its own scaling rules. Verify equivalence
+before replacing it. Publication and registry checks remain open.
+
 ## [patch] Reproduce the published API
 
 The [release rehearsal](https://github.com/ryancinsight/gaia/actions/runs/52585989342)
