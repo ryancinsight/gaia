@@ -64,15 +64,15 @@ impl PlanarPointGridIndex {
         out.clear();
         let c_min = self.cell_of(min);
         let c_max = self.cell_of(max);
-        let (ix0, iy0) = (c_min.x, c_min.y);
-        let (ix1, iy1) = (c_max.x, c_max.y);
-
-        let span_x = u128::try_from((ix1 - ix0 + 1).max(0_i64)).expect("non-negative after max(0)");
-        let span_y = u128::try_from((iy1 - iy0 + 1).max(0_i64)).expect("non-negative after max(0)");
-        let dense_cell_visits = span_x.saturating_mul(span_y);
+        let (ix0, iy0, ix1, iy1) = (c_min.x, c_min.y, c_max.x, c_max.y);
+        if ix1 < ix0 || iy1 < iy0 {
+            return;
+        }
+        let span_x = u128::from(ix1.abs_diff(ix0)).saturating_add(1);
+        let dense_cell_visits =
+            span_x.saturating_mul(u128::from(iy1.abs_diff(iy0)).saturating_add(1));
         let occupied_bin_count =
             u128::try_from(self.bins.len()).expect("usize always fits in u128");
-
         if dense_cell_visits > occupied_bin_count.saturating_mul(8) {
             for (&cell, slots) in &self.bins {
                 if cell.x >= ix0 && cell.x <= ix1 && cell.y >= iy0 && cell.y <= iy1 {
@@ -99,8 +99,8 @@ impl PlanarPointGridIndex {
     }
 
     fn append_neighborhood_slots(&self, cx: i64, cy: i64, radius: i64, out: &mut Vec<usize>) {
-        for ix in (cx - radius)..=(cx + radius) {
-            for iy in (cy - radius)..=(cy + radius) {
+        for ix in cx.saturating_sub(radius)..=cx.saturating_add(radius) {
+            for iy in cy.saturating_sub(radius)..=cy.saturating_add(radius) {
                 self.append_cell_slots(ix, iy, out);
             }
         }
