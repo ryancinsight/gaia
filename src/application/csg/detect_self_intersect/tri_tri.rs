@@ -69,12 +69,26 @@ pub(super) fn tri_tri_intersects(ta: &[Point3r; 3], tb: &[Point3r; 3]) -> bool {
     }
 
     // ── Intersection line ─────────────────────────────────────────────────────
-    // `|n₁ × n₂| / (|n₁||n₂|) = sinθ` between the planes' normals, so the
-    // parallel test is `sin²θ < TOL` and carries no world units. Comparing
-    // `|n₁ × n₂|²` directly would scale as `length⁸`.
-    let l_dir = n1.cross(n2);
-    let sin2 = l_dir.norm_squared() / (n1_norm * n1_norm * n2_norm * n2_norm);
-    if sin2 < SELF_INTERSECT_NORMAL_SIN2_TOL {
+    // Normalize before crossing so `|u₁ × u₂|² = sin²θ` stays bounded in `[0, 1]`
+    // instead of scaling as `L⁸` (overflowing at `L ≥ 1e39` or underflowing to
+    // `NaN` at `L ≤ 1e-41`).
+    if !n1_norm.is_finite() || !n2_norm.is_finite() {
+        return false;
+    }
+    let u1 = n1 / n1_norm;
+    let u2 = n2 / n2_norm;
+    if !u1.x.is_finite()
+        || !u1.y.is_finite()
+        || !u1.z.is_finite()
+        || !u2.x.is_finite()
+        || !u2.y.is_finite()
+        || !u2.z.is_finite()
+    {
+        return false;
+    }
+    let l_dir = u1.cross(u2);
+    let sin2 = l_dir.norm_squared();
+    if !sin2.is_finite() || sin2 < SELF_INTERSECT_NORMAL_SIN2_TOL {
         // Near-parallel planes: the intersection line is ill-conditioned, so
         // conservatively report no intersection.
         return false;
@@ -194,4 +208,40 @@ fn lerp_crossing(pa: f64, pb: f64, da: f64, db: f64, plane_band: f64) -> f64 {
         return (pa + pb) * 0.5;
     }
     pa + (pb - pa) * da / denom
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tri_tri_intersects;
+    use crate::domain::core::scalar::Point3r;
+
+    #[test]
+    fn crossing_and_parallel_triangles_hold_at_extreme_scales() {
+        for scale in [1e-41_f64, 1e39] {
+            let ta = [
+                Point3r::new(-scale, 0.0, 0.0),
+                Point3r::new(scale, 0.0, 0.0),
+                Point3r::new(0.0, 0.0, scale),
+            ];
+            let crossing = [
+                Point3r::new(0.0, -scale, 0.5 * scale),
+                Point3r::new(0.0, scale, 0.5 * scale),
+                Point3r::new(0.0, 0.0, -0.5 * scale),
+            ];
+            assert!(
+                tri_tri_intersects(&ta, &crossing),
+                "scale={scale}: crossing triangles must intersect"
+            );
+
+            let parallel = [
+                Point3r::new(-scale, 0.0, 0.0),
+                Point3r::new(scale, 0.0, 0.0),
+                Point3r::new(0.0, 0.0, scale),
+            ];
+            assert!(
+                !tri_tri_intersects(&ta, &parallel),
+                "scale={scale}: parallel/coplanar triangles must return false"
+            );
+        }
+    }
 }
