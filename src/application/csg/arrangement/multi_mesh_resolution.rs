@@ -53,7 +53,7 @@
 //! | Phase | Time | Space |
 //! |-------|------|-------|
 //! | Cross-mesh vertex consolidation | O(F) | O(V) |
-//! | Fragment classification | O(F × M × G) | O(F × M) |
+//! | Fragment classification | O(F × M × G) | O(1) |
 //! | Result assembly | O(F) | O(F) |
 //!
 //! where F = total fragments, M = number of operand meshes, V = unique
@@ -85,16 +85,6 @@ pub struct BooleanFragmentRecord {
     pub mesh_idx: usize,
     /// Index of the parent face within `meshes[mesh_idx]`.
     pub parent_idx: usize,
-}
-
-/// Per-fragment inside/outside classification cached during N-way resolution.
-///
-/// Each fragment face is classified exactly once against its owning operand's
-/// complement volume, then the verdict is reused for all Boolean-op
-/// survivorship checks.  This avoids redundant GWN evaluations.
-#[derive(Clone, Copy, Debug)]
-struct CachedClassification {
-    class: FragmentClass,
 }
 
 /// Find the current union-find representative with path compression.
@@ -177,12 +167,9 @@ pub(crate) fn resolve_multi_mesh_fragments(
 ) -> Vec<FaceData> {
     consolidate_cross_mesh_vertices(frags, pool);
 
-    let mesh_count = meshes.len();
-    let mut class_cache = vec![None; frags.len() * mesh_count];
-
     let mut result_faces = Vec::with_capacity(frags.len() + coplanar_result_faces.len());
 
-    for (frag_index, frag) in frags.iter().enumerate() {
+    for frag in frags.iter() {
         let p0 = *pool.position(frag.face.vertices[0]);
         let p1 = *pool.position(frag.face.vertices[1]);
         let p2 = *pool.position(frag.face.vertices[2]);
@@ -203,23 +190,14 @@ pub(crate) fn resolve_multi_mesh_fragments(
                 continue;
             }
 
-            let cache_slot = frag_index * mesh_count + other_idx;
-            let cached = if let Some(cached) = class_cache[cache_slot] {
-                cached
-            } else {
-                let resolved = CachedClassification {
-                    class: classify_fragment_against_mesh(
-                        &centroid,
-                        &normal,
-                        mesh_aabbs[other_idx].contains_point(&centroid),
-                        prepared_faces,
-                    ),
-                };
-                class_cache[cache_slot] = Some(resolved);
-                resolved
-            };
+            let class = classify_fragment_against_mesh(
+                &centroid,
+                &normal,
+                mesh_aabbs[other_idx].contains_point(&centroid),
+                prepared_faces,
+            );
 
-            if !fragment_survives_against_operand(op, frag.mesh_idx, other_idx, cached.class) {
+            if !fragment_survives_against_operand(op, frag.mesh_idx, other_idx, class) {
                 survive = false;
                 break;
             }
