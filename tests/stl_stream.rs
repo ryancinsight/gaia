@@ -187,7 +187,7 @@ fn stream_failures_are_propagated() {
     let bytes = fixture();
     let mut records = &bytes[84..];
     let failure = facet::read_records(&mut records, 2, |_| Err(MeshError::Other("sink".into())));
-    assert!(failure.is_err());
+    assert!(matches!(failure, Err(MeshError::Other(ref message)) if message == "sink"));
     assert_eq!(records.len(), 50);
 }
 
@@ -235,7 +235,7 @@ fn buffered_failure_consumes_only_the_failed_record() {
     let failure = facet::read_buffered_records(&mut stream, 2, |_| {
         Err(MeshError::Other("consumer stopped".into()))
     });
-    assert!(failure.is_err());
+    assert!(matches!(failure, Err(MeshError::Other(ref message)) if message == "consumer stopped"));
     assert_eq!(stream.len(), 50);
     let mut short = &data[84..133];
     let result = facet::read_buffered_records::<MeshError>(&mut short, 1, |_| Ok(()));
