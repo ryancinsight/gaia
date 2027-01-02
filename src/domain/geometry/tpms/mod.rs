@@ -185,26 +185,39 @@ impl Default for TpmsParams {
 /// # Errors
 ///
 /// Returns [`PrimitiveError::InvalidParam`] if the radius or period is not
-/// positive, or if the marching-cubes resolution is below 4 samples per axis.
+/// finite and positive, if the marching-cubes resolution is below 4 samples
+/// per axis, or if the padded grid size overflows.
 pub fn build_tpms_sphere<S: Tpms>(
     surface: &S,
     params: &TpmsParams,
 ) -> Result<IndexedMesh, PrimitiveError> {
     let radius = millimetres(params.radius);
     let period = millimetres(params.period);
-    if radius <= 0.0 {
+    if !radius.is_finite() || radius <= 0.0 {
         return Err(PrimitiveError::InvalidParam(format!(
-            "radius must be > 0, got {radius} mm"
+            "radius must be finite and > 0, got {radius} mm"
         )));
     }
-    if period <= 0.0 {
+    if !period.is_finite() || period <= 0.0 {
         return Err(PrimitiveError::InvalidParam(format!(
-            "period must be > 0, got {period} mm"
+            "period must be finite and > 0, got {period} mm"
         )));
     }
     if params.resolution < 4 {
         return Err(PrimitiveError::InvalidParam(format!(
             "resolution must be >= 4, got {}",
+            params.resolution
+        )));
+    }
+    let gs = params.resolution.checked_add(1).ok_or_else(|| {
+        PrimitiveError::InvalidParam(format!(
+            "resolution {} overflows grid size",
+            params.resolution
+        ))
+    })?;
+    if gs.checked_mul(gs).and_then(|s| s.checked_mul(gs)).is_none() {
+        return Err(PrimitiveError::InvalidParam(format!(
+            "resolution {} overflows grid allocation",
             params.resolution
         )));
     }

@@ -192,4 +192,47 @@ mod tests {
         let needle = [[0.1, 0.1, 0.7], [0.5, 0.3, 0.7], [0.3, 0.2, 0.7]];
         assert!(matches!(meet(needle, true), FaceContact::Apart));
     }
+
+    #[test]
+    fn intersect_triangles_is_scale_invariant_for_segments_and_point_contacts() {
+        for scale in [1e-12_f64, 1e-3, 1.0, 1e6, 1e10] {
+            let tol = 1e-15 * scale;
+            let mut pa = VertexPool::with_tolerance(tol, tol);
+            let mut pb = VertexPool::with_tolerance(tol, tol);
+
+            // Overlap segment length is 1e-5 * scale (previously dropped at 1e6 and 1e10).
+            let t1 = make_tri(
+                &mut pa,
+                [
+                    [-scale, 0.0, 0.0],
+                    [1e-5 * scale, -scale, 0.0],
+                    [1e-5 * scale, scale, 0.0],
+                ],
+            );
+            let t2 = make_tri(
+                &mut pb,
+                [[0.0, 0.0, -scale], [0.0, 0.0, scale], [scale, 0.0, 0.0]],
+            );
+            let seg = intersect_triangles(&t1, &pa, &t2, &pb);
+            assert!(
+                matches!(seg, IntersectionType::Segment { .. }),
+                "scale={scale}: expected Segment, got {seg:?}"
+            );
+
+            // True single-point contact at the origin across the same planes.
+            let p1 = make_tri(
+                &mut pa,
+                [[-scale, 0.0, 0.0], [0.0, -scale, 0.0], [0.0, scale, 0.0]],
+            );
+            let p2 = make_tri(
+                &mut pb,
+                [[0.0, 0.0, -scale], [0.0, 0.0, scale], [scale, 0.0, 0.0]],
+            );
+            let pt = intersect_triangles(&p1, &pa, &p2, &pb);
+            assert!(
+                matches!(pt, IntersectionType::None),
+                "scale={scale}: expected None for point contact, got {pt:?}"
+            );
+        }
+    }
 }

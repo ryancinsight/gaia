@@ -129,3 +129,34 @@ proptest! {
         prop_assert_eq!(fast_slots, brute_slots);
     }
 }
+
+#[test]
+fn collect_aabb_candidates_handles_extreme_and_inverted_bounds() {
+    let pts = vec![[0.0, 0.0], [10.0, 10.0]];
+    let index = PlanarPointGridIndex::new(&pts, 1.0);
+    let mut out = Vec::new();
+
+    index.collect_aabb_candidates([-5e18, -5e18], [5e18, 5e18], &mut out);
+    out.sort_unstable();
+    assert_eq!(out, [0, 1]);
+
+    // Coordinates beyond i64 range saturate to i64::MIN..=i64::MAX in GridCell2d::from_point.
+    index.collect_aabb_candidates([-1e20, -1e20], [1e20, 1e20], &mut out);
+    out.sort_unstable();
+    assert_eq!(out, [0, 1]);
+
+    // Inverted bounds on either axis (including extreme bounds on the other axis) return empty.
+    index.collect_aabb_candidates([5.0, 0.0], [3.0, 1.0], &mut out);
+    assert!(out.is_empty());
+    index.collect_aabb_candidates([-1e20, 5.0], [1e20, 3.0], &mut out);
+    assert!(out.is_empty());
+}
+
+#[test]
+fn append_neighborhood_slots_saturates_at_i64_bounds() {
+    let pts = vec![[0.0, 0.0]];
+    let index = PlanarPointGridIndex::new(&pts, 1.0);
+    let mut out = Vec::new();
+    index.append_neighborhood_slots(i64::MIN, i64::MAX, 1, &mut out);
+    assert!(out.is_empty());
+}

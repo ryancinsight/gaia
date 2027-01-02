@@ -122,20 +122,31 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
     evaluator: &E,
 ) {
     let n = params.resolution;
+    if n == 0 {
+        return;
+    }
+    let Some(gs) = n.checked_add(1) else {
+        return;
+    };
+    let Some(plane_len) = gs.checked_mul(gs) else {
+        return;
+    };
+    let Some(total_len) = plane_len.checked_mul(gs) else {
+        return;
+    };
     let r = super::millimetres(params.radius);
     let k = super::kernel_wavenumber(params.period);
     let iso = params.iso_value;
     let r_sq = r * r;
     let step = 2.0 * r / f64::from_count(n);
-    let gs = n + 1;
 
     // Pre-sample `F − iso` on the (n+1)³ node grid. Each iz-slice is an
     // independent chunk of the one field buffer, written in place in
     // parallel, so the field is allocated once and never copied.
-    let mut field = vec![0.0_f64; gs * gs * gs];
+    let mut field = vec![0.0_f64; total_len];
     moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
         &mut field,
-        gs * gs,
+        plane_len,
         |iz, slice| {
             let wz = -r + f64::from_count(iz) * step;
             for (iy, row) in slice.chunks_exact_mut(gs).enumerate() {
@@ -149,7 +160,7 @@ fn extract_impl<E: SurfaceEvaluator + ?Sized>(
     );
 
     // x-fastest layout: node (ix, iy, iz) is field[ix + gs·(iy + gs·iz)].
-    let lattice = Lattice::new_unchecked(&field, [gs; 3], [1, gs, gs * gs]);
+    let lattice = Lattice::new_unchecked(&field, [gs; 3], [1, gs, plane_len]);
     march(
         &lattice,
         0.0,

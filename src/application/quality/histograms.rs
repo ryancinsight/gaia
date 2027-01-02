@@ -169,25 +169,58 @@ impl<T: Scalar> HistogramT<T> {
             .copied()
             .fold(-<T as NumericElement>::INFINITY, T::max_scalar);
 
-        let mut edges = Vec::with_capacity(n_bins + 1);
-        let range = max - min;
-        let epsilon = <T as Scalar>::from_f64(f64::EPSILON);
-        let is_one_value = range < epsilon;
-        let bin_w = if is_one_value {
+        let edge_count = n_bins.checked_add(1)?;
+        let mut edges = Vec::with_capacity(edge_count);
+        let half = <T as Scalar>::from_f64(0.5);
+        let two = <T as Scalar>::from_int(2);
+        let n_f = <T as FloatElement>::from_count(n_bins);
+        let raw_range = max - min;
+        let range_overflowed = !<T as NumericElement>::is_finite(raw_range);
+        let epsilon = T::EPSILON;
+        let scale = min.abs().max(max.abs());
+        let is_one_value = !range_overflowed && raw_range <= epsilon * scale;
+        let half_min = min * half;
+        let half_bin_w = if range_overflowed {
+            (max * half - half_min) / n_f
+        } else {
+            <T as NumericElement>::ZERO
+        };
+        let bin_w = if is_one_value || range_overflowed {
             <T as NumericElement>::ZERO
         } else {
-            range / <T as FloatElement>::from_count(n_bins)
+            raw_range / n_f
         };
-        for i in 0..=n_bins {
-            edges.push(min + <T as FloatElement>::from_count(i) * bin_w);
+        let deg_range = is_one_value
+            || (if range_overflowed { half_bin_w } else { bin_w }) == <T as NumericElement>::ZERO;
+        if deg_range {
+            edges.resize(n_bins, min);
+            edges.push(max + epsilon);
+        } else if range_overflowed {
+            edges.push(min);
+            for i in 1..n_bins {
+                let offset = <T as FloatElement>::from_count(i) * half_bin_w;
+                edges.push(two * (half_min + offset));
+            }
+            let padded = max + scale * epsilon;
+            edges.push(if <T as NumericElement>::is_finite(padded) {
+                padded
+            } else {
+                max
+            });
+        } else {
+            for i in 0..n_bins {
+                edges.push(min + <T as FloatElement>::from_count(i) * bin_w);
+            }
+            let padded = max + scale * epsilon;
+            edges.push(if <T as NumericElement>::is_finite(padded) {
+                padded
+            } else {
+                max
+            });
         }
-        // Invariant: the 0..=n_bins loop pushes n_bins+1 elements.
-        *edges
-            .last_mut()
-            .expect("invariant: edges has n_bins+1 elements, always non-empty") = max + epsilon;
 
         let mut bins = vec![0usize; n_bins];
-        if is_one_value {
+        if deg_range {
             bins[n_bins - 1] = finite.len();
             return Some(Self {
                 bins,
@@ -196,16 +229,25 @@ impl<T: Scalar> HistogramT<T> {
                 max,
             });
         }
-        let inv_w = <T as NumericElement>::ONE / bin_w;
+        let max_bin_f = f64::from_count(n_bins - 1);
         for &v in &finite {
-            let bucket_f = (v - min) * inv_w;
+            let bucket_f = if range_overflowed {
+                (v * half - half_min) / half_bin_w
+            } else {
+                (v - min) / bin_w
+            };
+            let floored = bucket_f.to_f64().floor();
             #[expect(
                 clippy::cast_possible_truncation,
-                reason = "the floored histogram bucket coordinate is non-negative and converted through a checked integer boundary"
+                reason = "floored is verified finite and clamped into [0, n_bins - 1] before integer conversion"
             )]
-            let idx =
-                usize::try_from(bucket_f.to_f64().floor() as i64).expect("bin index fits in usize");
-            let idx = idx.min(n_bins - 1);
+            let idx = if !floored.is_finite() || floored <= 0.0 {
+                0
+            } else if floored >= max_bin_f {
+                n_bins - 1
+            } else {
+                usize::try_from(floored as i64).expect("clamped bin index fits in usize")
+            };
             bins[idx] += 1;
         }
 
@@ -274,117 +316,4 @@ impl HistogramT<f64> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn histogram_uniform_values_fills_all_bins() {
-        let values: Vec<f64> = (0..100).map(f64::from).collect();
-        let h = Histogram::compute(&values, 10).unwrap();
-        assert_eq!(h.bins.len(), 10);
-        for &count in &h.bins {
-            assert!(count > 0, "all bins should be non-empty for uniform data");
-        }
-        assert_eq!(h.bins.iter().sum::<usize>(), 100);
-    }
-
-    /// The bins used to be 1 wide for equal values, whatever their unit, and the
-    /// last edge was put back to the largest value: 1, 2, 3, 4, 1.
-    #[test]
-    fn equal_values_have_bins_without_width() {
-        for value in [1.0_f64, 42.0, -3.0, 0.0, 1e-12, 1e17] {
-            for n_bins in [1, 2, 5] {
-                let h = Histogram::compute(&[value; 50], n_bins).unwrap();
-                assert!(h.edges.is_sorted(), "{:?}", h.edges);
-                assert_eq!(h.edges.len(), n_bins + 1);
-                assert_eq!(h.bins[n_bins - 1], 50);
-                assert_eq!(h.bins.iter().sum::<usize>(), 50);
-                for bin in 0..n_bins {
-                    assert!((h.midpoint(bin) - value).abs() <= f64::EPSILON);
-                }
-            }
-        }
-    }
-
-    /// Each bin holds the values from its left edge up to its right edge, and the
-    /// last one the largest value too.
-    #[test]
-    fn bins_count_the_values_between_their_edges() {
-        for values in [
-            vec![0.0, 1.0, 2.0, 3.0, 4.0],
-            vec![1.0, 1.0, 1.0],
-            vec![0.25, 0.25 + f64::EPSILON / 4.0, 0.25],
-            vec![-2.0, -2.0, 6.0],
-        ] {
-            let h = Histogram::compute(&values, 4).unwrap();
-            assert!(h.edges.is_sorted(), "{:?}", h.edges);
-            for (bin, &count) in h.bins.iter().enumerate() {
-                let is_last = bin == 3;
-                let inside = values.iter().filter(|&&v| {
-                    h.edges[bin] <= v && (v < h.edges[bin + 1] || is_last && v == h.max)
-                });
-                assert_eq!(count, inside.count(), "{values:?} in {:?}", h.edges);
-            }
-        }
-    }
-
-    #[test]
-    fn histogram_nan_is_skipped() {
-        let values = vec![1.0, f64::NAN, 2.0, 3.0];
-        let h = Histogram::compute(&values, 3).unwrap();
-        assert_eq!(h.bins.iter().sum::<usize>(), 3);
-    }
-
-    #[test]
-    fn generic_histogram_accessors_work() {
-        let h = HistogramT::compute(&[0.0_f64, 1.0, 2.0, 3.0], 3).unwrap();
-        assert_eq!(h.n_bins(), 3);
-        assert!(h.bin_width() > 0.0);
-        assert!(h.midpoint(0) >= h.min);
-        assert!(h.midpoint(0) <= h.max);
-    }
-
-    #[test]
-    fn histogram_empty_returns_none() {
-        assert!(Histogram::compute(&[], 5).is_none());
-    }
-
-    #[test]
-    fn histogram_zero_bins_returns_none() {
-        assert!(Histogram::compute(&[1.0, 2.0], 0).is_none());
-    }
-
-    #[test]
-    fn exact_percentile_median_is_exact() {
-        let values: Vec<f64> = (0..=100).map(f64::from).collect();
-        let p50 = exact_percentile(&values, 0.5).unwrap();
-        assert!(
-            (p50 - 50.0).abs() < 1e-12,
-            "exact median should be exactly 50, got {p50}"
-        );
-    }
-
-    #[test]
-    fn histogram_generic_f32_and_f64_agree() {
-        let values_f64: Vec<f64> = (0_u8..50).map(f64::from).collect();
-        let values_f32: Vec<f32> = (0_u8..50).map(f32::from).collect();
-        let h64 = HistogramT::compute(&values_f64, 5).unwrap();
-        let h32 = HistogramT::compute(&values_f32, 5).unwrap();
-        assert_eq!(
-            h64.bins, h32.bins,
-            "f32 and f64 histograms should agree on bin counts"
-        );
-        assert_eq!(h64.n_bins(), 5);
-        assert_eq!(h32.n_bins(), 5);
-    }
-
-    #[test]
-    fn exact_percentile_scalar_f32_matches_f64() {
-        let values_f64: Vec<f64> = (0_u8..=100).map(f64::from).collect();
-        let values_f32: Vec<f32> = (0_u8..=100).map(f32::from).collect();
-        let p50_f64 = exact_percentile_scalar::<f64>(&values_f64, 0.5).unwrap();
-        let p50_f32 = exact_percentile_scalar::<f32>(&values_f32, 0.5).unwrap();
-        assert!((p50_f64 - 50.0).abs() < 1e-10);
-        assert!((f64::from(p50_f32) - 50.0).abs() < 1e-4);
-    }
-}
+mod tests;

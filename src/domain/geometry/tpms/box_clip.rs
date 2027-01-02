@@ -46,27 +46,22 @@ fn box_sdf(wx: f64, wy: f64, wz: f64, bounds: [f64; 6]) -> f64 {
 /// The outer `iz` loop is the moirai work unit; inner `iy × ix` loops run
 /// sequentially within each worker because `gs × gs` elements per slice fit in
 /// L1 cache on modern hardware.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the slice sampler takes the already-converted millimetre box, iso value, wavenumber and grid pitch separately so the parallel slice does not re-read the typed parameters"
-)]
 fn sample_box_field<S: Tpms + Send + Sync>(
     surface: &S,
     bounds: [f64; 6],
     iso: f64,
     k: f64,
     gs: usize,
-    dx: f64,
-    dy: f64,
-    dz: f64,
-) -> Vec<f64> {
+    spacing: (f64, f64, f64),
+    field: &mut [f64],
+) {
     let [x0, y0, z0, ..] = bounds;
+    let (dx, dy, dz) = spacing;
 
     // Each iz-slice is an independent chunk of the one field buffer, written
     // in place in parallel, so the field is allocated once and never copied.
-    let mut field = vec![0.0_f64; gs * gs * gs];
     moirai::for_each_chunk_mut_enumerated_with::<moirai::Adaptive, _, _>(
-        &mut field,
+        field,
         gs * gs,
         |iz, slice| {
             let wz = z0 + (f64::from_count(iz) - 1.0) * dz;
@@ -80,7 +75,6 @@ fn sample_box_field<S: Tpms + Send + Sync>(
             }
         },
     );
-    field
 }
 
 /// Choose the outward box-wall normal when the interpolated vertex lies on the box boundary.
@@ -206,39 +200,33 @@ impl TpmsBoxParams {
     /// # Errors
     ///
     /// Returns [`PrimitiveError::InvalidParam`] for degenerate or non-finite
-    /// bounds, non-positive period, or resolution < 4.
+    /// bounds, non-positive or non-finite period, resolution < 4, or
+    /// overflowing padded grid dimensions.
     pub fn validate(&self) -> Result<(), PrimitiveError> {
-        let [x0, y0, z0, x1, y1, z1] = self.bounds.millimetre_coordinates();
+        let bounds = self.bounds.millimetre_coordinates();
         let period = millimetres(self.period);
-        if !x0.is_finite()
-            || !y0.is_finite()
-            || !z0.is_finite()
-            || !x1.is_finite()
-            || !y1.is_finite()
-            || !z1.is_finite()
-        {
-            return Err(PrimitiveError::InvalidParam(
-                "all AABB bounds must be finite".to_string(),
-            ));
-        }
-        if x1 <= x0 || y1 <= y0 || z1 <= z0 {
+        validate_box_bounds(&bounds, self.resolution)?;
+        if !period.is_finite() || period <= 0.0 {
             return Err(PrimitiveError::InvalidParam(format!(
-                "AABB must have positive extents: ({x0},{y0},{z0})→({x1},{y1},{z1})"
-            )));
-        }
-        if period <= 0.0 {
-            return Err(PrimitiveError::InvalidParam(format!(
-                "period must be > 0, got {period} mm"
-            )));
-        }
-        if self.resolution < 4 {
-            return Err(PrimitiveError::InvalidParam(format!(
-                "resolution must be >= 4, got {}",
-                self.resolution
+                "period must be finite and > 0, got {period} mm"
             )));
         }
         Ok(())
     }
+}
+
+/// Compute padded grid side `n + 3` and checked total node count `(n + 3)³`.
+fn padded_grid_len(n: usize) -> Result<(usize, usize), PrimitiveError> {
+    let gs = n.checked_add(3).ok_or_else(|| {
+        PrimitiveError::InvalidParam(format!("resolution {n} overflows grid size"))
+    })?;
+    let total = gs
+        .checked_mul(gs)
+        .and_then(|s| s.checked_mul(gs))
+        .ok_or_else(|| {
+            PrimitiveError::InvalidParam(format!("resolution {n} overflows grid allocation"))
+        })?;
+    Ok((gs, total))
 }
 
 // ── Builder ───────────────────────────────────────────────────────────────────
@@ -264,17 +252,25 @@ pub fn build_tpms_box<S: Tpms>(
     let k = kernel_wavenumber(params.period);
     let n = params.resolution;
 
-    let resolution = f64::from_count(n);
-    let dx = (bounds[3] - x0) / resolution;
-    let dy = (bounds[4] - y0) / resolution;
-    let dz = (bounds[5] - z0) / resolution;
-    // Pad by 1 voxel on each side so the marching cubes bounds enclose the box
-    let gs = n + 3;
-
-    // Pre-sample field on padded grid.
-    let field = sample_box_field(surface, bounds, params.iso_value, k, gs, dx, dy, dz);
+    let res_f = f64::from_count(n);
+    let spacing = (
+        (bounds[3] - x0) / res_f,
+        (bounds[4] - y0) / res_f,
+        (bounds[5] - z0) / res_f,
+    );
+    let (gs, total) = padded_grid_len(n)?;
+    let mut field = vec![0.0_f64; total];
+    sample_box_field(
+        surface,
+        bounds,
+        params.iso_value,
+        k,
+        gs,
+        spacing,
+        &mut field,
+    );
     let mut mesh = IndexedMesh::new();
-    march_box(&mut mesh, &field, gs, (dx, dy, dz), bounds, |wx, wy, wz| {
+    march_box(&mut mesh, &field, gs, spacing, bounds, |wx, wy, wz| {
         surface.gradient_mm(wx, wy, wz, k)
     });
 
@@ -285,15 +281,12 @@ pub fn build_tpms_box<S: Tpms>(
 
 /// Validate AABB bounds and resolution (shared by `build_tpms_box` and the
 /// graded variant).
-fn validate_box_bounds(bounds: &[f64; 6], resolution: usize) -> Result<(), PrimitiveError> {
+fn validate_box_bounds(
+    bounds: &[f64; 6],
+    resolution: usize,
+) -> Result<(usize, usize), PrimitiveError> {
     let [x0, y0, z0, x1, y1, z1] = *bounds;
-    if !x0.is_finite()
-        || !y0.is_finite()
-        || !z0.is_finite()
-        || !x1.is_finite()
-        || !y1.is_finite()
-        || !z1.is_finite()
-    {
+    if bounds.iter().any(|v| !v.is_finite()) {
         return Err(PrimitiveError::InvalidParam(
             "all AABB bounds must be finite".to_string(),
         ));
@@ -308,7 +301,7 @@ fn validate_box_bounds(bounds: &[f64; 6], resolution: usize) -> Result<(), Primi
             "resolution must be >= 4, got {resolution}"
         )));
     }
-    Ok(())
+    padded_grid_len(resolution)
 }
 
 /// Extract a TPMS mesh with **spatially-varying period** inside an AABB.
@@ -342,7 +335,7 @@ pub fn build_tpms_box_graded<S: Tpms>(
     period_fn: impl Fn([Length<f64>; 3]) -> Result<Length<f64>, PrimitiveError>,
 ) -> Result<IndexedMesh, PrimitiveError> {
     let bounds = bounds.millimetre_coordinates();
-    validate_box_bounds(&bounds, resolution)?;
+    let (gs, total) = validate_box_bounds(&bounds, resolution)?;
 
     let [x0, y0, z0, ..] = bounds;
     let n = resolution;
@@ -352,10 +345,9 @@ pub fn build_tpms_box_graded<S: Tpms>(
     let dx = (bounds[3] - x0) / resolution;
     let dy = (bounds[4] - y0) / resolution;
     let dz = (bounds[5] - z0) / resolution;
-    let gs = n + 3;
 
-    // Pre-sample field on (n+1)³ grid with spatially-varying k.
-    let mut field = vec![0.0_f64; gs * gs * gs];
+    // Pre-sample field on (n+3)³ grid with spatially-varying k.
+    let mut field = vec![0.0_f64; total];
     let idx = |ix: usize, iy: usize, iz: usize| iz * gs * gs + iy * gs + ix;
     for iz in 0..gs {
         for iy in 0..gs {
