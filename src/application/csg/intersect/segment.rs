@@ -28,8 +28,6 @@ pub(crate) fn compute_segment(
 
     // Direction of the intersection line (L = n1 × n2).
     let dir = n1.cross(n2);
-    let n1sq = n1.norm_squared();
-    let n2sq = n2.norm_squared();
 
     // Choose the axis with the largest |dir| component to maximise numerical
     // stability of the 1-D projection (Möller 1997 §3).
@@ -90,8 +88,14 @@ pub(crate) fn compute_segment(
         pt2_leave
     };
 
-    // Scale-relative touching-point check: compare against edge scale.
-    let edge_scale_sq = n1sq.max(n2sq).max(1e-30);
+    // Scale-relative touching-point check: compare squared length against L² edge scale.
+    let max_edge_sq = |tri: [&Point3r; 3]| {
+        (tri[1] - tri[0])
+            .norm_squared()
+            .max((tri[2] - tri[1]).norm_squared())
+            .max((tri[0] - tri[2]).norm_squared())
+    };
+    let edge_scale_sq = max_edge_sq(t1).max(max_edge_sq(t2));
     if (end - start).norm_squared() < DEGENERATE_NORMAL_REL_SQ * edge_scale_sq {
         return None; // Touching at a single point only.
     }
