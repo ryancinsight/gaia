@@ -211,11 +211,7 @@ mod tests {
             );
             let t2 = make_tri(
                 &mut pb,
-                [
-                    [0.0, 0.0, -scale],
-                    [0.0, 0.0, scale],
-                    [scale, 0.0, 0.0],
-                ],
+                [[0.0, 0.0, -scale], [0.0, 0.0, scale], [scale, 0.0, 0.0]],
             );
             let seg = intersect_triangles(&t1, &pa, &t2, &pb);
             assert!(
@@ -230,11 +226,7 @@ mod tests {
             );
             let p2 = make_tri(
                 &mut pb,
-                [
-                    [0.0, 0.0, -scale],
-                    [0.0, 0.0, scale],
-                    [scale, 0.0, 0.0],
-                ],
+                [[0.0, 0.0, -scale], [0.0, 0.0, scale], [scale, 0.0, 0.0]],
             );
             let pt = intersect_triangles(&p1, &pa, &p2, &pb);
             assert!(
