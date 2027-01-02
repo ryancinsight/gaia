@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- [patch] #534 Recompute unresolved finite triangle areas from the stored
+  coordinates, including cancellation and subnormal product ties.
+
 - [patch] Preserve representable triangle areas when edge differences,
   determinant products or the doubled area overflow (#532). The fix
   applies to both windings and both mesh area accessors.

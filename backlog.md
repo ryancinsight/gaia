@@ -1,6 +1,6 @@
 # Backlog
 
-[patch] #532 Verify Gaia Mesh 0.17.5 against the public registry before
+[patch] #532 and #534 Verify Gaia Mesh 0.17.5 against the public registry before
 moving scaled area callers such as Ares boundary traction to Gaia.
 
 [patch] Keep the [release API check](.github/workflows/rust-release.yml) reproducible when a transitive update breaks an old build.

@@ -1,4 +1,4 @@
-//! A right triangle with legs 2^k has exact area 2^(2k-1) in either winding.
+//! Exact dyadic area oracles for range and cancellation at the mesh boundary.
 use aequitas::systems::si::units::Meter;
 use gaia::{
     domain::{core::scalar::Scalar, geometry::measure::triangle_area},
@@ -33,30 +33,40 @@ fn exact<T: Scalar>(leg: T, expected: T, reverse: bool) {
         reverse
     )
     .entered();
-    let (a, b, c, mesh) = info_span!("arrange").in_scope(|| {
+    let points = info_span!("arrange").in_scope(|| {
         let z = <T as eunomia::NumericElement>::ZERO;
         let a = Point3::new(z, z, z);
         let b = Point3::new(leg, z, z);
         let c = Point3::new(z, leg, z);
         let (b, c) = if reverse { (c, b) } else { (b, c) };
+        [a, b, c]
+    });
+    check_mesh(points, expected);
+}
+
+fn check_mesh<T: Scalar>([a, b, c]: [Point3<T>; 3], expected: T) {
+    let mesh = info_span!("arrange", ?a, ?b, ?c).in_scope(|| {
         let mut mesh = IndexedMesh::<T>::new();
         mesh.convert_to_length_unit(LengthUnit::of::<Meter>());
         let [start, middle, end] =
             [a, b, c].map(|v| mesh.add_vertex_unique_deferred(v, Vector3::zeros()));
         mesh.add_face(start, middle, end);
-        (a, b, c, mesh)
+        mesh
     });
-    let actual = info_span!("act").in_scope(|| {
-        [
-            triangle_area(&a, &b, &c),
-            mesh.surface_area(),
-            mesh.area().into_base(),
-        ]
+    let (actual, traffic) = info_span!("act").in_scope(|| {
+        measure(|| {
+            [
+                triangle_area(&a, &b, &c),
+                mesh.surface_area(),
+                mesh.area().into_base(),
+            ]
+        })
     });
     info_span!("assert").in_scope(|| {
+        assert_eq!(traffic, AllocationDelta::default());
         assert_eq!(
             actual, [expected; 3],
-            "triangle_area, surface_area, SI area for leg={leg:?}, reverse={reverse}"
+            "triangle_area, surface_area, SI area for {a:?} {b:?} {c:?}"
         );
     });
 }
@@ -183,4 +193,84 @@ fn exact_maximum_oblique_area() {
     });
     let area = info_span!("act").in_scope(|| triangle_area(&origin, &base, &tip));
     info_span!("assert").in_scope(|| assert_eq!(area.to_bits(), f32::MAX.to_bits()));
+}
+
+fn permutations<T: Scalar>(points: [Point3<T>; 3], expected: T) {
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let _span =
+            info_span!("permutation", ?order, scalar = std::any::type_name::<T>()).entered();
+        check_mesh(order.map(|i| points[i]), expected);
+    }
+}
+
+fn cancellation<T: Scalar>(offset: i32) {
+    let one = T::ONE;
+    let step = T::EPSILON;
+    let point = |x, y| Point3::new(x, y, T::ZERO);
+    // det = (1+k*h) - (1+h)². k=2 leaves -h² and k=3 leaves h-h².
+    let vertices = [
+        point(T::ZERO, T::ZERO),
+        point(one, one + step),
+        point(one + step, one + T::from_int(offset) * step),
+    ];
+    let half_step = step / (one + one);
+    let expected = if offset == 2 {
+        half_step * step
+    } else {
+        half_step * (one - step)
+    };
+    permutations(vertices, expected);
+}
+
+#[test]
+fn vanishing_minor() {
+    let _trace = trace();
+    cancellation::<f32>(2);
+    cancellation::<f64>(2);
+}
+#[test]
+fn rounded_nonzero_minor() {
+    let _trace = trace();
+    cancellation::<f32>(3);
+    cancellation::<f64>(3);
+}
+
+fn straight<T: Scalar>() {
+    // The three stored points lie on y=3x exactly. Subtraction at the
+    // far corner rounds the two products differently.
+    let points = [T::ONE / T::EPSILON, T::ONE, T::from_int(2)]
+        .map(|x| Point3::new(x, T::from_int(3) * x, T::ZERO));
+    permutations(points, T::ZERO);
+}
+#[test]
+fn collinear_at_distant_origin() {
+    let _trace = trace();
+    straight::<f32>();
+    straight::<f64>();
+}
+
+fn half_subnormal_products<T: Scalar>() {
+    // η is the least subnormal. Rounding each product gives η and zero,
+    // then η/2 ties to zero. The exact area is 5η/8 and rounds to η.
+    let eta = T::ZERO.next_up();
+    let half = T::ONE / T::from_int(2);
+    let vertices = [
+        Point3::new(T::ZERO, T::ZERO, T::ZERO),
+        Point3::new(eta, -eta, T::ZERO),
+        Point3::new(half, T::from_int(3) / T::from_int(4), T::ZERO),
+    ];
+    permutations(vertices, eta);
+}
+#[test]
+fn subnormal_product_tie() {
+    let _trace = trace();
+    half_subnormal_products::<f32>();
+    half_subnormal_products::<f64>();
 }
