@@ -3,12 +3,47 @@
 use crate::domain::core::scalar::Scalar;
 use leto::geometry::Point3;
 
-/// Area of a triangle.
+mod range;
+
+/// Unsigned area of the stored triangle, including thin faces whose normal
+/// is ill-conditioned. Recover from the original vertices if the rounded
+/// cross product is unresolved or overflows.
+///
+/// # Examples
+///
+/// ```
+/// use gaia::domain::geometry::measure::triangle_area;
+/// use leto::geometry::Point3;
+/// let leg = 2_f32.powi(64);
+/// let origin = Point3::new(0., 0., 0.);
+/// let right = Point3::new(leg, 0., 0.);
+/// let top = Point3::new(0., leg, 0.);
+/// assert_eq!(triangle_area(&origin, &right, &top), 2_f32.powi(127));
+/// ```
 #[inline]
 pub fn triangle_area<T: Scalar>(a: &Point3<T>, b: &Point3<T>, c: &Point3<T>) -> T {
     let ab = b - a;
     let ac = c - a;
-    ab.cross(ac).norm() * <T as Scalar>::from_f64(0.5)
+    let doubled = ab.cross(ac).norm();
+    // Each signed product has two rounded edge differences, a product
+    // and a final subtraction. In round-to-nearest, with u = EPSILON/2,
+    // the sum of absolute component errors is at most gamma_4 times
+    // the sum of the six unsigned products (apart from underflow).
+    // Their sum is bounded by ||ab||_1 ||ac||_1. Each computed extent
+    // retains at least (1-u)^3 of its exact value, hence their product
+    // retains (1-u)^7. Even allowing six rounding factors for the scaled
+    // norm, gamma_4 (1+u)^6 < 8u (1-u)^7 for u <= 2^-24. MIN_POSITIVE
+    // dominates the few least-subnormal additive errors. Overflow of
+    // either the scale or the norm also selects recovery.
+    // This selects an evaluation method, never a geometric tolerance.
+    let extent = |edge: &[T; 3]| edge[0].abs() + edge[1].abs() + edge[2].abs();
+    let scale = extent(ab.as_array()) * extent(ac.as_array());
+    let bound = T::from_int(4) * T::EPSILON * scale + T::MIN_POSITIVE;
+    if doubled > bound && doubled.is_finite() {
+        doubled * <T as Scalar>::from_f64(0.5)
+    } else {
+        range::area(a, b, c, doubled)
+    }
 }
 
 /// Signed volume of the tetrahedron between the origin and one triangle.
